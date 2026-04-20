@@ -3,8 +3,6 @@
 Korean Pronunciation AI Coach
 > **음소 단위 발음 분석 + 모국어(L1) 맞춤 피드백 기반 한국어 발음 교정 서비스**
 
-![메인 캐릭터](docs/images/밤톨이.png)
-
 ---
 
 ## 📌 Overview
