@@ -9,14 +9,14 @@ data class ApiResponse<T>(
     val result: T?,
 ) {
     companion object {
-        fun <T> success(data: T?): ApiResponse<T?> =
-            ApiResponse(true, 200, "요청에 성공하였습니다.", data)
+        fun <T> success(data: T?): ResponseEntity<ApiResponse<T?>> =
+            ResponseEntity.ok(ApiResponse(true, 200, "요청에 성공하였습니다.", data))
 
         fun success(): ResponseEntity<ApiResponse<Void?>> =
             ResponseEntity.noContent().build()
 
-        fun <T> success(code: Int, message: String, data: T?): ApiResponse<T?> =
-            ApiResponse(true, code, message, data)
+        fun <T> success(code: Int, message: String, data: T?): ResponseEntity<ApiResponse<T?>> =
+            ResponseEntity.status(code).body(ApiResponse(true, code, message, data))
 
         fun fail(code: BaseCode): ApiResponse<Void?> =
             ApiResponse(false, code.httpStatus, code.message, null)

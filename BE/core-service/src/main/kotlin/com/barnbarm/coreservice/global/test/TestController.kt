@@ -1,28 +1,29 @@
 package com.barnbarm.coreservice.global.test
 
-import com.barnbarm.coreservice.global.exception.BusinessException
-import com.barnbarm.coreservice.global.response.ApiResponse
-import com.barnbarm.coreservice.global.response.ErrorCode
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/test")
-class TestController {
+class TestController(
+    private val testService: TestService,
+) {
 
-    @GetMapping("/success")
-    fun success() = mapOf("id" to 1, "name" to "테스트")
+    @GetMapping("/{id}")
+    fun getItem(@PathVariable id: Long) = testService.getItem(id)
 
-    @GetMapping("/success-no-content")
-    fun successNoContent() = ApiResponse.success()
+    @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping
+    fun createItem(@RequestParam name: String) = testService.createItem(name)
 
-    @GetMapping("/success-custom")
-    fun successCustom() = ApiResponse.success(201, "생성되었습니다.", mapOf("id" to 42))
-
-    @GetMapping("/fail-code")
-    fun failWithCode(): Any = throw BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
-
-    @GetMapping("/fail-custom")
-    fun failCustom(): Any = throw BusinessException(ErrorCode.INVALID_INPUT)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/{id}")
+    fun deleteItem(@PathVariable id: Long) = testService.deleteItem(id)
 }

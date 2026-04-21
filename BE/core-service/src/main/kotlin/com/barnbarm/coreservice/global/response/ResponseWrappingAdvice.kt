@@ -34,9 +34,9 @@ class ResponseWrappingAdvice : ResponseBodyAdvice<Any> {
         response: ServerHttpResponse,
     ): Any? {
         if (EXCLUDED_PATHS.any { request.uri.path.startsWith(it) }) return body
-
         if (body is ApiResponse<*>) return body
+        if (body == null) return null
 
-        return ApiResponse.success(body)
+        return ApiResponse(isSuccess = true, code = 200, message = "요청에 성공하였습니다.", result = body)
     }
 }
