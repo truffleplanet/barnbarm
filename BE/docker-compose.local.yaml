@@ -1,0 +1,22 @@
+services:
+  redis:
+    image: redis:7.4.1
+    container_name: barnbarm-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass password
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    container_name: barnbarm-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: barnbarm
+    volumes:
+      - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+
