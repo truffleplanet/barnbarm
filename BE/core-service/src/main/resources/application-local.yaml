@@ -1,0 +1,16 @@
+spring:
+  config:
+    activate:
+      on-profile: local
+  application:
+    name: core-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/barnbarm
+    username: root
+    password: password
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: password
