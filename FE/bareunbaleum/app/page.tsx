@@ -2,11 +2,11 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Header } from "@/components/header"
-import { SearchInput } from "@/components/search-input"
-import { Mascot } from "@/components/mascot"
-import { TypeChip } from "@/components/type-chip"
-import { SituationCard } from "@/components/situation-card"
+import { Header } from "@/components/shared/header"
+import { SearchInput } from "@/components/search/search-input"
+import { Mascot } from "@/components/shared/mascot"
+import { TypeChip } from "@/components/pronunciation/type-chip"
+import { SituationCard } from "@/components/conversation/situation-card"
 import { ArrowRight, BookOpen, MessageCircle, Gamepad2, Search } from "lucide-react"
 import Link from "next/link"
 

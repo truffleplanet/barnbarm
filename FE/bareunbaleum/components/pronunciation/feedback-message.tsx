@@ -1,7 +1,7 @@
-"use client"
+﻿"use client"
 
 import { cn } from "@/lib/utils"
-import { Mascot } from "./mascot"
+import { Mascot } from "@/components/shared/mascot"
 
 interface FeedbackMessageProps {
   type: "success" | "error" | "hint"
@@ -38,3 +38,4 @@ export function FeedbackMessage({ type, message, details, className }: FeedbackM
     </div>
   )
 }
+

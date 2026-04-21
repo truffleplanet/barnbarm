@@ -1,7 +1,7 @@
 "use client"
 
-import { Header } from "@/components/header"
-import { Mascot } from "@/components/mascot"
+import { Header } from "@/components/shared/header"
+import { Mascot } from "@/components/shared/mascot"
 import { Button } from "@/components/ui/button"
 import { Gamepad2, Trophy, Star, Clock } from "lucide-react"
 
