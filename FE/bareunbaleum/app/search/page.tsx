@@ -1,12 +1,12 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { Header } from "@/components/shared/header";
-import { SearchInput } from "@/components/search/search-input";
+import { SearchInput } from "@/features/search/components/search-input";
 import { Mascot } from "@/components/shared/mascot";
-import { RecordButton } from "@/components/pronunciation/record-button";
-import { SpeakerButton } from "@/components/pronunciation/speaker-button";
-import { AnalysisResult } from "@/components/search/analysis-result";
+import { RecordButton } from "@/features/pronunciation/components/record-button";
+import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
+import { AnalysisResult } from "@/features/search/components/analysis-result";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Save } from "lucide-react";
 
