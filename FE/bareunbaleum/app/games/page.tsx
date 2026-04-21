@@ -4,8 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
 
-import { GameMenuCard } from "./_components/game-menu-card";
-import { GAME_HUB_COPY, GAME_MENU_ITEMS, GAME_ROUTES } from "./_constants/game-menu";
+import { GameMenuCard } from "@/features/games/components/game-menu-card";
+import { GAME_HUB_COPY, GAME_MENU_ITEMS, GAME_ROUTES } from "@/features/games/constants/game-menu";
 
 const gameHubTitle = GAME_HUB_COPY.titleSuffix ? `${GAME_HUB_COPY.title} ${GAME_HUB_COPY.titleSuffix}` : GAME_HUB_COPY.title;
 

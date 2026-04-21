@@ -1,9 +1,9 @@
-import { Check, Loader2, Mic, Square } from "lucide-react";
+﻿import { Check, Loader2, Mic, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import type { SpeechGameStatus } from "../_constants/speed-challenge-data";
+import type { SpeechGameStatus } from "../constants/speed-challenge-data";
 
 type SpeechActionButtonProps = {
   status: SpeechGameStatus;

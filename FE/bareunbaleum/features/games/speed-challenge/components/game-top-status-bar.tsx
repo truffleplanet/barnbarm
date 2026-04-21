@@ -1,7 +1,7 @@
-import { Card } from "@/components/ui/card";
+﻿import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 
-import type { RankedParticipant, SpeedRound } from "../_constants/speed-challenge-data";
+import type { RankedParticipant, SpeedRound } from "../constants/speed-challenge-data";
 import { LiveRankingPanel } from "./live-ranking-panel";
 
 type GameTopStatusBarProps = {

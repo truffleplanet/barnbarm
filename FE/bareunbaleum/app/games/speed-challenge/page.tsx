@@ -8,12 +8,12 @@ import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
 
-import { GAME_ROUTES } from "../_constants/game-menu";
-import { GamePlayBoard } from "./_components/game-play-board";
-import { GameTopStatusBar } from "./_components/game-top-status-bar";
-import { ParticipantResultList } from "./_components/participant-result-list";
-import { ResultCard } from "./_components/result-card";
-import { SpeechActionButton } from "./_components/speech-action-button";
+import { GAME_ROUTES } from "@/features/games/constants/game-menu";
+import { GamePlayBoard } from "@/features/games/speed-challenge/components/game-play-board";
+import { GameTopStatusBar } from "@/features/games/speed-challenge/components/game-top-status-bar";
+import { ParticipantResultList } from "@/features/games/speed-challenge/components/participant-result-list";
+import { ResultCard } from "@/features/games/speed-challenge/components/result-card";
+import { SpeechActionButton } from "@/features/games/speed-challenge/components/speech-action-button";
 import {
   GAME_STATUS_LABELS,
   SPEED_GAME_CONFIG,
@@ -24,7 +24,7 @@ import {
   type RankedParticipant,
   type SpeedChallengeView,
   type SpeechGameStatus,
-} from "./_constants/speed-challenge-data";
+} from "@/features/games/speed-challenge/constants/speed-challenge-data";
 
 function assignRanks(participants: ReadonlyArray<GameParticipant>): RankedParticipant[] {
   const sortedByScore = [...participants].sort((a, b) => b.score - a.score);

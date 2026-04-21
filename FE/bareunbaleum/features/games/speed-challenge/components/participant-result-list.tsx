@@ -1,4 +1,4 @@
-import type { RankedParticipant } from "../_constants/speed-challenge-data";
+﻿import type { RankedParticipant } from "../constants/speed-challenge-data";
 import { ResultCard } from "./result-card";
 
 type ParticipantResultListProps = {

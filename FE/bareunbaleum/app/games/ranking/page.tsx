@@ -4,7 +4,7 @@ import { ChevronLeft, Trophy } from "lucide-react";
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
 
-import { GAME_ROUTES } from "../_constants/game-menu";
+import { GAME_ROUTES } from "@/features/games/constants/game-menu";
 
 export default function RankingPage() {
   return (

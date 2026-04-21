@@ -1,10 +1,10 @@
-import { Card } from "@/components/ui/card";
+﻿import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import type {
   RankedParticipant,
   SpeechGameStatus,
-} from "../_constants/speed-challenge-data";
+} from "../constants/speed-challenge-data";
 
 type GamePlayBoardProps = {
   participants: ReadonlyArray<RankedParticipant>;

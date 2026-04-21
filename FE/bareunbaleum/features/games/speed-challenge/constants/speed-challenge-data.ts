@@ -1,4 +1,4 @@
-export type ParticipantId = "me" | "duri" | "hana" | "minho";
+﻿export type ParticipantId = "me" | "duri" | "hana" | "minho";
 
 export type SpeechGameStatus = "idle" | "listening" | "processing" | "completed";
 export type SpeedChallengeView = "play" | "single-result" | "full-result";

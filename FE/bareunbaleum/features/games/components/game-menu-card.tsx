@@ -1,7 +1,7 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
-import type { GameMenuItem } from "../_constants/game-menu";
+import type { GameMenuItem } from "../constants/game-menu";
 
 type GameMenuCardProps = {
   game: GameMenuItem;

@@ -1,7 +1,7 @@
-import { Card } from "@/components/ui/card";
+﻿import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-import type { RankedParticipant } from "../_constants/speed-challenge-data";
+import type { RankedParticipant } from "../constants/speed-challenge-data";
 import { RankingBadge } from "./ranking-badge";
 
 type ResultCardProps = {

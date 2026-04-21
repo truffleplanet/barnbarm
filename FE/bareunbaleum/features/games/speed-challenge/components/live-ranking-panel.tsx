@@ -1,6 +1,6 @@
-import { Card } from "@/components/ui/card";
+﻿import { Card } from "@/components/ui/card";
 
-import type { RankedParticipant } from "../_constants/speed-challenge-data";
+import type { RankedParticipant } from "../constants/speed-challenge-data";
 
 type LiveRankingPanelProps = {
   participants: ReadonlyArray<RankedParticipant>;

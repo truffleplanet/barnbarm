@@ -1,4 +1,4 @@
-import { Clock3, Mic2 } from "lucide-react";
+﻿import { Clock3, Mic2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export const GAME_ROUTES = {
