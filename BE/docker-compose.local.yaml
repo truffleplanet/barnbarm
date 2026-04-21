@@ -20,3 +20,34 @@ services:
       - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
     restart: unless-stopped
 
+  core-service:
+    build:
+      context: ./core-service
+      dockerfile: Dockerfile
+    container_name: barnbarm-core-service
+    environment:
+      POSTGRES_HOST: ${LOCAL_POSTGRES_HOST}
+      POSTGRES_PORT: ${LOCAL_POSTGRES_PORT}
+      POSTGRES_DB: ${LOCAL_POSTGRES_DB}
+      POSTGRES_USER: ${LOCAL_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD}
+      REDIS_HOST: ${LOCAL_REDIS_HOST}
+      REDIS_PORT: ${LOCAL_REDIS_PORT}
+      REDIS_PASSWORD: ${LOCAL_REDIS_PASSWORD}
+    ports:
+      - "8081:8081"
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: barnbarm-api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - core-service
+    restart: unless-stopped
