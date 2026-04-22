@@ -7,6 +7,10 @@ enum class UserRole {
     USER, ADMIN
 }
 
+enum class NationalCode {
+    JAPAN, CHINA, VIETNAM
+}
+
 @Entity
 @Table(name = "users")
 class User(
@@ -23,8 +27,9 @@ class User(
     @Column(name = "image_url")
     var imageUrl: String? = null,
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "national_code")
-    var nationalCode: Int? = null,
+    var nationalCode: NationalCode? = null,
 
     @Column(name = "attendance_streak", nullable = false)
     var attendanceStreak: Int = 0,
