@@ -63,6 +63,11 @@ class UserService(
         return LoginResponse(accessToken = accessToken, refreshToken = refreshToken)
     }
 
+    fun logout(accessToken: String) {
+        val userId = jwtProvider.getUserId(accessToken)
+        redisTemplate.delete("refresh:$userId")
+    }
+
     fun refresh(refreshToken: String): LoginResponse {
         val userId = jwtProvider.getUserId(refreshToken)
         val email = jwtProvider.getEmail(refreshToken)
