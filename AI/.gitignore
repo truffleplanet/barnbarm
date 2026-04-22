@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+.uv/
+.env
+.env.local
+
+# Packaging
+build/
+dist/
+*.egg-info/
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Experiments
+wandb/
+outputs/
+multirun/
+mlruns/
+
+# Data & artifacts
+data/
+artifacts/
+
+# Model weights
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Audio
+*.wav
+*.flac
+*.mp3
+
+# Logs
+*.log
+logs/
