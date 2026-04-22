@@ -1,0 +1,116 @@
+# 문장 단위 — 복합 어휘 혼합 (규칙 + OOV 동시 노출)
+cases:
+  - case_id: sent-mix-001-뉴스
+    text: 오늘 뉴스에서 봉준호 감독 인터뷰를 봤어요.
+    tier: sentence
+    variants:
+      - pronunciation: 오늘 뉴스에서 봉준호 감도 긴터뷰를 봐써요.
+        phoneme_seq: "ㅇㅗ ㄴㅡㄹ ㄴㅠ ㅅㅡ ㅇㅔ ㅅㅓ ㅂㅗㅇ ㅈㅜㄴ ㅎㅗ ㄱㅏㅁ ㄷㅗ ㄱㅣㄴ ㅌㅓ ㅂㅠ ㄹㅡㄹ ㅂㅘ ㅆㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제13항+제9항
+        note: 감독 인터뷰 → 감도긴터뷰 (연음)
+    applied_rule_ids: [표준-제13항, 표준-제9항]
+    oov_categories: [oov-외래어, oov-고유명사]
+    is_oov: true
+    priority: P1
+
+  - case_id: sent-mix-002-약속
+    text: 내일 3시에 강남역에서 만나요.
+    tier: sentence
+    variants:
+      - pronunciation: 내일 세시에 강남녀게서 만나요.
+        phoneme_seq: "ㄴㅐ ㅇㅣㄹ ㅅㅔ ㅅㅣ ㅇㅔ ㄱㅏㅇ ㄴㅏㅁ ㄴㅕ ㄱㅔ ㅅㅓ ㅁㅏㄴ ㄴㅏ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제29항+제13항
+        note: 강남역(ㄴ첨가) + 연음(역에서 → 녀게서)
+    applied_rule_ids: [표준-제29항, 표준-제13항]
+    oov_categories: [oov-숫자기호, oov-고유명사]
+    is_oov: true
+    priority: P0
+
+  - case_id: sent-mix-003-학습
+    text: API 문서를 읽고 있어요.
+    tier: sentence
+    variants:
+      - pronunciation: 에이피아이 문서를 일꼬 이써요.
+        phoneme_seq: "ㅇㅔ ㅇㅣ ㅍㅣ ㅇㅏ ㅇㅣ ㅁㅜㄴ ㅅㅓ ㄹㅡㄹ ㅇㅣㄹ ㄲㅗ ㅇㅣ ㅆㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제11항+제13항
+        note: 읽고(겹받침 ㄺ + ㄱ → ㄹ + 경음화) + 있어요(연음)
+    applied_rule_ids: [표준-제11항, 표준-제13항]
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P1
+
+  - case_id: sent-mix-004-가격
+    text: 이 가방은 1,200원이에요.
+    tier: sentence
+    variants:
+      - pronunciation: 이 가방은 천이배궈니에요.
+        phoneme_seq: "ㅇㅣ ㄱㅏ ㅂㅏ ㅇㅡㄴ ㅊㅓㄴ ㅇㅣ ㅂㅐ ㄱㅝ ㄴㅣ ㅇㅔ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제13항
+        note: 원이에요 → 워니에요 (연음)
+    applied_rule_ids: [표준-제13항]
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P0
+
+  - case_id: sent-mix-005-축하
+    text: 합격을 진심으로 축하드립니다.
+    tier: sentence
+    variants:
+      - pronunciation: 합껴글 진시므로 추카드림니다.
+        phoneme_seq: "ㅎㅏㅂ ㄲㅕ ㄱㅡㄹ ㅈㅣㄴ ㅅㅣ ㅁㅡ ㄹㅗ ㅊㅜ ㅋㅏ ㄷㅡ ㄹㅣㅁ ㄴㅣ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제23항+제13항+제12항 1호+제18항
+        note: 합격(경음화) + 을(연음) + 축하(격음화) + 드립니다(비음화)
+    applied_rule_ids: [표준-제23항, 표준-제13항, 표준-제12항-1, 표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: sent-mix-006-날씨
+    text: 오늘은 비가 와서 길이 많이 막혀요.
+    tier: sentence
+    variants:
+      - pronunciation: 오느른 비가 와서 기리 마니 마켜요.
+        phoneme_seq: "ㅇㅗ ㄴㅡ ㄹㅡㄴ ㅂㅣ ㄱㅏ ㅇㅘ ㅅㅓ ㄱㅣ ㄹㅣ ㅁㅏ ㄴㅣ ㅁㅏ ㅋㅕ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제13항+제12항 4호+제12항 1호
+        note: 오늘은(연음) + 길이(연음) + 많이(ㅎ탈락) + 막혀요(격음화)
+    applied_rule_ids: [표준-제13항, 표준-제12항-4, 표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: sent-mix-007-음식
+    text: 나뭇잎 모양 쿠키가 맛있어요.
+    tier: sentence
+    variants:
+      - pronunciation: 나문닙 모양 쿠키가 마싣써요.
+        phoneme_seq: "ㄴㅏ ㅁㅜㄴ ㄴㅣㅂ ㅁㅗ ㅇㅑㅇ ㅋㅜ ㅋㅣ ㄱㅏ ㅁㅏ ㅅㅣㄷ ㅆㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제30항+제13항
+      - pronunciation: 나문닙 모양 쿠키가 마시써요.
+        phoneme_seq: "ㄴㅏ ㅁㅜㄴ ㄴㅣㅂ ㅁㅗ ㅇㅑㅇ ㅋㅜ ㅋㅣ ㄱㅏ ㅁㅏ ㅅㅣ ㅆㅓ ㅇㅛ"
+        is_principal: false
+        note: 맛있어요 관용 발음 (마시써요)
+    applied_rule_ids: [표준-제30항, 표준-제13항]
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+
+  - case_id: sent-mix-008-질문
+    text: 이 앱의 Wi-Fi 연결이 안 되네요.
+    tier: sentence
+    variants:
+      - pronunciation: 이 애베 와이파이 연겨리 안 되네요.
+        phoneme_seq: "ㅇㅣ ㅇㅐ ㅂㅔ ㅇㅘ ㅇㅣ ㅍㅏ ㅇㅣ ㅇㅕㄴ ㄱㅕ ㄹㅣ ㅇㅏㄴ ㄷㅚ ㄴㅔ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제13항
+        note: 앱의(연음) + 연결이(연음)
+    applied_rule_ids: [표준-제13항]
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P0

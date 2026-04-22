@@ -1,0 +1,181 @@
+# 비음화 — 표준-제18항, 표준-제19항
+# 파열음 + 비음 → 비음 + 비음 / ㄹ → ㄴ
+cases:
+  - case_id: bium-001-국물
+    text: 국물
+    tier: word
+    variants:
+      - pronunciation: 궁물
+        phoneme_seq: "ㄱㅜㅇ ㅁㅜㄹ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㄱ + ㅁ → ㅇ + ㅁ
+
+  - case_id: bium-002-국민
+    text: 국민
+    tier: word
+    variants:
+      - pronunciation: 궁민
+        phoneme_seq: "ㄱㅜㅇ ㅁㅣㄴ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: bium-003-먹는다
+    text: 먹는다
+    tier: word
+    variants:
+      - pronunciation: 멍는다
+        phoneme_seq: "ㅁㅓㅇ ㄴㅡㄴ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㄱ + ㄴ → ㅇ + ㄴ
+
+  - case_id: bium-004-밥물
+    text: 밥물
+    tier: word
+    variants:
+      - pronunciation: 밤물
+        phoneme_seq: "ㅂㅏㅁ ㅁㅜㄹ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅂ + ㅁ → ㅁ + ㅁ
+
+  - case_id: bium-005-받는다
+    text: 받는다
+    tier: word
+    variants:
+      - pronunciation: 반는다
+        phoneme_seq: "ㅂㅏㄴ ㄴㅡㄴ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㄷ + ㄴ → ㄴ + ㄴ
+
+  - case_id: bium-006-집념
+    text: 집념
+    tier: word
+    variants:
+      - pronunciation: 짐념
+        phoneme_seq: "ㅈㅣㅁ ㄴㅕㅁ"
+        is_principal: true
+        legal_basis: 제18항
+    applied_rule_ids: [표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: bium-007-앞마당
+    text: 앞마당
+    tier: word
+    variants:
+      - pronunciation: 암마당
+        phoneme_seq: "ㅇㅏㅁ ㅁㅏ ㄷㅏㅇ"
+        is_principal: true
+        legal_basis: 제9항+제18항
+    applied_rule_ids: [표준-제9항, 표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 음절말 평파열음화(ㅍ→ㅂ) 후 비음화
+
+  - case_id: bium-008-담력
+    text: 담력
+    tier: word
+    variants:
+      - pronunciation: 담녁
+        phoneme_seq: "ㄷㅏㅁ ㄴㅕㄱ"
+        is_principal: true
+        legal_basis: 제19항
+    applied_rule_ids: [표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㅁ 뒤 ㄹ → ㄴ
+
+  - case_id: bium-009-종로
+    text: 종로
+    tier: word
+    variants:
+      - pronunciation: 종노
+        phoneme_seq: "ㅈㅗㅇ ㄴㅗ"
+        is_principal: true
+        legal_basis: 제19항
+    applied_rule_ids: [표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㅇ 뒤 ㄹ → ㄴ (지명)
+
+  - case_id: bium-010-강릉
+    text: 강릉
+    tier: word
+    variants:
+      - pronunciation: 강능
+        phoneme_seq: "ㄱㅏㅇ ㄴㅡㅇ"
+        is_principal: true
+        legal_basis: 제19항
+    applied_rule_ids: [표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 지명. 비음화 미적용 시 "강릉"으로 들림
+
+  - case_id: bium-011-학년
+    text: 학년이
+    tier: phrase
+    variants:
+      - pronunciation: 항녀니
+        phoneme_seq: "ㅎㅏㅇ ㄴㅕ ㄴㅣ"
+        is_principal: true
+        legal_basis: 제18항+제13항
+    applied_rule_ids: [표준-제18항, 표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 비음화 + 연음
+
+  - case_id: bium-012-끝마치다
+    text: 끝마치다
+    tier: phrase
+    variants:
+      - pronunciation: 끈마치다
+        phoneme_seq: "ㄲㅡㄴ ㅁㅏ ㅊㅣ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제9항+제18항
+    applied_rule_ids: [표준-제9항, 표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: bium-013-독립
+    text: 독립
+    tier: word
+    variants:
+      - pronunciation: 동닙
+        phoneme_seq: "ㄷㅗㅇ ㄴㅣㅂ"
+        is_principal: true
+        legal_basis: 제18항+제19항
+    applied_rule_ids: [표준-제18항, 표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 독립 → 독닙(제19항) → 동닙(제18항) 순차 적용

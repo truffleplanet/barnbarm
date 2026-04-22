@@ -1,0 +1,8 @@
+# TTS 평가용 테스트 스위트
+# 개별 케이스 파일은 includes 아래 glob 패턴으로 수집된다.
+name: tts_eval_v0
+version: v0
+includes:
+  - standard_rules/*.yaml
+  - oov/*.yaml
+  - sentence_level/*.yaml

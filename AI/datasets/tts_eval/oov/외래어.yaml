@@ -1,0 +1,102 @@
+# OOV — 외래어 / 외국어 혼용
+# TTS 사전에 등재되지 않은 외래어, 영문 혼용 표기
+cases:
+  - case_id: oov-ext-001-스트리밍
+    text: 스트리밍
+    tier: word
+    variants:
+      - pronunciation: 스트리밍
+        phoneme_seq: "ㅅㅡ ㅌㅡ ㄹㅣ ㅁㅣㅇ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-ext-002-팟캐스트
+    text: 팟캐스트
+    tier: word
+    variants:
+      - pronunciation: 팓캐스트
+        phoneme_seq: "ㅍㅏㄷ ㅋㅐ ㅅㅡ ㅌㅡ"
+        is_principal: true
+        note: ㅅ 음절말 평파열음화는 적용됨
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-ext-003-WiFi
+    text: Wi-Fi
+    tier: word
+    variants:
+      - pronunciation: 와이파이
+        phoneme_seq: "ㅇㅘ ㅇㅣ ㅍㅏ ㅇㅣ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+    notes: 로마자 철자 입력에 대한 일반 관용 발음
+
+  - case_id: oov-ext-004-이메일
+    text: 이메일
+    tier: word
+    variants:
+      - pronunciation: 이메일
+        phoneme_seq: "ㅇㅣ ㅁㅔ ㅇㅣㄹ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-ext-005-앱스토어
+    text: 앱스토어
+    tier: word
+    variants:
+      - pronunciation: 앱쓰토어
+        phoneme_seq: "ㅇㅐㅂ ㅆㅡ ㅌㅗ ㅇㅓ"
+        is_principal: true
+        note: 받침 ㅂ 뒤 ㅅ 경음화가 외래어에도 적용되는 일반 관용
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-ext-006-커피
+    text: 커피
+    tier: word
+    variants:
+      - pronunciation: 커피
+        phoneme_seq: "ㅋㅓ ㅍㅣ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-ext-007-프로그래밍
+    text: 프로그래밍
+    tier: word
+    variants:
+      - pronunciation: 프로그래밍
+        phoneme_seq: "ㅍㅡ ㄹㅗ ㄱㅡ ㄹㅐ ㅁㅣㅇ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-ext-008-유튜브
+    text: 유튜브
+    tier: word
+    variants:
+      - pronunciation: 유튜브
+        phoneme_seq: "ㅇㅠ ㅌㅠ ㅂㅡ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-외래어, oov-고유명사]
+    is_oov: true
+    priority: P1
+    notes: 서비스명이자 외래어

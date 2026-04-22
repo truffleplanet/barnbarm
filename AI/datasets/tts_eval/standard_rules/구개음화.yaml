@@ -1,0 +1,93 @@
+# 구개음화 — 표준-제17항
+# 받침 ㄷ, ㅌ + ㅣ(또는 반모음 ㅣ) → ㅈ, ㅊ
+cases:
+  - case_id: gugae-001-굳이
+    text: 굳이
+    tier: phrase
+    variants:
+      - pronunciation: 구지
+        phoneme_seq: "ㄱㅜ ㅈㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gugae-002-같이
+    text: 같이
+    tier: phrase
+    variants:
+      - pronunciation: 가치
+        phoneme_seq: "ㄱㅏ ㅊㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gugae-003-붙이다
+    text: 붙이다
+    tier: word
+    variants:
+      - pronunciation: 부치다
+        phoneme_seq: "ㅂㅜ ㅊㅣ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gugae-004-해돋이
+    text: 해돋이
+    tier: word
+    variants:
+      - pronunciation: 해도지
+        phoneme_seq: "ㅎㅐ ㄷㅗ ㅈㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gugae-005-미닫이
+    text: 미닫이
+    tier: word
+    variants:
+      - pronunciation: 미다지
+        phoneme_seq: "ㅁㅣ ㄷㅏ ㅈㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gugae-006-맏이
+    text: 맏이
+    tier: word
+    variants:
+      - pronunciation: 마지
+        phoneme_seq: "ㅁㅏ ㅈㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
+
+  - case_id: gugae-007-밭이
+    text: 밭이
+    tier: phrase
+    variants:
+      - pronunciation: 바치
+        phoneme_seq: "ㅂㅏ ㅊㅣ"
+        is_principal: true
+        legal_basis: 제17항
+    applied_rule_ids: [표준-제17항]
+    oov_categories: []
+    is_oov: false
+    priority: P1

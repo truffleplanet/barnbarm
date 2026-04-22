@@ -1,0 +1,137 @@
+# 경음화 — 표준-제23항~제28항
+cases:
+  - case_id: gyeong-001-국밥
+    text: 국밥
+    tier: word
+    variants:
+      - pronunciation: 국빱
+        phoneme_seq: "ㄱㅜㄱ ㅃㅏㅂ"
+        is_principal: true
+        legal_basis: 제23항
+    applied_rule_ids: [표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 받침 ㄱ 뒤 ㅂ → 경음
+
+  - case_id: gyeong-002-학교
+    text: 학교
+    tier: word
+    variants:
+      - pronunciation: 학꾜
+        phoneme_seq: "ㅎㅏㄱ ㄲㅛ"
+        is_principal: true
+        legal_basis: 제23항
+    applied_rule_ids: [표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: gyeong-003-접시
+    text: 접시
+    tier: word
+    variants:
+      - pronunciation: 접씨
+        phoneme_seq: "ㅈㅓㅂ ㅆㅣ"
+        is_principal: true
+        legal_basis: 제23항
+    applied_rule_ids: [표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: gyeong-004-안고
+    text: 안고
+    tier: word
+    variants:
+      - pronunciation: 안꼬
+        phoneme_seq: "ㅇㅏㄴ ㄲㅗ"
+        is_principal: true
+        legal_basis: 제24항
+    applied_rule_ids: [표준-제24항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 용언 어간 ㄴ 받침 뒤
+
+  - case_id: gyeong-005-감고
+    text: 감고
+    tier: word
+    variants:
+      - pronunciation: 감꼬
+        phoneme_seq: "ㄱㅏㅁ ㄲㅗ"
+        is_principal: true
+        legal_basis: 제24항
+    applied_rule_ids: [표준-제24항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 용언 어간 ㅁ 받침 뒤
+
+  - case_id: gyeong-006-갈등
+    text: 갈등
+    tier: word
+    variants:
+      - pronunciation: 갈뜽
+        phoneme_seq: "ㄱㅏㄹ ㄸㅡㅇ"
+        is_principal: true
+        legal_basis: 제26항
+    applied_rule_ids: [표준-제26항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 한자어 ㄹ + ㄷ → 경음
+
+  - case_id: gyeong-007-발달
+    text: 발달
+    tier: word
+    variants:
+      - pronunciation: 발딸
+        phoneme_seq: "ㅂㅏㄹ ㄸㅏㄹ"
+        is_principal: true
+        legal_basis: 제26항
+    applied_rule_ids: [표준-제26항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeong-008-문고리
+    text: 문고리
+    tier: word
+    variants:
+      - pronunciation: 문꼬리
+        phoneme_seq: "ㅁㅜㄴ ㄲㅗ ㄹㅣ"
+        is_principal: true
+        legal_basis: 제28항
+    applied_rule_ids: [표준-제28항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 사이시옷 없는 합성어 경음화
+
+  - case_id: gyeong-009-초점
+    text: 초점
+    tier: word
+    variants:
+      - pronunciation: 초쩜
+        phoneme_seq: "ㅊㅗ ㅉㅓㅁ"
+        is_principal: true
+        legal_basis: 제28항
+    applied_rule_ids: [표준-제28항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeong-010-할-것
+    text: 할 것
+    tier: phrase
+    variants:
+      - pronunciation: 할 껃
+        phoneme_seq: "ㅎㅏㄹ ㄲㅓㄷ"
+        is_principal: true
+        legal_basis: 제27항+제9항
+    applied_rule_ids: [표준-제27항, 표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 관형사형 -(으)ㄹ 뒤 경음화 + 음절말 평파열음화

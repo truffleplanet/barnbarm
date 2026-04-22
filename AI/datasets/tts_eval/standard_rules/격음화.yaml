@@ -1,0 +1,109 @@
+# 격음화 — 표준-제12항 1호
+# ㅎ + 평음 (또는 평음 + ㅎ) → 격음
+cases:
+  - case_id: gyeokeum-001-좋다
+    text: 좋다
+    tier: word
+    variants:
+      - pronunciation: 조타
+        phoneme_seq: "ㅈㅗ ㅌㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeokeum-002-많다
+    text: 많다
+    tier: word
+    variants:
+      - pronunciation: 만타
+        phoneme_seq: "ㅁㅏㄴ ㅌㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 겹받침 ㄶ + ㄷ
+
+  - case_id: gyeokeum-003-놓고
+    text: 놓고
+    tier: word
+    variants:
+      - pronunciation: 노코
+        phoneme_seq: "ㄴㅗ ㅋㅗ"
+        is_principal: true
+        legal_basis: 제12항 1호
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeokeum-004-쌓다
+    text: 쌓다
+    tier: word
+    variants:
+      - pronunciation: 싸타
+        phoneme_seq: "ㅆㅏ ㅌㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeokeum-005-백화점
+    text: 백화점
+    tier: word
+    variants:
+      - pronunciation: 배콰점
+        phoneme_seq: "ㅂㅐ ㅋㅘ ㅈㅓㅁ"
+        is_principal: true
+        legal_basis: 제12항 1호 붙임
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 평음 + ㅎ → 격음
+
+  - case_id: gyeokeum-006-축하
+    text: 축하
+    tier: word
+    variants:
+      - pronunciation: 추카
+        phoneme_seq: "ㅊㅜ ㅋㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호 붙임
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeokeum-007-입학
+    text: 입학
+    tier: word
+    variants:
+      - pronunciation: 이팍
+        phoneme_seq: "ㅇㅣ ㅍㅏㄱ"
+        is_principal: true
+        legal_basis: 제12항 1호 붙임
+    applied_rule_ids: [표준-제12항-1]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeokeum-008-못하다
+    text: 못하다
+    tier: word
+    variants:
+      - pronunciation: 모타다
+        phoneme_seq: "ㅁㅗ ㅌㅏ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호 붙임+제9항
+    applied_rule_ids: [표준-제12항-1, 표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㅅ → ㄷ 평파열음화 후 ㄷ + ㅎ → ㅌ

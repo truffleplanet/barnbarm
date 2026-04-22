@@ -1,0 +1,94 @@
+# OOV — 띄어쓰기 민감 복합어
+# 띄어쓰기에 따라 의미·발음이 달라지는 경우
+cases:
+  - case_id: oov-spc-001-안-먹어
+    text: 안 먹어
+    tier: phrase
+    variants:
+      - pronunciation: 안 머거
+        phoneme_seq: "ㅇㅏㄴ ㅁㅓ ㄱㅓ"
+        is_principal: true
+        note: 부정 부사 '안' 단독 구 — 약간의 휴지
+    applied_rule_ids: [표준-제13항]
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-spc-002-한-번
+    text: 한 번
+    tier: phrase
+    variants:
+      - pronunciation: 한 번
+        phoneme_seq: "ㅎㅏㄴ ㅂㅓㄴ"
+        is_principal: true
+        note: 수 관형사 + 의존명사. 횟수 의미.
+    applied_rule_ids: []
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-spc-003-한번
+    text: 한번
+    tier: word
+    variants:
+      - pronunciation: 한번
+        phoneme_seq: "ㅎㅏㄴ ㅂㅓㄴ"
+        is_principal: true
+        note: 부사 '한번' (시험삼아). 한 단어로 읽힘.
+    applied_rule_ids: []
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-spc-004-큰-집
+    text: 큰 집
+    tier: phrase
+    variants:
+      - pronunciation: 큰 집
+        phoneme_seq: "ㅋㅡㄴ ㅈㅣㅂ"
+        is_principal: true
+        note: 형용사 관형형 + 명사. '큰' 강세 가능.
+    applied_rule_ids: []
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-spc-005-큰집
+    text: 큰집
+    tier: word
+    variants:
+      - pronunciation: 큰집
+        phoneme_seq: "ㅋㅡㄴ ㅈㅣㅂ"
+        is_principal: true
+        note: 합성어 '큰집'(큰아버지 댁, 감옥 은어). 한 단어로 읽힘.
+    applied_rule_ids: []
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-spc-006-갈-수-있다
+    text: 갈 수 있다
+    tier: phrase
+    variants:
+      - pronunciation: 갈 쑤 읻따
+        phoneme_seq: "ㄱㅏㄹ ㅆㅜ ㅇㅣㄷ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제27항+제9항+제23항
+        note: 관형사형 ㄹ 뒤 경음화 + 있다 평파열음화·경음화
+    applied_rule_ids: [표준-제27항, 표준-제9항, 표준-제23항]
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P0
+
+  - case_id: oov-spc-007-잘-하다
+    text: 잘 하다
+    tier: phrase
+    variants:
+      - pronunciation: 잘 하다
+        phoneme_seq: "ㅈㅏㄹ ㅎㅏ ㄷㅏ"
+        is_principal: true
+        note: 띄어쓰기 유지. 붙여 쓰면 '잘하다'(합성 동사).
+    applied_rule_ids: []
+    oov_categories: [oov-띄어쓰기]
+    is_oov: true
+    priority: P1

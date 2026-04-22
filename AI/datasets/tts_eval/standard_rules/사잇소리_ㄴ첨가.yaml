@@ -1,0 +1,150 @@
+# 사잇소리·ㄴ 첨가 — 표준-제29항, 표준-제30항
+cases:
+  - case_id: satn-001-솜이불
+    text: 솜이불
+    tier: word
+    variants:
+      - pronunciation: 솜니불
+        phoneme_seq: "ㅅㅗㅁ ㄴㅣ ㅂㅜㄹ"
+        is_principal: true
+        legal_basis: 제29항
+    applied_rule_ids: [표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: satn-002-색연필
+    text: 색연필
+    tier: word
+    variants:
+      - pronunciation: 생년필
+        phoneme_seq: "ㅅㅐㅇ ㄴㅕㄴ ㅍㅣㄹ"
+        is_principal: true
+        legal_basis: 제29항+제18항
+    applied_rule_ids: [표준-제29항, 표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄴ 첨가 후 비음화 적용
+
+  - case_id: satn-003-맨입
+    text: 맨입
+    tier: word
+    variants:
+      - pronunciation: 맨닙
+        phoneme_seq: "ㅁㅐㄴ ㄴㅣㅂ"
+        is_principal: true
+        legal_basis: 제29항
+    applied_rule_ids: [표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: satn-004-한여름
+    text: 한여름
+    tier: word
+    variants:
+      - pronunciation: 한녀름
+        phoneme_seq: "ㅎㅏㄴ ㄴㅕ ㄹㅡㅁ"
+        is_principal: true
+        legal_basis: 제29항
+    applied_rule_ids: [표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: satn-005-냇가
+    text: 냇가
+    tier: word
+    variants:
+      - pronunciation: 내까
+        phoneme_seq: "ㄴㅐ ㄲㅏ"
+        is_principal: true
+        legal_basis: 제30항
+      - pronunciation: 낻까
+        phoneme_seq: "ㄴㅐㄷ ㄲㅏ"
+        is_principal: false
+        legal_basis: 제30항 허용
+        note: 사이시옷이 음절말 ㄷ로 실현되는 허용 발음
+    applied_rule_ids: [표준-제30항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 원칙/허용 병기 — 사이시옷
+
+  - case_id: satn-006-나뭇잎
+    text: 나뭇잎
+    tier: word
+    variants:
+      - pronunciation: 나문닙
+        phoneme_seq: "ㄴㅏ ㅁㅜㄴ ㄴㅣㅂ"
+        is_principal: true
+        legal_basis: 제30항
+    applied_rule_ids: [표준-제30항, 표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄴㄴ 첨가 패턴
+
+  - case_id: satn-007-깻잎
+    text: 깻잎
+    tier: word
+    variants:
+      - pronunciation: 깬닙
+        phoneme_seq: "ㄲㅐㄴ ㄴㅣㅂ"
+        is_principal: true
+        legal_basis: 제30항
+    applied_rule_ids: [표준-제30항, 표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: satn-008-콧물
+    text: 콧물
+    tier: word
+    variants:
+      - pronunciation: 콘물
+        phoneme_seq: "ㅋㅗㄴ ㅁㅜㄹ"
+        is_principal: true
+        legal_basis: 제30항
+    applied_rule_ids: [표준-제30항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 사이시옷 + 비음화
+
+  - case_id: satn-009-등굣길
+    text: 등굣길
+    tier: word
+    variants:
+      - pronunciation: 등교낄
+        phoneme_seq: "ㄷㅡㅇ ㄱㅛ ㄲㅣㄹ"
+        is_principal: true
+        legal_basis: 제30항
+      - pronunciation: 등굗낄
+        phoneme_seq: "ㄷㅡㅇ ㄱㅛㄷ ㄲㅣㄹ"
+        is_principal: false
+        legal_basis: 제30항 허용
+    applied_rule_ids: [표준-제30항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
+    notes: 원칙/허용 병기
+
+  - case_id: satn-010-금융
+    text: 금융
+    tier: word
+    variants:
+      - pronunciation: 금늉
+        phoneme_seq: "ㄱㅡㅁ ㄴㅠㅇ"
+        is_principal: true
+        legal_basis: 제29항
+      - pronunciation: 그뮹
+        phoneme_seq: "ㄱㅡ ㅁㅠㅇ"
+        is_principal: false
+        legal_basis: 제29항 허용
+        note: 연음 허용 발음
+    applied_rule_ids: [표준-제29항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
