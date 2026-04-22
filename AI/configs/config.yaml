@@ -1,0 +1,24 @@
+# Root Hydra config. Concrete group entries live alongside each module in
+# configs/{module,model,data,experiment}/*.yaml and are populated as each
+# module's implementation lands.
+
+defaults:
+  - _self_
+  - module: ???        # required: g2p | tts | asr | scoring | feedback
+  - model: null
+  - data: null
+  - experiment: null
+
+seed: 42
+
+tracking:
+  backend: wandb       # "wandb" | "null"
+  project: bareun-ai
+  entity: null         # set to team W&B entity when provisioned
+  tags: []
+
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
