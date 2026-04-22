@@ -1,8 +1,9 @@
 from pydantic import BaseModel, Field
 
+
 class ItemBase(BaseModel):
     name: str = Field()
-    price: bool = Field()
+    price: int = Field()
     stock: int = Field()
     available: bool = Field()
 
@@ -23,4 +24,3 @@ class Item(ItemBase):
 
 class Items(ItemBase):
     data: list[Item] = Field()
-

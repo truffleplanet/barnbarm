@@ -38,3 +38,6 @@ application-prod.yml
 # Test reports
 test-results/
 .DS_store
+/api-gateway/.gitattributes
+/core-service/.gitattributes
+/ai-service/app/.github
