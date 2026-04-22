@@ -1,0 +1,35 @@
+[project]
+name = "bareun-ai"
+version = "0.0.0"
+description = "Korean pronunciation feedback — training & experimentation monorepo"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "bareun-common",
+    "bareun-g2p",
+    "bareun-tts",
+    "bareun-asr",
+    "bareun-scoring",
+    "bareun-feedback",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+bareun-common = { workspace = true }
+bareun-g2p = { workspace = true }
+bareun-tts = { workspace = true }
+bareun-asr = { workspace = true }
+bareun-scoring = { workspace = true }
+bareun-feedback = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pre-commit>=3.7",
+    "pytest>=8.0",
+    "ipykernel>=6.29",
+]

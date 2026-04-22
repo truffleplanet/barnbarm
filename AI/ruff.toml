@@ -1,0 +1,34 @@
+line-length = 100
+target-version = "py311"
+
+extend-exclude = [
+    "notebooks",
+    "data",
+    "artifacts",
+    "outputs",
+    "multirun",
+    "wandb",
+]
+
+[lint]
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific
+    "N",    # pep8-naming
+]
+ignore = [
+    "E501",  # line length — handled by formatter
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["N802", "N803"]
+"scripts/**" = ["E402"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
