@@ -3,6 +3,10 @@ package com.barnbarm.coreservice.domain.user.entity
 import com.barnbarm.coreservice.global.entity.BaseEntity
 import jakarta.persistence.*
 
+enum class UserRole {
+    USER, ADMIN
+}
+
 @Entity
 @Table(name = "users")
 class User(
@@ -24,5 +28,9 @@ class User(
 
     @Column(name = "attendance_streak", nullable = false)
     var attendanceStreak: Int = 0,
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    val role: UserRole = UserRole.USER,
 
 ) : BaseEntity()
