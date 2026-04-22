@@ -48,4 +48,7 @@ class User(
     @Column(nullable = false)
     val role: UserRole = UserRole.USER,
 
+    @Column(name = "is_active", nullable = false)
+    var isActive: Boolean = true,
+
 ) : BaseEntity()
