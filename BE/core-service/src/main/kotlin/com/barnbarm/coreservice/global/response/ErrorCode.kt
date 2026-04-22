@@ -15,4 +15,7 @@ enum class ErrorCode(
     FORBIDDEN(HttpStatus.FORBIDDEN.value(), "FORBIDDEN", "접근 권한이 없습니다."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND.value(), "RESOURCE_NOT_FOUND", "요청한 리소스를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED.value(), "METHOD_ERROR", "요청 메서드가 올바르지 않습니다."),
+
+    // 유저
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT.value(), "DUPLICATE_EMAIL", "이미 사용 중인 이메일입니다."),
 }

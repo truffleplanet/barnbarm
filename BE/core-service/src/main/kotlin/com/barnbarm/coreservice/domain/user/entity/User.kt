@@ -1,14 +1,24 @@
 package com.barnbarm.coreservice.domain.user.entity
 
 import com.barnbarm.coreservice.global.entity.BaseEntity
+import com.barnbarm.coreservice.global.exception.BusinessException
+import com.barnbarm.coreservice.global.response.ErrorCode
 import jakarta.persistence.*
 
 enum class UserRole {
     USER, ADMIN
 }
 
-enum class NationalCode {
-    JAPAN, CHINA, VIETNAM
+enum class NationalCode(val label: String) {
+    JAPAN("일본"),
+    CHINA("중국"),
+    VIETNAM("베트남");
+
+    companion object {
+        fun from(label: String): NationalCode =
+            entries.find { it.label == label }
+                ?: throw BusinessException(ErrorCode.INVALID_INPUT)
+    }
 }
 
 @Entity
