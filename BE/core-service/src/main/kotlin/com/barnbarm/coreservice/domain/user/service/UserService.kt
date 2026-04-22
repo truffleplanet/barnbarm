@@ -46,6 +46,10 @@ class UserService(
         val user = userRepository.findByEmail(request.email)
             ?: throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
 
+        if (!user.isActive) {
+            throw BusinessException(ErrorCode.DEACTIVATED_ACCOUNT)
+        }
+
         if (!passwordEncoder.matches(request.password, user.password)) {
             throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
         }
@@ -65,6 +69,14 @@ class UserService(
 
     fun logout(accessToken: String) {
         val userId = jwtProvider.getUserId(accessToken)
+        redisTemplate.delete("refresh:$userId")
+    }
+
+    @Transactional
+    fun inactive(accessToken: String) {
+        val userId = jwtProvider.getUserId(accessToken)
+        val user = userRepository.findById(userId).orElseThrow { BusinessException(ErrorCode.INVALID_TOKEN) }
+        user.isActive = false
         redisTemplate.delete("refresh:$userId")
     }
 

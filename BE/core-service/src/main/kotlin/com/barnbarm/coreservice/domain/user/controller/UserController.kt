@@ -29,6 +29,11 @@ class UserController(
     fun logout(@RequestHeader("Authorization") authorization: String) =
         userService.logout(authorization.removePrefix("Bearer "))
 
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PostMapping("/inactive")
+    fun inactive(@RequestHeader("Authorization") authorization: String) =
+        userService.inactive(authorization.removePrefix("Bearer "))
+
     @PostMapping("/refresh")
     fun refresh(@RequestHeader("Authorization") authorization: String) =
         userService.refresh(authorization.removePrefix("Bearer "))

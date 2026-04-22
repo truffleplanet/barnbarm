@@ -20,4 +20,5 @@ enum class ErrorCode(
     DUPLICATE_EMAIL(HttpStatus.CONFLICT.value(), "DUPLICATE_EMAIL", "이미 사용 중인 이메일입니다."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED.value(), "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED.value(), "INVALID_TOKEN", "유효하지 않은 토큰입니다."),
+    DEACTIVATED_ACCOUNT(HttpStatus.FORBIDDEN.value(), "DEACTIVATED_ACCOUNT", "탈퇴한 계정입니다."),
 }

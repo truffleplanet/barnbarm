@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     attendance_streak INT      NOT NULL DEFAULT 0,
     created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     role          VARCHAR      NULL,
+    is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
     CONSTRAINT PK_USERS PRIMARY KEY (id)
 );
 
