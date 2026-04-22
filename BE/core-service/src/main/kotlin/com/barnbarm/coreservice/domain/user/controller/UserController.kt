@@ -1,5 +1,6 @@
 package com.barnbarm.coreservice.domain.user.controller
 
+import com.barnbarm.coreservice.domain.user.dto.LoginRequest
 import com.barnbarm.coreservice.domain.user.dto.SignupRequest
 import com.barnbarm.coreservice.domain.user.service.UserService
 import org.springframework.http.HttpStatus
@@ -18,4 +19,7 @@ class UserController(
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PostMapping("/signup")
     fun signup(@RequestBody request: SignupRequest) = userService.signup(request)
+
+    @PostMapping("/login")
+    fun login(@RequestBody request: LoginRequest) = userService.login(request)
 }

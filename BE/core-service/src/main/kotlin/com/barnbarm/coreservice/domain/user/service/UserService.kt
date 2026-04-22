@@ -1,20 +1,27 @@
 package com.barnbarm.coreservice.domain.user.service
 
+import com.barnbarm.coreservice.domain.user.dto.LoginRequest
+import com.barnbarm.coreservice.domain.user.dto.LoginResponse
 import com.barnbarm.coreservice.domain.user.dto.SignupRequest
 import com.barnbarm.coreservice.domain.user.entity.NationalCode
 import com.barnbarm.coreservice.domain.user.entity.User
 import com.barnbarm.coreservice.domain.user.entity.UserRole
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
+import com.barnbarm.coreservice.global.jwt.JwtProvider
 import com.barnbarm.coreservice.global.response.ErrorCode
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.util.concurrent.TimeUnit
 
 @Service
 class UserService(
     private val userRepository: UserRepository,
     private val passwordEncoder: BCryptPasswordEncoder,
+    private val jwtProvider: JwtProvider,
+    private val redisTemplate: StringRedisTemplate,
 ) {
 
     @Transactional
@@ -32,5 +39,27 @@ class UserService(
                 role = if (request.email == "admin@gmail.com") UserRole.ADMIN else UserRole.USER,
             )
         )
+    }
+
+    @Transactional(readOnly = true)
+    fun login(request: LoginRequest): LoginResponse {
+        val user = userRepository.findByEmail(request.email)
+            ?: throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
+
+        if (!passwordEncoder.matches(request.password, user.password)) {
+            throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
+        }
+
+        val accessToken = jwtProvider.generateAccessToken(user.id, user.email)
+        val refreshToken = jwtProvider.generateRefreshToken(user.id, user.email)
+
+        redisTemplate.opsForValue().set(
+            "refresh:${user.id}",
+            refreshToken,
+            jwtProvider.getRefreshTokenExpiration(),
+            TimeUnit.MILLISECONDS,
+        )
+
+        return LoginResponse(accessToken = accessToken, refreshToken = refreshToken)
     }
 }
