@@ -62,4 +62,28 @@ class UserService(
 
         return LoginResponse(accessToken = accessToken, refreshToken = refreshToken)
     }
+
+    fun refresh(refreshToken: String): LoginResponse {
+        val userId = jwtProvider.getUserId(refreshToken)
+        val email = jwtProvider.getEmail(refreshToken)
+
+        val stored = redisTemplate.opsForValue().get("refresh:$userId")
+            ?: throw BusinessException(ErrorCode.INVALID_TOKEN)
+
+        if (stored != refreshToken) {
+            throw BusinessException(ErrorCode.INVALID_TOKEN)
+        }
+
+        val newAccessToken = jwtProvider.generateAccessToken(userId, email)
+        val newRefreshToken = jwtProvider.generateRefreshToken(userId, email)
+
+        redisTemplate.opsForValue().set(
+            "refresh:$userId",
+            newRefreshToken,
+            jwtProvider.getRefreshTokenExpiration(),
+            TimeUnit.MILLISECONDS,
+        )
+
+        return LoginResponse(accessToken = newAccessToken, refreshToken = newRefreshToken)
+    }
 }
