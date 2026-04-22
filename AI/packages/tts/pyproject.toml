@@ -5,6 +5,22 @@ description = "phoneme-input TTS for reference audio generation."
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "bareun-common[tracking]",
+    "pyyaml>=6.0",
+    "pydantic-settings>=2.1",
+]
+
+[project.optional-dependencies]
+api-google = ["google-cloud-texttospeech>=2.16"]
+oss-mms = [
+    "torch>=2.1",
+    "transformers>=4.40",
+    "scipy>=1.11",
+    "soundfile>=0.12",
+]
+eval = ["faster-whisper>=1.0", "jiwer>=3.0"]
+frontend = ["g2pk2>=0.0.3"]
+pilot = [
+    "bareun-tts[api-google,oss-mms,eval,frontend]",
 ]
 
 [build-system]
@@ -16,3 +32,4 @@ packages = ["src/bareun_tts"]
 
 [tool.uv.sources]
 bareun-common = { workspace = true }
+bareun-tts = { workspace = true }
