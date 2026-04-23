@@ -1,0 +1,23 @@
+[project]
+name = "ai-service"
+version = "0.1.0"
+description = "FastAPI backend service"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.136.0",
+    "logfire==3.23.0",
+    "psycopg2-binary==2.9.10",
+    "pydantic-settings==2.10.1",
+    "sqlmodel==0.0.24",
+    "uvicorn==0.30.5",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=8.4.0",
+]
+
+[tool.uv]
+package = false
