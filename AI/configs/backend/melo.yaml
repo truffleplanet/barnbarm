@@ -1,0 +1,7 @@
+# MeloTTS (myshell-ai/MeloTTS) — Korean checkpoint.
+_target_: bareun_tts.synth.oss.melo.MeloTTSBackend
+config:
+  _target_: bareun_tts.synth.oss.melo.MeloConfig
+  language: KR
+  device: auto
+  speed: 1.0

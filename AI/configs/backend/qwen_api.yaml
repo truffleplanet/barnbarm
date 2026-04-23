@@ -1,0 +1,8 @@
+# Qwen3-TTS-Flash (Alibaba DashScope) — Korean voice "Sohee".
+# Requires BAREUN_TTS_DASHSCOPE_API_KEY in .env.local.
+_target_: bareun_tts.synth.api.qwen_api.QwenTTSBackend
+config:
+  _target_: bareun_tts.synth.api.qwen_api.QwenTTSConfig
+  model: qwen3-tts-flash
+  voice: Sohee
+  language_type: Korean
