@@ -3,6 +3,30 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: 'Isamanru';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicLight.woff')
+    format('woff');
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Isamanru';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicMedium.woff')
+    format('woff');
+  font-weight: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Isamanru';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicBold.woff')
+    format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   /* Primary Colors (Yellow / Cream scale) */
   --color-primary-100: #FFF9EC;
@@ -60,10 +84,17 @@
   --sidebar-accent-foreground: var(--color-brown-500);
   --sidebar-border: var(--color-border);
   --sidebar-ring: var(--color-primary-400);
+
+  /* Font weight mapping for Isamanru (300 / 400 / 700) */
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 700;
 }
 
 @theme inline {
-  --font-sans: var(--font-noto-sans-kr), 'Geist', sans-serif;
+  --font-sans: 'Isamanru', var(--font-noto-sans-kr), 'Geist', sans-serif;
   --font-mono: 'Geist Mono', monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -101,8 +132,52 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-brown-200) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  *::-webkit-scrollbar-button:single-button,
+  *::-webkit-scrollbar-button:double-button,
+  *::-webkit-scrollbar-button:start,
+  *::-webkit-scrollbar-button:end,
+  *::-webkit-scrollbar-button:increment,
+  *::-webkit-scrollbar-button:decrement {
+    display: none;
+    width: 0;
+    height: 0;
+    background: transparent;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--color-brown-200);
+    border: 0;
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--color-brown-300);
   }
   body {
     @apply bg-background text-foreground;
+    font-family: 'Isamanru', var(--font-noto-sans-kr), 'Geist', sans-serif;
+    font-weight: 400;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+  }
+  small {
+    font-weight: 300;
   }
 }

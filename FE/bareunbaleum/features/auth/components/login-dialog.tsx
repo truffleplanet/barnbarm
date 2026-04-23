@@ -1,0 +1,219 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Eye, EyeOff } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group'
+import { Input } from '@/components/ui/input'
+
+const loginSchema = z.object({
+  email: z.string().email('올바른 이메일 형식을 입력해 주세요.'),
+  password: z.string().min(1, '비밀번호를 입력해 주세요.'),
+  rememberMe: z.boolean().default(false),
+})
+
+type LoginFormValues = z.infer<typeof loginSchema>
+
+async function requestLogin(payload: LoginFormValues) {
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  return payload.email === 'demo@bareunbaleum.com' && payload.password === 'Passw0rd!'
+}
+
+type LoginDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
+  const router = useRouter()
+  const [showPassword, setShowPassword] = useState(false)
+  const [loginError, setLoginError] = useState<string | null>(null)
+
+  const form = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+      rememberMe: false,
+    },
+  })
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setLoginError(null)
+    const success = await requestLogin(values)
+
+    if (!success) {
+      setLoginError('로그인에 실패했습니다. 이메일과 비밀번호를 다시 확인해 주세요.')
+      return
+    }
+
+    onOpenChange(false)
+    router.push('/')
+  }
+
+  const isSubmitting = form.formState.isSubmitting
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-full max-w-2xl border-[var(--color-border)] bg-[var(--color-surface)]">
+        <DialogHeader className="pt-4">
+          <DialogTitle className="text-center text-2xl">로그인</DialogTitle>
+          <DialogDescription className="text-center">
+            이메일과 비밀번호를 입력해 로그인해 주세요.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" noValidate>
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2">
+                  <FormLabel htmlFor="login-email" className="pt-3">
+                    이메일 <span className="text-destructive">*</span>
+                  </FormLabel>
+                  <div className="space-y-2">
+                    <FormControl>
+                      <Input
+                        {...field}
+                        id="login-email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="example@email.com"
+                        className="h-11"
+                        disabled={isSubmitting}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2">
+                  <FormLabel htmlFor="login-password" className="pt-3">
+                    비밀번호 <span className="text-destructive">*</span>
+                  </FormLabel>
+                  <div className="space-y-2">
+                    <FormControl>
+                      <InputGroup className="h-11">
+                        <InputGroupInput
+                          {...field}
+                          id="login-password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          placeholder="비밀번호를 입력해 주세요"
+                          className="h-11"
+                          disabled={isSubmitting}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupButton
+                            size="icon-xs"
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                            disabled={isSubmitting}
+                          >
+                            {showPassword ? (
+                              <EyeOff className="size-4" />
+                            ) : (
+                              <Eye className="size-4" />
+                            )}
+                          </InputGroupButton>
+                        </InputGroupAddon>
+                      </InputGroup>
+                    </FormControl>
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
+              <FormField
+                control={form.control}
+                name="rememberMe"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center space-y-0 space-x-2">
+                    <FormControl>
+                      <Checkbox
+                        id="remember-me"
+                        checked={field.value}
+                        onCheckedChange={(checked) => field.onChange(Boolean(checked))}
+                        disabled={isSubmitting}
+                      />
+                    </FormControl>
+                    <FormLabel htmlFor="remember-me" className="text-sm font-normal">
+                      로그인 상태 유지
+                    </FormLabel>
+                  </FormItem>
+                )}
+              />
+              <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+                비밀번호를 잊으셨나요?
+              </Link>
+            </div>
+
+            {loginError ? (
+              <p
+                role="alert"
+                aria-live="polite"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {loginError}
+              </p>
+            ) : null}
+
+            <Button type="submit" className="h-11 w-full text-base" disabled={isSubmitting}>
+              {isSubmitting ? '로그인 중...' : '로그인'}
+            </Button>
+
+            <p className="text-center text-sm text-muted-foreground">
+              아직 계정이 없으신가요?{' '}
+              <Link
+                href="/signup"
+                className="font-medium text-primary hover:underline"
+                onClick={() => onOpenChange(false)}
+              >
+                회원가입
+              </Link>
+            </p>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
