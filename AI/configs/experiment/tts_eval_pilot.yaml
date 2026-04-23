@@ -15,8 +15,11 @@ cer_threshold: 0.10
 seed: 42
 
 whisper:
+  # faster-whisper requires CUDA 12 runtime libs (libcublas.so.12); this
+  # machine has CUDA 13, so we default to CPU + int8 to stay portable.
+  # Override on the CLI if CUDA 12 libs are available: whisper.device=cuda
   model_size: large-v3
-  device: auto
-  compute_type: default
+  device: cpu
+  compute_type: int8
   language: ko
   beam_size: 5
