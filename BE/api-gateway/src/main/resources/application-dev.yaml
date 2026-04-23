@@ -2,3 +2,7 @@ spring:
   config:
     activate:
       on-profile: dev
+
+service:
+  core-url: http://core-service:8081
+  ai-url: http://ai-service:8000
