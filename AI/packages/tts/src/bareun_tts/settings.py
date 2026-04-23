@@ -36,6 +36,8 @@ class TTSSecrets(BaseSettings):
     openai_api_key: str | None = Field(default=None)
     typecast_api_key: str | None = Field(default=None)
     hf_token: str | None = Field(default=None)
+    dashscope_api_key: str | None = Field(default=None)
+    dashscope_intl: bool = Field(default=False)
 
     def require(self, attr: str) -> str:
         value = getattr(self, attr)
