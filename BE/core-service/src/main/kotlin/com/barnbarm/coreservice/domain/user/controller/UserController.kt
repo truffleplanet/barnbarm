@@ -85,7 +85,7 @@ class UserController(
             )]
         ),
     )
-    @PostMapping("/attendences")
+    @PostMapping("/attendances")
     fun checkAttendance(authentication: Authentication) =
         userService.checkAttendance(authentication.currentUserId())
 
