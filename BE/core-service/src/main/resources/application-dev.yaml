@@ -1,4 +1,18 @@
+server:
+  port: 8081
 spring:
   config:
     activate:
       on-profile: dev
+  application:
+    name: core-service
+  datasource:
+    url: jdbc:postgresql://${DEV_POSTGRES_HOST}:${DEV_POSTGRES_PORT}/${DEV_POSTGRES_DB}
+    username: ${DEV_POSTGRES_USER}
+    password: ${DEV_POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: ${DEV_REDIS_HOST}
+      port: ${DEV_REDIS_PORT}
+      password: ${DEV_REDIS_PASSWORD}

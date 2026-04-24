@@ -1,11 +1,8 @@
 package com.barnbarm.coreservice.domain.user.entity
 
+import com.barnbarm.coreservice.domain.common.PronunciationType
 import com.barnbarm.coreservice.global.entity.BaseEntity
 import jakarta.persistence.*
-
-enum class PronunciationType {
-    // 승훈님에게 물어보기
-}
 
 @Entity
 @Table(name = "user_practices")

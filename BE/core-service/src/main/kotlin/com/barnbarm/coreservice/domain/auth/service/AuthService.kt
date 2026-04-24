@@ -1,11 +1,11 @@
-package com.barnbarm.coreservice.domain.user.service
+package com.barnbarm.coreservice.domain.auth.service
 
-import com.barnbarm.coreservice.domain.user.dto.LoginRequest
-import com.barnbarm.coreservice.domain.user.dto.LoginResponse
-import com.barnbarm.coreservice.domain.user.dto.SignupRequest
-import com.barnbarm.coreservice.domain.user.entity.NationalCode
+import com.barnbarm.coreservice.domain.auth.dto.request.LoginRequest
+import com.barnbarm.coreservice.domain.auth.dto.request.SignupRequest
+import com.barnbarm.coreservice.domain.auth.dto.response.LoginResponse
+import com.barnbarm.coreservice.domain.common.NationalCode
 import com.barnbarm.coreservice.domain.user.entity.User
-import com.barnbarm.coreservice.domain.user.entity.UserRole
+import com.barnbarm.coreservice.domain.common.UserRole
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.jwt.JwtProvider
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.concurrent.TimeUnit
 
 @Service
-class UserService(
+class AuthService(
     private val userRepository: UserRepository,
     private val passwordEncoder: BCryptPasswordEncoder,
     private val jwtProvider: JwtProvider,
@@ -54,8 +54,8 @@ class UserService(
             throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
         }
 
-        val accessToken = jwtProvider.generateAccessToken(user.id, user.email)
-        val refreshToken = jwtProvider.generateRefreshToken(user.id, user.email)
+        val accessToken = jwtProvider.generateAccessToken(user.id, user.email, user.role.name)
+        val refreshToken = jwtProvider.generateRefreshToken(user.id, user.email, user.role.name)
 
         redisTemplate.opsForValue().set(
             "refresh:${user.id}",
@@ -67,22 +67,19 @@ class UserService(
         return LoginResponse(accessToken = accessToken, refreshToken = refreshToken)
     }
 
-    fun logout(accessToken: String) {
-        val userId = jwtProvider.getUserId(accessToken)
+    fun logout(userId: Long) {
         redisTemplate.delete("refresh:$userId")
     }
 
     @Transactional
-    fun inactive(accessToken: String) {
-        val userId = jwtProvider.getUserId(accessToken)
+    fun inactive(userId: Long) {
         val user = userRepository.findById(userId).orElseThrow { BusinessException(ErrorCode.INVALID_TOKEN) }
         user.isActive = false
         redisTemplate.delete("refresh:$userId")
     }
 
-    fun refresh(refreshToken: String): LoginResponse {
-        val userId = jwtProvider.getUserId(refreshToken)
-        val email = jwtProvider.getEmail(refreshToken)
+    fun refresh(userId: Long, refreshToken: String): LoginResponse {
+        val user = userRepository.findById(userId).orElseThrow { BusinessException(ErrorCode.INVALID_TOKEN) }
 
         val stored = redisTemplate.opsForValue().get("refresh:$userId")
             ?: throw BusinessException(ErrorCode.INVALID_TOKEN)
@@ -91,8 +88,8 @@ class UserService(
             throw BusinessException(ErrorCode.INVALID_TOKEN)
         }
 
-        val newAccessToken = jwtProvider.generateAccessToken(userId, email)
-        val newRefreshToken = jwtProvider.generateRefreshToken(userId, email)
+        val newAccessToken = jwtProvider.generateAccessToken(userId, user.email, user.role.name)
+        val newRefreshToken = jwtProvider.generateRefreshToken(userId, user.email, user.role.name)
 
         redisTemplate.opsForValue().set(
             "refresh:$userId",

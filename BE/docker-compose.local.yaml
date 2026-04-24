@@ -25,18 +25,26 @@ services:
       context: ./core-service
       dockerfile: Dockerfile
     container_name: barnbarm-core-service
+    env_file:
+      - .env
     environment:
-      POSTGRES_HOST: ${LOCAL_POSTGRES_HOST}
-      POSTGRES_PORT: ${LOCAL_POSTGRES_PORT}
-      POSTGRES_DB: ${LOCAL_POSTGRES_DB}
-      POSTGRES_USER: ${LOCAL_POSTGRES_USER}
-      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD}
-      REDIS_HOST: ${LOCAL_REDIS_HOST}
-      REDIS_PORT: ${LOCAL_REDIS_PORT}
-      REDIS_PASSWORD: ${LOCAL_REDIS_PASSWORD}
-      JWT_SECRET: ${LOCAL_JWT_SECRET}
+      SPRING_PROFILES_ACTIVE: local
     ports:
       - "8081:8081"
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: barnbarm-ai-service
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
     depends_on:
       - postgres
       - redis
@@ -47,8 +55,11 @@ services:
       context: ./api-gateway
       dockerfile: Dockerfile
     container_name: barnbarm-api-gateway
+    environment:
+      SPRING_PROFILES_ACTIVE: local
     ports:
       - "8080:8080"
     depends_on:
       - core-service
+      - ai-service
     restart: unless-stopped

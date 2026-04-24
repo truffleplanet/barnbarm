@@ -9,3 +9,7 @@ spring:
       host: localhost
       port: 6379
       password: password
+
+service:
+  core-url: http://localhost:8081
+  ai-url: http://localhost:8000

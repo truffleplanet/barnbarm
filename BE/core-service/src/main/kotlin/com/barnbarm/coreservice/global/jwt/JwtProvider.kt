@@ -1,13 +1,12 @@
 package com.barnbarm.coreservice.global.jwt
 
-import com.barnbarm.coreservice.global.exception.BusinessException
-import com.barnbarm.coreservice.global.response.ErrorCode
-import io.jsonwebtoken.JwtException
 import io.jsonwebtoken.Jwts
+import io.jsonwebtoken.io.Decoders
 import io.jsonwebtoken.security.Keys
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.util.Date
+import javax.crypto.SecretKey
 
 @Component
 class JwtProvider(
@@ -16,46 +15,23 @@ class JwtProvider(
     @Value("\${jwt.refresh-token-expiration}") private val refreshTokenExpiration: Long,
 ) {
 
-    private val signingKey by lazy { Keys.hmacShaKeyFor(secret.toByteArray()) }
+    private val signingKey: SecretKey by lazy { Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret)) }
 
-    fun generateAccessToken(userId: Long, email: String): String = buildToken(userId, email, accessTokenExpiration)
+    fun generateAccessToken(userId: Long, email: String, role: String): String =
+        buildToken(userId, email, role, accessTokenExpiration)
 
-    fun generateRefreshToken(userId: Long, email: String): String = buildToken(userId, email, refreshTokenExpiration)
+    fun generateRefreshToken(userId: Long, email: String, role: String): String =
+        buildToken(userId, email, role, refreshTokenExpiration)
 
     fun getRefreshTokenExpiration(): Long = refreshTokenExpiration
 
-    fun getUserId(token: String): Long {
-        return try {
-            Jwts.parser()
-                .verifyWith(signingKey)
-                .build()
-                .parseSignedClaims(token)
-                .payload
-                .subject
-                .toLong()
-        } catch (e: JwtException) {
-            throw BusinessException(ErrorCode.INVALID_TOKEN)
-        }
-    }
-
-    fun getEmail(token: String): String {
-        return try {
-            Jwts.parser()
-                .verifyWith(signingKey)
-                .build()
-                .parseSignedClaims(token)
-                .payload
-                .get("email", String::class.java)
-        } catch (e: JwtException) {
-            throw BusinessException(ErrorCode.INVALID_TOKEN)
-        }
-    }
-
-    private fun buildToken(userId: Long, email: String, expiration: Long): String {
+    private fun buildToken(userId: Long, email: String, role: String, expiration: Long): String {
         val now = Date()
         return Jwts.builder()
             .subject(userId.toString())
+            .claim("userId", userId)
             .claim("email", email)
+            .claim("role", role)
             .issuedAt(now)
             .expiration(Date(now.time + expiration))
             .signWith(signingKey)
