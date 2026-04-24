@@ -28,3 +28,14 @@ springdoc:
         url: /v3/api-docs/core-service
       - name: ai-service
         url: /v3/api-docs/ai-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health, prometheus"
+  endpoint:
+    health:
+      enabled: true
+    prometheus:
+      enabled: true
