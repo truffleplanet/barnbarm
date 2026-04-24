@@ -49,8 +49,9 @@ class UserService(
         if (attendanceRepository.existsByUserAndAttendanceDate(user, today)) {
             throw BusinessException(ErrorCode.ALREADY_ATTENDED)
         }
+        val attendedYesterday = attendanceRepository.existsByUserAndAttendanceDate(user, today.minusDays(1))
+        user.attendanceStreak = if (attendedYesterday) user.attendanceStreak + 1 else 1
         val attendance = attendanceRepository.save(AttendanceHistory(user = user, attendanceDate = today))
-        user.attendanceStreak += 1
         return AttendanceResponse(
             attendanceStreak = user.attendanceStreak,
             attendanceDate = attendance.attendanceDate,
