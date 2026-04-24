@@ -20,8 +20,8 @@ class User(
     @Column(nullable = false)
     var nickname: String,
 
-    @Column(name = "image_url")
-    var imageUrl: String? = null,
+    @Column(name = "image_url", nullable = false)
+    var imageUrl: String = "https://domain/bamtol",
 
     @Enumerated(EnumType.STRING)
     @Column(name = "national_code")

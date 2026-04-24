@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     email         VARCHAR      NOT NULL,
     password      VARCHAR      NOT NULL,
     nickname      VARCHAR      NOT NULL,
-    image_url     VARCHAR      NULL,
+    image_url     VARCHAR      NOT NULL DEFAULT 'https://domain/bamtol',
     national_code VARCHAR      NULL,
     attendance_streak INT      NOT NULL DEFAULT 0,
     created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
