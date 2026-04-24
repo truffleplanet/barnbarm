@@ -42,3 +42,18 @@ class User(
     var isActive: Boolean = true,
 
 ) : BaseEntity() {
+
+    fun recordAttendance() {
+        attendanceStreak++
+        val earned = when {
+            attendanceStreak >= 7 -> 3
+            attendanceStreak >= 5 -> 2
+            else -> 1
+        }
+        if (earned > profileImageSlots) profileImageSlots = earned
+    }
+
+    fun resetStreak() {
+        attendanceStreak = 0
+    }
+}

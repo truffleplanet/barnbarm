@@ -8,6 +8,7 @@ import com.barnbarm.coreservice.domain.user.repository.AttendanceRepository
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.response.ErrorCode
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
@@ -22,7 +23,7 @@ class UserService(
     @Transactional(readOnly = true)
     fun getMyInfo(userId: Long): UserInfoResponse {
         val user = userRepository.findById(userId)
-            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
         return UserInfoResponse(
             nickname = user.nickname,
             email = user.email,
@@ -33,7 +34,7 @@ class UserService(
     @Transactional
     fun updateMyInfo(userId: Long, request: UserUpdateRequest): UserInfoResponse {
         val user = userRepository.findById(userId)
-            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
         user.nickname = request.nickname
         return UserInfoResponse(
             nickname = user.nickname,
@@ -45,18 +46,35 @@ class UserService(
     @Transactional
     fun checkAttendance(userId: Long): AttendanceResponse {
         val user = userRepository.findById(userId)
-            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
         val today = LocalDate.now()
         if (attendanceRepository.existsByUserAndAttendanceDate(user, today)) {
             throw BusinessException(ErrorCode.ALREADY_ATTENDED)
         }
         val attendedYesterday = attendanceRepository.existsByUserAndAttendanceDate(user, today.minusDays(1))
-        user.attendanceStreak = if (attendedYesterday) user.attendanceStreak + 1 else 1
+
+        if (!attendedYesterday) user.resetStreak()
+        user.recordAttendance()
+
         val attendance = attendanceRepository.save(AttendanceHistory(user = user, attendanceDate = today))
         return AttendanceResponse(
             attendanceStreak = user.attendanceStreak,
             attendanceDate = attendance.attendanceDate,
             createdAt = attendance.createdAt,
         )
+    }
+
+    @Transactional
+    fun chooseImage(userId: Long, imageNum: Long) {
+
+        val user = userRepository.findById(userId)
+            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
+
+        if (user.profileImageSlots < imageNum) {
+            throw BusinessException(ErrorCode.INVALID_IMAGE)
+        }
+
+        user.imageUrl = imageUrlPrefix + "profile" + imageNum.toString() + ".png"
+        userRepository.save(user)
     }
 }
