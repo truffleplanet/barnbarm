@@ -6,6 +6,7 @@ import com.barnbarm.coreservice.global.entity.BaseEntity
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.response.ErrorCode
 import jakarta.persistence.*
+import org.springframework.beans.factory.annotation.Value
 
 @Entity
 @Table(name = "users")
@@ -20,8 +21,11 @@ class User(
     @Column(nullable = false)
     var nickname: String,
 
-    @Column(name = "image_url", nullable = false)
-    var imageUrl: String = "https://domain/bamtol",
+    @Column(name = "image_url")
+    var imageUrl: String,
+
+    @Column(name = "profile_image_slots", nullable = false)
+    var profileImageSlots: Int = 1,
 
     @Enumerated(EnumType.STRING)
     @Column(name = "national_code")
@@ -37,4 +41,4 @@ class User(
     @Column(name = "is_active", nullable = false)
     var isActive: Boolean = true,
 
-) : BaseEntity()
+) : BaseEntity() {
