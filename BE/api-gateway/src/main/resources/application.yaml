@@ -22,7 +22,7 @@ gateway:
 
 springdoc:
   swagger-ui:
-    path: /swagger-ui/index.html
+    path: /swagger-ui.html
     urls:
       - name: core-service
         url: /v3/api-docs/core-service

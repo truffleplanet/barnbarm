@@ -1,2 +1,3 @@
 Infra/nginx/log/
 .env
+nginx/.htpasswd
