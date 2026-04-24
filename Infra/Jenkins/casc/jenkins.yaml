@@ -1,0 +1,114 @@
+jenkins:
+  systemMessage: "Jenkins CI/CD - Managed by JCasC"
+  numExecutors: 0
+  mode: EXCLUSIVE
+
+  remotingSecurity:
+    enabled: true
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+  nodes:
+    - permanent:
+        name: "ec2-agent"
+        labelString: "ec2-agent"
+        remoteFS: "/home/ubuntu/jenkins"
+        numExecutors: 2
+        launcher:
+          ssh:
+            credentialsId: "ec2-ssh-key"
+            host: "${EC2_MAIN_API_HOST}"
+            port: 22
+            sshHostKeyVerificationStrategy:
+              manuallyTrustedKeyVerificationStrategy:
+                requireInitialManualTrust: false
+
+    - permanent:
+        name: "gcp-monitoring-agent"
+        labelString: "gcp-monitoring-agent"
+        remoteFS: "/home/ubuntu/jenkins"
+        numExecutors: 2
+        launcher:
+          ssh:
+            credentialsId: "gcp-ssh-key"          # GCP 공통 key 사용
+            host: "${GCP_MONITORING_HOST}"
+            port: 22
+            sshHostKeyVerificationStrategy:
+              manuallyTrustedKeyVerificationStrategy:
+                requireInitialManualTrust: false
+
+    - permanent:
+        name: "gcp-kafka-agent"
+        labelString: "gcp-kafka-agent"
+        remoteFS: "/home/ubuntu/jenkins"
+        numExecutors: 2
+        launcher:
+          ssh:
+            credentialsId: "gcp-ssh-key"          # GCP 공통 key 사용
+            host: "${GCP_KAFKA_HOST}"
+            port: 22
+            sshHostKeyVerificationStrategy:
+              manuallyTrustedKeyVerificationStrategy:
+                requireInitialManualTrust: false
+
+unclassified:
+  location:
+    url: "${JENKINS_URL}"
+
+  gitLabConnectionConfig:
+    connections:
+      - apiTokenId: "gitlab-token"
+        clientBuilderId: "autodetect"
+        connectionTimeout: 10
+        ignoreCertificateErrors: false
+        name: "gitlab"
+        readTimeout: 10
+        url: "https://gitlab.com"
+
+  # slackNotifier:
+  #   teamDomain: "${SLACK_TEAM_DOMAIN}"
+  #   tokenCredentialId: "slack-token"
+  #   room: "#deploy"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          # GitLab Access Token
+          - gitLabApiTokenImpl:
+              id: "gitlab-token"
+              description: "GitLab API Token"
+              apiToken: "${GITLAB_TOKEN}"
+
+          # EC2 SSH Key
+          - basicSSHUserPrivateKey:
+              id: "ec2-ssh-key"
+              description: "EC2 API Server SSH Key"
+              username: "${EC2_MAIN_API_USERNAME}"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${EC2_MAIN_API_SSH_PRIVATE_KEY}"
+
+          # GCP 공통 SSH Key (모니터링, Kafka 동일)
+          - basicSSHUserPrivateKey:
+              id: "gcp-ssh-key"
+              description: "GCP Common SSH Key"
+              username: "${GCP_USERNAME}"
+              passphrase: "${GCP_SSH_PASSPHRASE}"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${GCP_SSH_PRIVATE_KEY}"
+
+          # - string:
+          #     id: "slack-token"
+          #     description: "Slack Bot Token"
+          #     secret: "${SLACK_TOKEN}"

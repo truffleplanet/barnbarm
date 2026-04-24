@@ -1,0 +1,14 @@
+pipeline-model-definition
+workflow-aggregator
+pipeline-stage-view
+gitlab-plugin
+gitlab-branch-source
+ssh-slaves
+credentials
+credentials-binding
+ssh-agent
+slack
+ansicolor
+timestamper
+build-timeout
+configuration-as-code
