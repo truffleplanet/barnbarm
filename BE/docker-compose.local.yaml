@@ -55,6 +55,8 @@ services:
       context: ./api-gateway
       dockerfile: Dockerfile
     container_name: barnbarm-api-gateway
+    env_file:
+      - .env
     environment:
       SPRING_PROFILES_ACTIVE: local
     ports:

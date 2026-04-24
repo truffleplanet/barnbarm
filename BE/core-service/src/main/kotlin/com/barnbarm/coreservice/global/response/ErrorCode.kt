@@ -21,4 +21,7 @@ enum class ErrorCode(
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED.value(), "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED.value(), "INVALID_TOKEN", "유효하지 않은 토큰입니다."),
     DEACTIVATED_ACCOUNT(HttpStatus.FORBIDDEN.value(), "DEACTIVATED_ACCOUNT", "탈퇴한 계정입니다."),
+
+    // 출석
+    ALREADY_ATTENDED(HttpStatus.CONFLICT.value(), "ALREADY_ATTENDED", "이미 출석 처리된 날입니다."),
 }
