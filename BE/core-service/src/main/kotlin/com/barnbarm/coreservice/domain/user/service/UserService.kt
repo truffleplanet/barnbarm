@@ -16,6 +16,7 @@ import java.time.LocalDate
 class UserService(
     private val userRepository: UserRepository,
     private val attendanceRepository: AttendanceRepository,
+    @Value("\${image.default-profile-url-prefix}") private val imageUrlPrefix: String,
 ) {
 
     @Transactional(readOnly = true)
