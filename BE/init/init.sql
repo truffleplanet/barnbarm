@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     email         VARCHAR      NOT NULL,
     password      VARCHAR      NOT NULL,
     nickname      VARCHAR      NOT NULL,
-    image_url     VARCHAR      NULL DEFAULT,
+    image_url     VARCHAR      NULL DEFAULT NULL,
     profile_image_slots     INT NOT NULL DEFAULT 1,
     national_code VARCHAR      NULL,
     attendance_streak INT      NOT NULL DEFAULT 0,
