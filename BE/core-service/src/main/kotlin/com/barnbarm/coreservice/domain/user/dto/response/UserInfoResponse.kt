@@ -12,4 +12,7 @@ data class UserInfoResponse(
 
     @Schema(description = "출석 연속일", example = "11")
     val attendanceStreak: Int,
+
+    @Schema(description = "이미지 URL", example = "https://example.png")
+    val imageUrl: String,
 )

@@ -28,6 +28,7 @@ class UserService(
             nickname = user.nickname,
             email = user.email,
             attendanceStreak = user.attendanceStreak,
+            imageUrl = user.imageUrl,
         )
     }
 
@@ -40,6 +41,7 @@ class UserService(
             nickname = user.nickname,
             email = user.email,
             attendanceStreak = user.attendanceStreak,
+            imageUrl = user.imageUrl,
         )
     }
 
