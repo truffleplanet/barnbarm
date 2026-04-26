@@ -10,6 +10,7 @@ import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.jwt.JwtProvider
 import com.barnbarm.coreservice.global.response.ErrorCode
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Service
@@ -22,6 +23,7 @@ class AuthService(
     private val passwordEncoder: BCryptPasswordEncoder,
     private val jwtProvider: JwtProvider,
     private val redisTemplate: StringRedisTemplate,
+    @Value("\${image.default-profile-url-prefix}") private val imageUrlPrefix: String,
 ) {
 
     @Transactional
@@ -37,6 +39,8 @@ class AuthService(
                 password = passwordEncoder.encode(request.password),
                 nationalCode = request.nationalCode?.let { NationalCode.from(it) },
                 role = if (request.email == "admin@gmail.com") UserRole.ADMIN else UserRole.USER,
+                profileImageSlots = 1,
+                imageUrl = imageUrlPrefix + "profile1.png",
             )
         )
     }
