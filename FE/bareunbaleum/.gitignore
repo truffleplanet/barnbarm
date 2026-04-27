@@ -7,6 +7,7 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 next.user-config.*
 next-env.d.ts
+tsconfig.tsbuildinfo
 
 # Environment variables
 .env*.local
@@ -15,3 +16,4 @@ next-env.d.ts
 node_modules
 .next/
 .DS_Store
+.env
