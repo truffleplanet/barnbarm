@@ -33,8 +33,8 @@ class RoutingConfig(private val service: ServiceProperties) {
 
     @Bean
     fun practiceRoutes(): RouterFunction<ServerResponse> =
-        GatewayRouterFunctions.route("practice-service")
-            .route(RequestPredicates.path("/api/v1/practices/**"), HandlerFunctions.http(service.practiceUrl))
+        GatewayRouterFunctions.route("pronunciation-service")
+            .route(RequestPredicates.path("/api/v1/pronunciations/**"), HandlerFunctions.http(service.practiceUrl))
             .build()
 
     @Bean
