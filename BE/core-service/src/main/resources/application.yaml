@@ -10,6 +10,17 @@ jwt:
   access-token-expiration: 1800000
   refresh-token-expiration: 604800000
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health, prometheus"
+  endpoint:
+    health:
+      enabled: true
+    prometheus:
+      enabled: true
+
 springdoc:
   api-docs:
     path: /v3/api-docs

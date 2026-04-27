@@ -11,6 +11,7 @@ dependencies = [
     "pydantic-settings==2.10.1",
     "sqlmodel==0.0.24",
     "uvicorn==0.30.5",
+    "prometheus-fastapi-instrumentator==7.1.0",
 ]
 
 [dependency-groups]

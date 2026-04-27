@@ -59,6 +59,8 @@ class SecurityConfig(
         private val PUBLIC_PATHS = arrayOf(
             "/api/v1/auth/signup",
             "/api/v1/auth/login",
+            "/actuator/health",
+            "/actuator/prometheus",
         )
 
         private val SWAGGER_PATHS = arrayOf(
