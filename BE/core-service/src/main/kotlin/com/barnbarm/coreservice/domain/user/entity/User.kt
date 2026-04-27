@@ -3,10 +3,7 @@ package com.barnbarm.coreservice.domain.user.entity
 import com.barnbarm.coreservice.domain.common.NationalCode
 import com.barnbarm.coreservice.domain.common.UserRole
 import com.barnbarm.coreservice.global.entity.BaseEntity
-import com.barnbarm.coreservice.global.exception.BusinessException
-import com.barnbarm.coreservice.global.response.ErrorCode
 import jakarta.persistence.*
-import org.springframework.beans.factory.annotation.Value
 
 @Entity
 @Table(name = "users")

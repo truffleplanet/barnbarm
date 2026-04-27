@@ -52,3 +52,9 @@ artifacts/
 # Logs
 *.log
 logs/
+
+# Secrets — keep service-account JSONs / API key files out of git.
+# Use AI/secrets/ for portable .env.local-relative paths.
+secrets/
+service-account*.json
+barnbarm-*.json

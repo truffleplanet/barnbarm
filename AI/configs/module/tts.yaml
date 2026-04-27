@@ -1,0 +1,4 @@
+name: tts
+# Placeholder — concrete training/inference configuration will be populated
+# when the TTS pipeline implementation lands. For now this only exists so that
+# `module=tts dataset=tts_eval` resolves for the evaluation-suite smoke test.

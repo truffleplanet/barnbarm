@@ -1,0 +1,123 @@
+# 유음화 — 표준-제20항
+# ㄴ+ㄹ 또는 ㄹ+ㄴ → ㄹㄹ
+# "다만" 조항: 의견란 등 일부 한자어는 비음화가 적용되어 ㄴㄴ이 됨
+cases:
+  - case_id: yueum-001-신라
+    text: 신라
+    tier: word
+    variants:
+      - pronunciation: 실라
+        phoneme_seq: "ㅅㅣㄹ ㄹㅏ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-002-칼날
+    text: 칼날
+    tier: word
+    variants:
+      - pronunciation: 칼랄
+        phoneme_seq: "ㅋㅏㄹ ㄹㅏㄹ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-003-난로
+    text: 난로
+    tier: word
+    variants:
+      - pronunciation: 날로
+        phoneme_seq: "ㄴㅏㄹ ㄹㅗ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-004-천리
+    text: 천리
+    tier: word
+    variants:
+      - pronunciation: 철리
+        phoneme_seq: "ㅊㅓㄹ ㄹㅣ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-005-산림
+    text: 산림
+    tier: word
+    variants:
+      - pronunciation: 살림
+        phoneme_seq: "ㅅㅏㄹ ㄹㅣㅁ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-006-물난리
+    text: 물난리
+    tier: word
+    variants:
+      - pronunciation: 물랄리
+        phoneme_seq: "ㅁㅜㄹ ㄹㅏㄹ ㄹㅣ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: yueum-007-광한루
+    text: 광한루
+    tier: word
+    variants:
+      - pronunciation: 광할루
+        phoneme_seq: "ㄱㅘㅇ ㅎㅏㄹ ㄹㅜ"
+        is_principal: true
+        legal_basis: 제20항
+    applied_rule_ids: [표준-제20항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
+    notes: 고유명사(지명)
+
+  - case_id: yueum-008-의견란
+    text: 의견란
+    tier: word
+    variants:
+      - pronunciation: 의견난
+        phoneme_seq: "ㅇㅢ ㄱㅕㄴ ㄴㅏㄴ"
+        is_principal: true
+        legal_basis: 제20항 다만
+        note: 유음화 대신 비음화 적용
+    applied_rule_ids: [표준-제20항, 표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
+    notes: 다만 조항 — 한자어 합성에서 비음화 우세
+
+  - case_id: yueum-009-임진란
+    text: 임진란
+    tier: word
+    variants:
+      - pronunciation: 임진난
+        phoneme_seq: "ㅇㅣㅁ ㅈㅣㄴ ㄴㅏㄴ"
+        is_principal: true
+        legal_basis: 제20항 다만
+    applied_rule_ids: [표준-제20항, 표준-제19항]
+    oov_categories: []
+    is_oov: false
+    priority: P2

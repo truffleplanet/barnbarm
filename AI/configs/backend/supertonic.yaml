@@ -1,0 +1,12 @@
+# Supertonic v2 (Supertone) — 66M-param ONNX TTS, Korean (lang=ko).
+# Model code MIT / weights OpenRAIL-M (commercial use OK with use restrictions).
+# First synthesis call auto-downloads ~260MB of ONNX weights.
+_target_: bareun_tts.synth.oss.supertonic.SupertonicBackend
+config:
+  _target_: bareun_tts.synth.oss.supertonic.SupertonicConfig
+  voice: F2
+  language: ko
+  speed: 1.05
+  total_steps: 5
+  silence_duration: 0.3
+  auto_download: true

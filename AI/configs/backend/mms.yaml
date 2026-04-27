@@ -1,0 +1,8 @@
+# Facebook MMS-TTS (facebook/mms-tts-kor).
+_target_: bareun_tts.synth.oss.mms.MMSTTSBackend
+config:
+  _target_: bareun_tts.synth.oss.mms.MMSConfig
+  model_id: facebook/mms-tts-kor
+  device: auto
+  dtype: float32
+  speaking_rate: 1.0

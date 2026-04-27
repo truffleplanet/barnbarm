@@ -12,7 +12,7 @@ ENV UV_NO_CACHE=1
 
 # 의존성 파일 복사 및 설치
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --no-dev
 
 # 앱 소스 복사
 COPY app/ ./app/

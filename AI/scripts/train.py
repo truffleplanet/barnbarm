@@ -18,9 +18,7 @@ from omegaconf import DictConfig, OmegaConf
 def main(cfg: DictConfig) -> None:
     print(OmegaConf.to_yaml(cfg))
     module = cfg.get("module")
-    raise NotImplementedError(
-        f"Training entrypoint for module={module!r} not implemented yet."
-    )
+    raise NotImplementedError(f"Training entrypoint for module={module!r} not implemented yet.")
 
 
 if __name__ == "__main__":

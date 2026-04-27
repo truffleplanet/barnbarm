@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Header } from "@/components/shared/header"
-import { SearchInput } from "@/features/search/components/search-input"
+import { SearchInput } from "@/features/speech/components/search-input"
 import { Mascot } from "@/components/shared/mascot"
 import { TypeChip } from "@/features/pronunciation/components/type-chip"
 import { SituationCard } from "@/features/conversation/components/situation-card"
@@ -15,7 +15,7 @@ const features = [
     title: "발음 검색",
     description: "문장이나 단어를 입력하고 올바른 발음을 학습하세요",
     icon: Search,
-    href: "/search",
+    href: "/speech",
     color: "var(--color-primary-400)",
   },
   {
@@ -57,7 +57,7 @@ export default function HomePage() {
   const router = useRouter()
 
   const handleSearch = (text: string) => {
-    router.push(`/search?q=${encodeURIComponent(text)}`)
+    router.push(`/speech?q=${encodeURIComponent(text)}`)
   }
 
   return (
@@ -187,3 +187,4 @@ export default function HomePage() {
     </div>
   )
 }
+

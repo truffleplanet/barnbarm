@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/sheet";
 
 const navItems = [
-  { href: "/search", label: "발음 검색" },
+  { href: "/speech", label: "발음 검색" },
   { href: "/types", label: "발음 유형" },
   { href: "/conversation", label: "실전 회화" },
   { href: "/games", label: "발음 게임" },
@@ -182,3 +182,5 @@ export function Header() {
     </header>
   );
 }
+
+

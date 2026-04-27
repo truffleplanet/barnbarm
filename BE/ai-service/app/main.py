@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config.settings import settings
 from app.api.routes.router import api_router
@@ -13,6 +14,13 @@ app = FastAPI(
 )
 
 app.include_router(router=api_router, prefix=settings.api_v1_prefix)
+
+Instrumentator().instrument(app).expose(app, endpoint="/actuator/prometheus", include_in_schema=False)
+
+
+@app.get("/actuator/health")
+def health():
+    return {"status": "UP"}
 
 
 @app.exception_handler(AppException)

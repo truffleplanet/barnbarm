@@ -1,0 +1,88 @@
+# OOV — 영문 약어
+# 단어로 읽기 vs 철자로 읽기 (TTS가 선택을 틀리는 경우가 많음)
+cases:
+  - case_id: oov-abbr-001-API
+    text: API
+    tier: word
+    variants:
+      - pronunciation: 에이피아이
+        phoneme_seq: "ㅇㅔ ㅇㅣ ㅍㅣ ㅇㅏ ㅇㅣ"
+        is_principal: true
+        note: 철자 읽기 관용
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-abbr-002-HTTP
+    text: HTTP
+    tier: word
+    variants:
+      - pronunciation: 에이치티티피
+        phoneme_seq: "ㅇㅔ ㅇㅣ ㅊㅣ ㅌㅣ ㅌㅣ ㅍㅣ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-abbr-003-AI
+    text: AI
+    tier: word
+    variants:
+      - pronunciation: 에이아이
+        phoneme_seq: "ㅇㅔ ㅇㅣ ㅇㅏ ㅇㅣ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P0
+
+  - case_id: oov-abbr-004-OECD
+    text: OECD
+    tier: word
+    variants:
+      - pronunciation: 오이씨디
+        phoneme_seq: "ㅇㅗ ㅇㅣ ㅆㅣ ㄷㅣ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-abbr-005-WHO
+    text: WHO
+    tier: word
+    variants:
+      - pronunciation: 더블유에이치오
+        phoneme_seq: "ㄷㅓ ㅂㅡㄹ ㄹㅠ ㅇㅔ ㅇㅣ ㅊㅣ ㅇㅗ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-abbr-006-GPS
+    text: GPS
+    tier: word
+    variants:
+      - pronunciation: 지피에스
+        phoneme_seq: "ㅈㅣ ㅍㅣ ㅇㅔ ㅅㅡ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-abbr-007-UN
+    text: UN
+    tier: word
+    variants:
+      - pronunciation: 유엔
+        phoneme_seq: "ㅇㅠ ㅇㅔㄴ"
+        is_principal: true
+        note: 단어로 읽는 관용 (철자 읽기와 결과가 같음)
+    applied_rule_ids: []
+    oov_categories: [oov-영문약어]
+    is_oov: true
+    priority: P1

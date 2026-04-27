@@ -1,0 +1,10 @@
+# Google Cloud TTS (ko-KR Neural2) — TTSBackend for the experiment runner.
+# Hydra instantiates this node via _target_.
+_target_: bareun_tts.synth.api.google.GoogleTTSBackend
+config:
+  _target_: bareun_tts.synth.api.google.GoogleTTSConfig
+  voice_name: ko-KR-Neural2-A
+  language_code: ko-KR
+  sample_rate_hz: 22050
+  speaking_rate: 1.0
+  pitch: 0.0

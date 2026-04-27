@@ -1,0 +1,137 @@
+# 연음 — 표준-제13항, 표준-제14항
+# 받침 + 모음으로 시작하는 형식형태소 → 뒤 음절 초성으로 이동
+cases:
+  - case_id: yeoneum-001-옷이
+    text: 옷이
+    tier: phrase
+    variants:
+      - pronunciation: 오시
+        phoneme_seq: "ㅇㅗ ㅅㅣ"
+        is_principal: true
+        legal_basis: 제13항
+    applied_rule_ids: [표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: yeoneum-002-앞에
+    text: 앞에
+    tier: phrase
+    variants:
+      - pronunciation: 아페
+        phoneme_seq: "ㅇㅏ ㅍㅔ"
+        is_principal: true
+        legal_basis: 제13항
+    applied_rule_ids: [표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅍ은 원형 유지(형식형태소 앞)
+
+  - case_id: yeoneum-003-꽃을
+    text: 꽃을
+    tier: phrase
+    variants:
+      - pronunciation: 꼬츨
+        phoneme_seq: "ㄲㅗ ㅊㅡㄹ"
+        is_principal: true
+        legal_basis: 제13항
+    applied_rule_ids: [표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: yeoneum-004-집에서
+    text: 집에서
+    tier: phrase
+    variants:
+      - pronunciation: 지베서
+        phoneme_seq: "ㅈㅣ ㅂㅔ ㅅㅓ"
+        is_principal: true
+        legal_basis: 제13항
+    applied_rule_ids: [표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: yeoneum-005-낮에
+    text: 낮에
+    tier: phrase
+    variants:
+      - pronunciation: 나제
+        phoneme_seq: "ㄴㅏ ㅈㅔ"
+        is_principal: true
+        legal_basis: 제13항
+    applied_rule_ids: [표준-제13항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: yeoneum-006-값이
+    text: 값이
+    tier: phrase
+    variants:
+      - pronunciation: 갑씨
+        phoneme_seq: "ㄱㅏㅂ ㅆㅣ"
+        is_principal: true
+        legal_basis: 제14항
+    applied_rule_ids: [표준-제14항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 겹받침 ㅄ → 첫째는 ㅂ으로 남고 둘째 ㅅ이 이동하여 ㅆ
+
+  - case_id: yeoneum-007-닭을
+    text: 닭을
+    tier: phrase
+    variants:
+      - pronunciation: 달글
+        phoneme_seq: "ㄷㅏㄹ ㄱㅡㄹ"
+        is_principal: true
+        legal_basis: 제14항
+    applied_rule_ids: [표준-제14항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: yeoneum-008-앉아
+    text: 앉아
+    tier: phrase
+    variants:
+      - pronunciation: 안자
+        phoneme_seq: "ㅇㅏㄴ ㅈㅏ"
+        is_principal: true
+        legal_basis: 제14항
+    applied_rule_ids: [표준-제14항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 겹받침 ㄵ → ㄴ 남고 ㅈ 이동
+
+  - case_id: yeoneum-009-몫을
+    text: 몫을
+    tier: phrase
+    variants:
+      - pronunciation: 목쓸
+        phoneme_seq: "ㅁㅗㄱ ㅆㅡㄹ"
+        is_principal: true
+        legal_basis: 제14항
+    applied_rule_ids: [표준-제14항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 겹받침 ㄳ → ㄱ 남고 ㅅ 이동 (경음)
+
+  - case_id: yeoneum-010-읽어요
+    text: 읽어요
+    tier: phrase
+    variants:
+      - pronunciation: 일거요
+        phoneme_seq: "ㅇㅣㄹ ㄱㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제14항
+    applied_rule_ids: [표준-제14항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 겹받침 ㄺ → ㄹ 남고 ㄱ 이동
