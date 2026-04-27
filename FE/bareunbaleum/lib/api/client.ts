@@ -1,4 +1,6 @@
-﻿const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+﻿import type { ApiErrorPayload, NormalizedApiError } from "./types";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
 
 // 오타 방지를 위한 HTTP 메서드 타입 제한
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -68,16 +70,8 @@ function buildUrl(path: string, params?: Record<string, QueryValue>): string {
     return `${base}/${normalizedPath}${buildQueryString(params)}`;
 }
 
-// 클라이언트 공통 에러 형태
-export interface NormalizedApiError {
-    status: number;
-    code: string | null;
-    message: string;
-    details: unknown;
-}
-
 // 응답 본문 안전 파싱(JSON/텍스트)
-async function parseBody(res: Response): Promise<any> {
+async function parseBody(res: Response): Promise<unknown> {
     const contentType = res.headers.get("content-type") ?? "";
 
     if (contentType.includes("application/json")) {
@@ -96,12 +90,34 @@ async function parseBody(res: Response): Promise<any> {
 }
 
 // 백엔드 에러 응답 정규화
-function normalizeError(status: number, data: any): NormalizedApiError {
+function normalizeError(status: number, data: ApiErrorPayload | null): NormalizedApiError {
     return {
         status,
         code: data?.code ?? null,
         message: data?.message ?? "요청 처리 중 오류가 발생했습니다.",
-        details: data?.details ?? data ?? null,
+        details: data ?? null,
+    };
+}
+
+function isNormalizedApiError(error: unknown): error is NormalizedApiError {
+    return (
+        typeof error === "object" &&
+        error !== null &&
+        typeof (error as { status?: unknown }).status === "number" &&
+        typeof (error as { message?: unknown }).message === "string"
+    );
+}
+
+function toApiErrorPayload(value: unknown): ApiErrorPayload | null {
+    if (typeof value !== "object" || value === null) return null;
+
+    const candidate = value as Partial<ApiErrorPayload>;
+    if (typeof candidate.code !== "string" || typeof candidate.message !== "string") return null;
+
+    return {
+        isSuccess: false,
+        code: candidate.code,
+        message: candidate.message,
     };
 }
 
@@ -143,13 +159,13 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
         const data = await parseBody(response);
 
         if (!response.ok) {
-            throw normalizeError(response.status, data);
+            throw normalizeError(response.status, toApiErrorPayload(data));
         }
 
         return data as TResponse;
-    } catch (error: any) {
+    } catch (error: unknown) {
         // AbortController 중단 케이스(타임아웃)
-        if (error?.name === "AbortError") {
+        if (error instanceof DOMException && error.name === "AbortError") {
             throw {
                 status: 0,
                 code: "TIMEOUT",
@@ -159,8 +175,8 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
         }
 
         // 이미 정규화된 에러면 그대로 throw
-        if (typeof error?.status === "number" && typeof error?.message === "string") {
-            throw error as NormalizedApiError;
+        if (isNormalizedApiError(error)) {
+            throw error;
         }
 
         // 그 외 예외는 네트워크 에러로 처리
