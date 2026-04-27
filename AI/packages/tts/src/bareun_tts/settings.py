@@ -12,7 +12,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def _env_file() -> Path:
+def _find_env_file() -> Path:
     # Walk up from cwd to find the nearest .env.local. Falls back silently.
     here = Path.cwd().resolve()
     for candidate in (here, *here.parents):
@@ -22,9 +22,30 @@ def _env_file() -> Path:
     return here / ".env.local"
 
 
+_ENV_FILE = _find_env_file()
+_ENV_DIR = _ENV_FILE.parent
+
+
+def _resolve_path_setting(value: str | None) -> str | None:
+    """Resolve a path-valued secret so relative paths are portable.
+
+    Absolute paths are returned unchanged. Relative paths are anchored to the
+    directory holding `.env.local` so the same `.env.local` works on any
+    machine when the referenced file (e.g. a service-account JSON) lives
+    inside the repo (e.g. `BAREUN_TTS_GOOGLE_APPLICATION_CREDENTIALS=secrets/sa.json`).
+    Returns None when the input is None or empty.
+    """
+    if not value:
+        return None
+    p = Path(value)
+    if p.is_absolute():
+        return str(p)
+    return str((_ENV_DIR / p).resolve())
+
+
 class TTSSecrets(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=_env_file(),
+        env_file=_ENV_FILE,
         env_file_encoding="utf-8",
         env_prefix="BAREUN_TTS_",
         extra="ignore",
@@ -38,6 +59,12 @@ class TTSSecrets(BaseSettings):
     hf_token: str | None = Field(default=None)
     dashscope_api_key: str | None = Field(default=None)
     dashscope_intl: bool = Field(default=False)
+
+    def model_post_init(self, _context) -> None:
+        # Path-valued secrets accept either absolute or .env.local-relative paths.
+        self.google_application_credentials = _resolve_path_setting(
+            self.google_application_credentials
+        )
 
     def require(self, attr: str) -> str:
         value = getattr(self, attr)
