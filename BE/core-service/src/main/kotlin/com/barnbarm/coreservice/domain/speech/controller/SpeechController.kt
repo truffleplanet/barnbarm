@@ -1,0 +1,45 @@
+package com.barnbarm.coreservice.domain.speech.controller
+
+import com.barnbarm.coreservice.domain.speech.dto.request.SaveBookmarkRequest
+import com.barnbarm.coreservice.domain.speech.service.SpeechService
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.ExampleObject
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.responses.ApiResponses
+import io.swagger.v3.oas.annotations.tags.Tag
+import org.springframework.http.HttpStatus
+import org.springframework.security.core.Authentication
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
+
+@Tag(name = "Speech", description = "발음 연습 저장 API")
+@RestController
+@RequestMapping("/api/v1/speech")
+class SpeechController(
+    private val speechService: SpeechService,
+) {
+
+    @Operation(summary = "발음 연습 북마크 저장")
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "저장 성공"),
+        ApiResponse(
+            responseCode = "404", description = "사용자를 찾을 수 없음",
+            content = [Content(
+                mediaType = "application/json",
+                examples = [ExampleObject(value = """{"isSuccess":false,"code":"USER_NOT_FOUND","message":"사용자를 찾을 수 없습니다."}""")]
+            )]
+        ),
+    )
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PostMapping("/bookmarks")
+    fun saveBookmark(
+        authentication: Authentication,
+        @RequestBody request: SaveBookmarkRequest,
+    ) = speechService.saveBookmark(authentication.currentUserId(), request)
+
+    private fun Authentication.currentUserId(): Long = principal.toString().toLong()
+}
