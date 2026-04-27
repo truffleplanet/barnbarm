@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS user_practices (
     user_pronunciation     VARCHAR     NULL,
     standard_pronunciation VARCHAR     NULL,
     pronunciation_type     VARCHAR     NULL,
+    original_text          VARCHAR     NULL,
+    content                TEXT        NULL,
     created_at             TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT PK_USER_PRACTICES PRIMARY KEY (id)
 );
