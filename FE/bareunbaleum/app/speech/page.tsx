@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Header } from "@/components/shared/header";
-import { SearchInput } from "@/features/search/components/search-input";
+import { SearchInput } from "@/features/speech/components/search-input";
 import { Mascot } from "@/components/shared/mascot";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
-import { AnalysisResult } from "@/features/search/components/analysis-result";
+import { AnalysisResult } from "@/features/speech/components/analysis-result";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Save } from "lucide-react";
 
@@ -144,3 +144,4 @@ export default function SearchPage() {
     </div>
   );
 }
+
