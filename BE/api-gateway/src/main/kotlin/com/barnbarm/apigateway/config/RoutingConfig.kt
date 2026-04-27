@@ -1,5 +1,8 @@
 package com.barnbarm.apigateway.config
 
+import com.barnbarm.apigateway.filter.ATTR_USER_EMAIL
+import com.barnbarm.apigateway.filter.ATTR_USER_ID
+import com.barnbarm.apigateway.filter.ATTR_USER_ROLE
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions
 import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions
@@ -7,10 +10,25 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.servlet.function.RequestPredicates
 import org.springframework.web.servlet.function.RouterFunction
+import org.springframework.web.servlet.function.ServerRequest
 import org.springframework.web.servlet.function.ServerResponse
+import java.util.function.Function
 
 @Configuration
 class RoutingConfig(private val service: ServiceProperties) {
+
+    private fun injectUserHeaders() = Function<ServerRequest, ServerRequest> { req ->
+        val userId = req.servletRequest().getAttribute(ATTR_USER_ID) as? String
+        if (userId != null) {
+            ServerRequest.from(req)
+                .header(ATTR_USER_ID, userId)
+                .header(ATTR_USER_ROLE, req.servletRequest().getAttribute(ATTR_USER_ROLE) as? String ?: "")
+                .header(ATTR_USER_EMAIL, req.servletRequest().getAttribute(ATTR_USER_EMAIL) as? String ?: "")
+                .build()
+        } else {
+            req
+        }
+    }
 
     @Bean
     fun authRoutes(): RouterFunction<ServerResponse> =
@@ -23,24 +41,28 @@ class RoutingConfig(private val service: ServiceProperties) {
     fun userRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("user-service")
             .route(RequestPredicates.path("/api/v1/users/**"), HandlerFunctions.http(service.userUrl))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
     fun speechRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("speech-service")
             .route(RequestPredicates.path("/api/v1/speech/**"), HandlerFunctions.http(service.speechUrl))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
     fun practiceRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("pronunciation-service")
             .route(RequestPredicates.path("/api/v1/pronunciations/**"), HandlerFunctions.http(service.practiceUrl))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
     fun conversationRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("conversation-service")
             .route(RequestPredicates.path("/api/v1/conversations/**"), HandlerFunctions.http(service.conversationUrl))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
