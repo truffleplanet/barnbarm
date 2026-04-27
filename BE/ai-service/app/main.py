@@ -1,43 +1,65 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.exceptions import RequestValidationError
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config.settings import settings
 from app.api.routes.router import api_router
-from app.common import ApiResponse, AppException
+from app.common.exception_handlers import register_exception_handlers
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not settings.google_api_key:
+        raise RuntimeError(
+            "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
+        )
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     description=settings.app_description,
     version=settings.app_version,
     debug=settings.debug,
+    swagger_ui_parameters={"persistAuthorization": True},
+    openapi_tags=[],
 )
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+    schema["components"]["securitySchemes"] = {
+        "BearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT",
+        }
+    }
+    for path in schema.get("paths", {}).values():
+        for operation in path.values():
+            operation["security"] = [{"BearerAuth": []}]
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = custom_openapi
 
 app.include_router(router=api_router, prefix=settings.api_v1_prefix)
 
 Instrumentator().instrument(app).expose(app, endpoint="/actuator/prometheus", include_in_schema=False)
 
+register_exception_handlers(app)
+
 
 @app.get("/actuator/health")
 def health():
     return {"status": "UP"}
-
-
-@app.exception_handler(AppException)
-def handle_app_exception(_, exc: AppException):
-    return ApiResponse.fail(code=exc.code, message=exc.message, status_code=exc.status_code)
-
-
-@app.exception_handler(RequestValidationError)
-def handle_validation_exception(_, __: RequestValidationError):
-    return ApiResponse.fail(
-        code="INVALID_INPUT",
-        message="입력 텍스트가 유효하지 않습니다.",
-        status_code=422,
-    )
-
-
-@app.exception_handler(HTTPException)
-def handle_http_exception(_, exc: HTTPException):
-    message = exc.detail if isinstance(exc.detail, str) else None
-    return ApiResponse.http_error(status_code=exc.status_code, message=message)

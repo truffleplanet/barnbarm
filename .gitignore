@@ -1,0 +1,21 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+
+# build
+build/
+out/
+target/
+
+# env
+.env
+.env.*

@@ -3,7 +3,6 @@ package com.barnbarm.apigateway.filter
 import com.barnbarm.apigateway.jwt.JwtProvider
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletRequestWrapper
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
@@ -11,7 +10,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
-import java.util.Collections
+
+const val ATTR_USER_ID = "X-User-Id"
+const val ATTR_USER_ROLE = "X-User-Role"
+const val ATTR_USER_EMAIL = "X-User-Email"
 
 @Component
 class JwtAuthenticationFilter(
@@ -33,14 +35,9 @@ class JwtAuthenticationFilter(
                     listOf(SimpleGrantedAuthority("ROLE_${claims.role}")),
                 )
                 SecurityContextHolder.getContext().authentication = auth
-
-                val mutatedRequest = MutableHttpServletRequest(request).apply {
-                    addHeader("X-User-Id", claims.userId.toString())
-                    addHeader("X-User-Role", claims.role)
-                    addHeader("X-User-Email", claims.email)
-                }
-                chain.doFilter(mutatedRequest, response)
-                return
+                request.setAttribute(ATTR_USER_ID, claims.userId.toString())
+                request.setAttribute(ATTR_USER_ROLE, claims.role)
+                request.setAttribute(ATTR_USER_EMAIL, claims.email)
             } catch (e: Exception) {
                 SecurityContextHolder.clearContext()
             }
@@ -54,25 +51,4 @@ class JwtAuthenticationFilter(
         if (!header.startsWith("Bearer ")) return null
         return header.removePrefix("Bearer ")
     }
-}
-
-private class MutableHttpServletRequest(request: HttpServletRequest) : HttpServletRequestWrapper(request) {
-    private val customHeaders = HashMap<String, String>()
-
-    fun addHeader(name: String, value: String) {
-        customHeaders[name] = value
-    }
-
-    override fun getHeader(name: String): String? =
-        customHeaders[name] ?: super.getHeader(name)
-
-    override fun getHeaderNames(): java.util.Enumeration<String> {
-        val names = customHeaders.keys.toMutableList()
-        names.addAll(super.getHeaderNames().toList())
-        return Collections.enumeration(names)
-    }
-
-    override fun getHeaders(name: String): java.util.Enumeration<String> =
-        customHeaders[name]?.let { Collections.enumeration(listOf(it)) }
-            ?: super.getHeaders(name)
 }

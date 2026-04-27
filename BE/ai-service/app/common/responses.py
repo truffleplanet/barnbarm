@@ -12,7 +12,9 @@ DEFAULT_CREATED_MESSAGE = "생성에 성공하였습니다."
 
 
 class SuccessResponse(BaseModel, Generic[T]):
-    success: bool = True
+    model_config = ConfigDict(populate_by_name=True)
+
+    is_success: bool = Field(default=True, alias="isSuccess")
     message: str = DEFAULT_SUCCESS_MESSAGE
     result: T
 
