@@ -12,6 +12,9 @@ dependencies = [
     "bareun-feedback",
 ]
 
+[project.optional-dependencies]
+tts-pilot = ["bareun-tts[api-google,oss-mms,eval,frontend]"]
+
 [tool.uv]
 package = false
 

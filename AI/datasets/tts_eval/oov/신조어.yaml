@@ -1,0 +1,91 @@
+# OOV — 신조어 / 유행어 / 줄임말
+# 사전 미등재어. TTS가 글자 단위로 엉뚱하게 읽을 수 있음.
+cases:
+  - case_id: oov-new-001-별다줄
+    text: 별다줄
+    tier: word
+    variants:
+      - pronunciation: 별다줄
+        phoneme_seq: "ㅂㅕㄹ ㄷㅏ ㅈㅜㄹ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+    notes: '"별거 다 줄인다"의 줄임말'
+
+  - case_id: oov-new-002-알잘딱깔센
+    text: 알잘딱깔센
+    tier: word
+    variants:
+      - pronunciation: 알잘딱깔쎈
+        phoneme_seq: "ㅇㅏㄹ ㅈㅏㄹ ㄸㅏㄱ ㄲㅏㄹ ㅆㅔㄴ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-new-003-킹받네
+    text: 킹받네
+    tier: word
+    variants:
+      - pronunciation: 킹반네
+        phoneme_seq: "ㅋㅣㅇ ㅂㅏㄴ ㄴㅔ"
+        is_principal: true
+        legal_basis: 제18항
+        note: ㄷ + ㄴ 비음화가 신조어에도 적용
+    applied_rule_ids: [표준-제18항]
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-new-004-현타
+    text: 현타
+    tier: word
+    variants:
+      - pronunciation: 현타
+        phoneme_seq: "ㅎㅕㄴ ㅌㅏ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-new-005-낄끼빠빠
+    text: 낄끼빠빠
+    tier: word
+    variants:
+      - pronunciation: 낄끼빠빠
+        phoneme_seq: "ㄲㅣㄹ ㄲㅣ ㅃㅏ ㅃㅏ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-new-006-이생망
+    text: 이생망
+    tier: word
+    variants:
+      - pronunciation: 이생망
+        phoneme_seq: "ㅇㅣ ㅅㅐㅇ ㅁㅏㅇ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-new-007-갓생
+    text: 갓생
+    tier: word
+    variants:
+      - pronunciation: 갇쌩
+        phoneme_seq: "ㄱㅏㄷ ㅆㅐㅇ"
+        is_principal: true
+        legal_basis: 제9항+제23항
+    applied_rule_ids: [표준-제9항, 표준-제23항]
+    oov_categories: [oov-신조어]
+    is_oov: true
+    priority: P2
+    notes: 신조어 + 평파열음화 + 경음화

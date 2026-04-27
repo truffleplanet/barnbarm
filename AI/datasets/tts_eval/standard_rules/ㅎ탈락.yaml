@@ -1,0 +1,109 @@
+# ㅎ 탈락 — 표준-제12항 4호
+# 어간 받침 ㅎ(ㄶ, ㅀ) + 모음 → ㅎ 탈락
+cases:
+  - case_id: htal-001-놓아
+    text: 놓아
+    tier: phrase
+    variants:
+      - pronunciation: 노아
+        phoneme_seq: "ㄴㅗ ㅇㅏ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: htal-002-싫어
+    text: 싫어
+    tier: phrase
+    variants:
+      - pronunciation: 시러
+        phoneme_seq: "ㅅㅣ ㄹㅓ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 겹받침 ㅀ → ㅎ 탈락 + ㄹ 연음
+
+  - case_id: htal-003-많아
+    text: 많아
+    tier: phrase
+    variants:
+      - pronunciation: 마나
+        phoneme_seq: "ㅁㅏ ㄴㅏ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: 겹받침 ㄶ → ㅎ 탈락 + ㄴ 연음
+
+  - case_id: htal-004-닿으면
+    text: 닿으면
+    tier: phrase
+    variants:
+      - pronunciation: 다으면
+        phoneme_seq: "ㄷㅏ ㅇㅡ ㅁㅕㄴ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: htal-005-낳은
+    text: 낳은
+    tier: phrase
+    variants:
+      - pronunciation: 나은
+        phoneme_seq: "ㄴㅏ ㅇㅡㄴ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: htal-006-쌓이다
+    text: 쌓이다
+    tier: word
+    variants:
+      - pronunciation: 싸이다
+        phoneme_seq: "ㅆㅏ ㅇㅣ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: htal-007-좋아요
+    text: 좋아요
+    tier: phrase
+    variants:
+      - pronunciation: 조아요
+        phoneme_seq: "ㅈㅗ ㅇㅏ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 서비스 매우 빈도 높음
+
+  - case_id: htal-008-잃어버리다
+    text: 잃어버리다
+    tier: phrase
+    variants:
+      - pronunciation: 이러버리다
+        phoneme_seq: "ㅇㅣ ㄹㅓ ㅂㅓ ㄹㅣ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제12항 4호
+    applied_rule_ids: [표준-제12항-4]
+    oov_categories: []
+    is_oov: false
+    priority: P1

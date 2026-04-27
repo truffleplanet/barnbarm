@@ -1,0 +1,25 @@
+# @package _global_
+# Pilot experiment composition — P0 subset, default input_mode=raw.
+# Bundles experiment parameters but does NOT pick a backend;
+# pass `backend=google` (or `backend=mms`) on the CLI alongside.
+#
+# Example:
+#   uv run python scripts/run_tts_experiment.py \
+#     module=tts dataset=tts_eval \
+#     backend=google experiment=tts_eval_pilot
+input_mode: raw
+priority_filter: P0
+output_root: outputs/tts_eval
+reports_root: reports/tts_eval_runs
+cer_threshold: 0.10
+seed: 42
+
+whisper:
+  # faster-whisper requires CUDA 12 runtime libs (libcublas.so.12); this
+  # machine has CUDA 13, so we default to CPU + int8 to stay portable.
+  # Override on the CLI if CUDA 12 libs are available: whisper.device=cuda
+  model_size: large-v3
+  device: cpu
+  compute_type: int8
+  language: ko
+  beam_size: 5

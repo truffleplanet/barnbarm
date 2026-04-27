@@ -1,0 +1,77 @@
+# 문장 단위 — 운율·문장부호
+# 쉼표·마침표·물음표·느낌표에 따른 경계·종결 처리
+cases:
+  - case_id: sent-prs-001-쉼표
+    text: 오늘은 날씨가 좋고, 바람도 시원하다.
+    tier: sentence
+    variants:
+      - pronunciation: 오느른 날씨가 조코, 바람도 시원하다.
+        phoneme_seq: "ㅇㅗ ㄴㅡ ㄹㅡㄴ ㄴㅏㄹ ㅆㅣ ㄱㅏ ㅈㅗ ㅋㅗ ㅂㅏ ㄹㅏㅁ ㄷㅗ ㅅㅣ ㅝㄴ ㅎㅏ ㄷㅏ"
+        is_principal: true
+        legal_basis: 제12항 1호+제13항+제23항
+        note: 연음(오느른), 격음화(좋고→조코), 경음화(날씨)
+    applied_rule_ids: [표준-제12항-1, 표준-제13항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 쉼표 자리에서 적절한 휴지(phrase break)가 들어가야 함
+
+  - case_id: sent-prs-002-물음표
+    text: 점심 먹었어요?
+    tier: sentence
+    variants:
+      - pronunciation: 점심 머거써요?
+        phoneme_seq: "ㅈㅓㅁ ㅅㅣㅁ ㅁㅓ ㄱㅓ ㅆㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제13항+제9항
+        note: 연음(먹었어요→머거써요), 의문문 상승조
+    applied_rule_ids: [표준-제13항, 표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: sent-prs-003-느낌표
+    text: 정말 멋있네요!
+    tier: sentence
+    variants:
+      - pronunciation: 정말 머딛네요!
+        phoneme_seq: "ㅈㅓㅇ ㅁㅏㄹ ㅁㅓ ㄷㅣㄷ ㄴㅔ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제9항+제18항
+        note: 멋있네요 → 머딛네요 (있 → 읻, 이 + 네 비음화)
+      - pronunciation: 정말 머신네요!
+        phoneme_seq: "ㅈㅓㅇ ㅁㅏㄹ ㅁㅓ ㅅㅣㄴ ㄴㅔ ㅇㅛ"
+        is_principal: false
+        legal_basis: 관용 허용
+        note: 맛있/멋있 관용 발음 ([마시따]/[머시따]) — 허용
+    applied_rule_ids: [표준-제9항, 표준-제18항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: sent-prs-004-접속
+    text: 가고 싶지만 시간이 없어요.
+    tier: sentence
+    variants:
+      - pronunciation: 가고 십찌만 시가니 업써요.
+        phoneme_seq: "ㄱㅏ ㄱㅗ ㅅㅣㅂ ㅉㅣ ㅁㅏㄴ ㅅㅣ ㄱㅏ ㄴㅣ ㅇㅓㅂ ㅆㅓ ㅇㅛ"
+        is_principal: true
+        legal_basis: 제23항+제13항+제10항
+    applied_rule_ids: [표준-제23항, 표준-제13항, 표준-제10항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: sent-prs-005-따옴표
+    text: 그는 "안녕하세요"라고 말했다.
+    tier: sentence
+    variants:
+      - pronunciation: 그는 안녕하세요라고 마랟따.
+        phoneme_seq: "ㄱㅡ ㄴㅡㄴ ㅇㅏㄴ ㄴㅕㅇ ㅎㅏ ㅅㅔ ㅇㅛ ㄹㅏ ㄱㅗ ㅁㅏ ㄹㅐㄷ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제13항+제9항+제23항
+        note: 따옴표 내부는 단절 없이 자연 연결
+    applied_rule_ids: [표준-제13항, 표준-제9항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P1

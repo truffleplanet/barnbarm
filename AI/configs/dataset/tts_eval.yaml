@@ -1,0 +1,4 @@
+# Hydra dataset group entry for the TTS evaluation suite.
+# Usage: uv run python scripts/train.py module=tts dataset=tts_eval
+name: tts_eval
+suite_path: ${hydra:runtime.cwd}/datasets/tts_eval/suite.yaml

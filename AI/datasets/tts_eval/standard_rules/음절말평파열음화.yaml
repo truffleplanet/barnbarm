@@ -1,0 +1,139 @@
+# 음절말 평파열음화 — 표준-제9항
+# 음절 끝 자음을 ㄱ, ㄴ, ㄷ, ㄹ, ㅁ, ㅂ, ㅇ 7자음 중 하나로 중화 (제8항의 7종성 선언 실현)
+cases:
+  - case_id: coda-001-잎
+    text: 잎
+    tier: word
+    variants:
+      - pronunciation: 입
+        phoneme_seq: "ㅇㅣㅂ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅍ → ㅂ
+
+  - case_id: coda-002-꽃
+    text: 꽃
+    tier: word
+    variants:
+      - pronunciation: 꼳
+        phoneme_seq: "ㄲㅗㄷ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅊ → ㄷ
+
+  - case_id: coda-003-옷
+    text: 옷
+    tier: word
+    variants:
+      - pronunciation: 옫
+        phoneme_seq: "ㅇㅗㄷ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅅ → ㄷ
+
+  - case_id: coda-004-부엌
+    text: 부엌
+    tier: word
+    variants:
+      - pronunciation: 부억
+        phoneme_seq: "ㅂㅜ ㅇㅓㄱ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅋ → ㄱ
+
+  - case_id: coda-005-밭
+    text: 밭
+    tier: word
+    variants:
+      - pronunciation: 받
+        phoneme_seq: "ㅂㅏㄷ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: ㅌ → ㄷ
+
+  - case_id: coda-006-빛
+    text: 빛
+    tier: word
+    variants:
+      - pronunciation: 빋
+        phoneme_seq: "ㅂㅣㄷ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: coda-007-숲
+    text: 숲
+    tier: word
+    variants:
+      - pronunciation: 숩
+        phoneme_seq: "ㅅㅜㅂ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: coda-008-팥
+    text: 팥
+    tier: word
+    variants:
+      - pronunciation: 팓
+        phoneme_seq: "ㅍㅏㄷ"
+        is_principal: true
+        legal_basis: 제9항
+    applied_rule_ids: [표준-제9항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+
+  - case_id: coda-009-낮도
+    text: 낮도
+    tier: phrase
+    variants:
+      - pronunciation: 낟또
+        phoneme_seq: "ㄴㅏㄷ ㄸㅗ"
+        is_principal: true
+        legal_basis: 제9항+제23항
+    applied_rule_ids: [표준-제9항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 평파열음화 후 경음화
+
+  - case_id: coda-010-꽃밭
+    text: 꽃밭
+    tier: word
+    variants:
+      - pronunciation: 꼳빧
+        phoneme_seq: "ㄲㅗㄷ ㅃㅏㄷ"
+        is_principal: true
+        legal_basis: 제9항+제23항
+    applied_rule_ids: [표준-제9항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P0
+    notes: 두 음절 모두 평파열음화 + 경음화

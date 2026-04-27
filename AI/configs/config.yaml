@@ -7,6 +7,8 @@ defaults:
   - module: ???        # required: g2p | tts | asr | scoring | feedback
   - model: null
   - data: null
+  - dataset: null      # evaluation/test suites (see configs/dataset/)
+  - backend: null      # TTS backend (see configs/backend/)
   - experiment: null
 
 seed: 42

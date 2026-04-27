@@ -1,0 +1,138 @@
+# 겹받침 단순화 — 표준-제10항, 표준-제11항
+cases:
+  - case_id: gyeop-001-값
+    text: 값
+    tier: word
+    variants:
+      - pronunciation: 갑
+        phoneme_seq: "ㄱㅏㅂ"
+        is_principal: true
+        legal_basis: 제10항
+    applied_rule_ids: [표준-제10항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㅄ → ㅂ
+
+  - case_id: gyeop-002-없다
+    text: 없다
+    tier: word
+    variants:
+      - pronunciation: 업따
+        phoneme_seq: "ㅇㅓㅂ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제10항+제23항
+    applied_rule_ids: [표준-제10항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeop-003-앉다
+    text: 앉다
+    tier: word
+    variants:
+      - pronunciation: 안따
+        phoneme_seq: "ㅇㅏㄴ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제10항+제24항
+    applied_rule_ids: [표준-제10항, 표준-제24항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄵ → ㄴ + 경음화
+
+  - case_id: gyeop-004-읽다
+    text: 읽다
+    tier: word
+    variants:
+      - pronunciation: 익따
+        phoneme_seq: "ㅇㅣㄱ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제11항+제23항
+    applied_rule_ids: [표준-제11항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄺ → ㄱ + 경음화
+
+  - case_id: gyeop-005-읽고
+    text: 읽고
+    tier: word
+    variants:
+      - pronunciation: 일꼬
+        phoneme_seq: "ㅇㅣㄹ ㄲㅗ"
+        is_principal: true
+        legal_basis: 제11항 다만
+    applied_rule_ids: [표준-제11항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄺ + ㄱ 앞 → ㄹ + 경음화
+
+  - case_id: gyeop-006-맑다
+    text: 맑다
+    tier: word
+    variants:
+      - pronunciation: 막따
+        phoneme_seq: "ㅁㅏㄱ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제11항+제23항
+    applied_rule_ids: [표준-제11항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeop-007-맑고
+    text: 맑고
+    tier: word
+    variants:
+      - pronunciation: 말꼬
+        phoneme_seq: "ㅁㅏㄹ ㄲㅗ"
+        is_principal: true
+        legal_basis: 제11항 다만
+    applied_rule_ids: [표준-제11항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+
+  - case_id: gyeop-008-밟다
+    text: 밟다
+    tier: word
+    variants:
+      - pronunciation: 밥따
+        phoneme_seq: "ㅂㅏㅂ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제10항 다만+제23항
+    applied_rule_ids: [표준-제10항, 표준-제23항]
+    oov_categories: []
+    is_oov: false
+    priority: P2
+    notes: ㄼ → ㅂ (예외). 원칙은 ㄹ인데 '밟-'만 ㅂ.
+
+  - case_id: gyeop-009-넓다
+    text: 넓다
+    tier: word
+    variants:
+      - pronunciation: 널따
+        phoneme_seq: "ㄴㅓㄹ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제10항+제25항
+    applied_rule_ids: [표준-제10항, 표준-제25항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄼ → ㄹ (원칙)
+
+  - case_id: gyeop-010-핥다
+    text: 핥다
+    tier: word
+    variants:
+      - pronunciation: 할따
+        phoneme_seq: "ㅎㅏㄹ ㄸㅏ"
+        is_principal: true
+        legal_basis: 제10항+제25항
+    applied_rule_ids: [표준-제10항, 표준-제25항]
+    oov_categories: []
+    is_oov: false
+    priority: P1
+    notes: ㄾ → ㄹ + 경음화

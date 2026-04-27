@@ -1,0 +1,90 @@
+# OOV — 숫자·기호
+# 아라비아 숫자의 한국어 수사 변환, 단위·날짜·시간 읽기
+cases:
+  - case_id: oov-num-001-2024년
+    text: 2024년
+    tier: phrase
+    variants:
+      - pronunciation: 이천이십사년
+        phoneme_seq: "ㅇㅣ ㅊㅓㄴ ㅇㅣ ㅅㅣㅂ ㅅㅏ ㄴㅕㄴ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P0
+    notes: 한자어 수사 (연도)
+
+  - case_id: oov-num-002-삼점일사
+    text: "3.14"
+    tier: phrase
+    variants:
+      - pronunciation: 삼점일사
+        phoneme_seq: "ㅅㅏㅁ ㅈㅓㅁ ㅇㅣㄹ ㅅㅏ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-num-003-원화
+    text: 1,200원
+    tier: phrase
+    variants:
+      - pronunciation: 천이백원
+        phoneme_seq: "ㅊㅓㄴ ㅇㅣ ㅂㅐ ㄱㅝㄴ"
+        is_principal: true
+        note: 원 연음 반영
+    applied_rule_ids: [표준-제13항]
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P0
+
+  - case_id: oov-num-004-퍼센트
+    text: 50%
+    tier: phrase
+    variants:
+      - pronunciation: 오십퍼센트
+        phoneme_seq: "ㅇㅗ ㅅㅣㅂ ㅍㅓ ㅅㅔㄴ ㅌㅡ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-num-005-시간
+    text: 3시 20분
+    tier: phrase
+    variants:
+      - pronunciation: 세시 이십분
+        phoneme_seq: "ㅅㅔ ㅅㅣ ㅇㅣ ㅅㅣㅂ ㅃㅜㄴ"
+        is_principal: true
+        note: 시는 고유어 수사(세), 분은 한자어 수사(이십). 이십분 → 이십뿐(경음화 제23항 관용)
+    applied_rule_ids: [표준-제23항]
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P0
+
+  - case_id: oov-num-006-전화번호
+    text: 010-1234
+    tier: phrase
+    variants:
+      - pronunciation: 공일공에 일이삼사
+        phoneme_seq: "ㄱㅗㅇ ㅇㅣㄹ ㄱㅗㅇ ㅇㅔ ㅇㅣㄹ ㅇㅣ ㅅㅏㅁ ㅅㅏ"
+        is_principal: true
+        note: 전화번호는 0을 '공'으로 읽는 관용
+    applied_rule_ids: []
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-num-007-무게
+    text: 1.5kg
+    tier: phrase
+    variants:
+      - pronunciation: 일점오킬로그램
+        phoneme_seq: "ㅇㅣㄹ ㅈㅓㅁ ㅇㅗ ㅋㅣㄹ ㄹㅗ ㄱㅡ ㄹㅐㅁ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-숫자기호]
+    is_oov: true
+    priority: P2

@@ -1,0 +1,80 @@
+# OOV — 동음이의어 (장단음으로 구분되거나 문맥 의존)
+# 문맥 없는 단어 입력 시 TTS가 일관되게 한쪽 발음만 하는 경향 확인
+cases:
+  - case_id: oov-homo-001-눈
+    text: 눈
+    tier: word
+    variants:
+      - pronunciation: 눈
+        phoneme_seq: "ㄴㅜㄴ"
+        is_principal: true
+        note: 眼(눈, 단음) / 雪(눈, 장음) 표기 동일. 단독으로는 SUT가 양쪽 모두 허용.
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-homo-002-밤
+    text: 밤
+    tier: word
+    variants:
+      - pronunciation: 밤
+        phoneme_seq: "ㅂㅏㅁ"
+        is_principal: true
+        note: 夜(밤, 단음) / 栗(밤, 장음)
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-homo-003-말
+    text: 말
+    tier: word
+    variants:
+      - pronunciation: 말
+        phoneme_seq: "ㅁㅏㄹ"
+        is_principal: true
+        note: 馬(말, 단음) / 言(말, 장음) / 斗(말)
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-homo-004-배
+    text: 배
+    tier: word
+    variants:
+      - pronunciation: 배
+        phoneme_seq: "ㅂㅐ"
+        is_principal: true
+        note: 梨(과일) / 船(배) / 腹(배) 표기 동일
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-homo-005-사과를
+    text: 사과를
+    tier: phrase
+    variants:
+      - pronunciation: 사과를
+        phoneme_seq: "ㅅㅏ ㄱㅘ ㄹㅡㄹ"
+        is_principal: true
+        note: 명사 '사과'(과일/謝過) 모두 동일 발음
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-homo-006-타다
+    text: 타다
+    tier: word
+    variants:
+      - pronunciation: 타다
+        phoneme_seq: "ㅌㅏ ㄷㅏ"
+        is_principal: true
+        note: 乘(타다) / 焦(타다). 분절음 동일.
+    applied_rule_ids: []
+    oov_categories: [oov-동음이의어]
+    is_oov: true
+    priority: P2

@@ -1,0 +1,10 @@
+# Coqui XTTS-v2 (CPML, non-commercial).
+# Requires a reference speaker wav. Update `speaker_wav` to an existing short
+# Korean audio clip (e.g., a clean MeloTTS output) before running.
+_target_: bareun_tts.synth.oss.xtts.XTTSBackend
+config:
+  _target_: bareun_tts.synth.oss.xtts.XTTSConfig
+  model_name: tts_models/multilingual/multi-dataset/xtts_v2
+  language: ko
+  device: auto
+  speaker_wav: outputs/tts_eval/melo-tts-kr/raw/sent-prs-001-쉼표.wav

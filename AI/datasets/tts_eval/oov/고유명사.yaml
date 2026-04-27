@@ -1,0 +1,112 @@
+# OOV — 고유명사 (인명·지명·기업명)
+cases:
+  - case_id: oov-prop-001-봉준호
+    text: 봉준호
+    tier: word
+    variants:
+      - pronunciation: 봉준호
+        phoneme_seq: "ㅂㅗㅇ ㅈㅜㄴ ㅎㅗ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P1
+    notes: 인명
+
+  - case_id: oov-prop-002-성수동
+    text: 성수동
+    tier: word
+    variants:
+      - pronunciation: 성수동
+        phoneme_seq: "ㅅㅓㅇ ㅅㅜ ㄷㅗㅇ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P1
+    notes: 지명
+
+  - case_id: oov-prop-003-SSAFY
+    text: SSAFY
+    tier: word
+    variants:
+      - pronunciation: 싸피
+        phoneme_seq: "ㅆㅏ ㅍㅣ"
+        is_principal: true
+        note: 관용 발음
+      - pronunciation: 에스에스에이에프와이
+        phoneme_seq: "ㅇㅔ ㅅㅡ ㅇㅔ ㅅㅡ ㅇㅔ ㅇㅣ ㅇㅔ ㅍㅡ ㅇㅘ ㅇㅣ"
+        is_principal: false
+        note: 철자 읽기 (SUT가 약어로 인식 못 할 경우)
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사, oov-영문약어]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-prop-004-삼성전자
+    text: 삼성전자
+    tier: word
+    variants:
+      - pronunciation: 삼성전자
+        phoneme_seq: "ㅅㅏㅁ ㅅㅓㅇ ㅈㅓㄴ ㅈㅏ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P1
+
+  - case_id: oov-prop-005-강남역
+    text: 강남역
+    tier: word
+    variants:
+      - pronunciation: 강남녁
+        phoneme_seq: "ㄱㅏㅇ ㄴㅏㅁ ㄴㅕㄱ"
+        is_principal: true
+        legal_basis: 제29항
+        note: ㄴ 첨가
+    applied_rule_ids: [표준-제29항]
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P1
+    notes: 지명 + ㄴ 첨가 규칙이 함께 적용
+
+  - case_id: oov-prop-006-여의도
+    text: 여의도
+    tier: word
+    variants:
+      - pronunciation: 여의도
+        phoneme_seq: "ㅇㅕ ㅇㅢ ㄷㅗ"
+        is_principal: true
+      - pronunciation: 여이도
+        phoneme_seq: "ㅇㅕ ㅇㅣ ㄷㅗ"
+        is_principal: false
+        legal_basis: 제5항 다만 3
+        note: 자음 뒤가 아닌 둘째 음절 ㅢ 허용 발음 (관용)
+    applied_rule_ids: [표준-제5항-다만]
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-prop-007-청와대
+    text: 청와대
+    tier: word
+    variants:
+      - pronunciation: 청와대
+        phoneme_seq: "ㅊㅓㅇ ㅇㅘ ㄷㅐ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P2
+
+  - case_id: oov-prop-008-한강
+    text: 한강
+    tier: word
+    variants:
+      - pronunciation: 한강
+        phoneme_seq: "ㅎㅏㄴ ㄱㅏㅇ"
+        is_principal: true
+    applied_rule_ids: []
+    oov_categories: [oov-고유명사]
+    is_oov: true
+    priority: P2
