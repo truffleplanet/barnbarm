@@ -28,23 +28,11 @@ class Settings(BaseSettings):
 
     allowed_origins: list[str] = ["*"]
 
-    postgres_host: str = Field(default="localhost", validation_alias="LOCAL_POSTGRES_HOST")
-    postgres_port: int = Field(default=5432, validation_alias="LOCAL_POSTGRES_PORT")
-    postgres_db: str = Field(default="postgres", validation_alias="LOCAL_POSTGRES_DB")
-    postgres_user: str = Field(default="postgres", validation_alias="LOCAL_POSTGRES_USER")
-    postgres_password: str = Field(default="postgres", validation_alias="LOCAL_POSTGRES_PASSWORD")
-
     redis_host: str = "localhost"
     redis_port: int = 6379
     redis_password: str | None = None
 
-    @computed_field
-    @property
-    def database_url(self) -> str:
-        return (
-            f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
-            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
-        )
+    google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
     @computed_field
     @property
