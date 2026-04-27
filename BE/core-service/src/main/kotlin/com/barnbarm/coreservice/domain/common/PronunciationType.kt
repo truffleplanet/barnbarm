@@ -15,7 +15,8 @@ enum class PronunciationType(val label: String) {
     N_INSERTION("ㄴ첨가"),
     GLIDE_INSERTION("반모음첨가"),
     ASPIRATION("거센소리되기"),
-    VOWEL_CONTRACTION("모음축약");
+    VOWEL_CONTRACTION("모음축약"),
+    LIAISON("연음 법칙");
 
     companion object {
         fun from(label: String): PronunciationType =

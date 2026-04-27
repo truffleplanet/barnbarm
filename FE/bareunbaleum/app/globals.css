@@ -1,58 +1,66 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import "tailwindcss";
+@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
-  font-family: 'Isamanru';
-  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicLight.woff')
-    format('woff');
+  font-family: "Isamanru";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicLight.woff") format("woff");
   font-weight: 300;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Isamanru';
-  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicMedium.woff')
-    format('woff');
+  font-family: "Isamanru";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicMedium.woff") format("woff");
   font-weight: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Isamanru';
-  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicBold.woff')
-    format('woff');
+  font-family: "Isamanru";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10@1.0/GongGothicBold.woff") format("woff");
   font-weight: 700;
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2");
+  font-weight: 45 920;
+  font-display: swap;
+}
+
+.font-pretendard {
+  font-family: "Pretendard", var(--font-noto-sans-kr), "Geist", sans-serif !important;
+}
+
 :root {
   /* Primary Colors (Yellow / Cream scale) */
-  --color-primary-100: #FFF9EC;
-  --color-primary-200: #FFF5DE;
-  --color-primary-300: #FFF1CF;
-  --color-primary-400: #FFD86B;
-  --color-primary-500: #EFBF3A;
+  --color-primary-100: #fff9ec;
+  --color-primary-200: #fff5de;
+  --color-primary-300: #fff1cf;
+  --color-primary-400: #ffd86b;
+  --color-primary-500: #efbf3a;
 
   /* Sub Colors (Brown scale) */
-  --color-brown-100: #F3E8D7;
-  --color-brown-200: #C7B299;
-  --color-brown-300: #A6865E;
-  --color-brown-400: #7A5535;
-  --color-brown-500: #5B3A29;
+  --color-brown-100: #f3e8d7;
+  --color-brown-200: #c7b299;
+  --color-brown-300: #a6865e;
+  --color-brown-400: #7a5535;
+  --color-brown-500: #5b3a29;
 
   /* Neutral Colors */
-  --color-bg: #FFFAF3;
-  --color-surface: #FFFFFF;
-  --color-border: #E5E0D8;
-  --color-text-primary: #3A2E2A;
-  --color-text-secondary: #7A6A5F;
+  --color-bg: #fffaf3;
+  --color-surface: #ffffff;
+  --color-border: #e5e0d8;
+  --color-text-primary: #3a2e2a;
+  --color-text-secondary: #7a6a5f;
 
   /* State Colors */
-  --color-success: #6BCB77;
-  --color-error: #FF6B6B;
-  --color-warning: #FFD166;
+  --color-success: #6bcb77;
+  --color-error: #ff6b6b;
+  --color-warning: #ffd166;
 
   /* Shadcn mapping */
   --background: var(--color-bg);
@@ -70,7 +78,7 @@
   --accent: var(--color-primary-400);
   --accent-foreground: var(--color-brown-500);
   --destructive: var(--color-error);
-  --destructive-foreground: #FFFFFF;
+  --destructive-foreground: #ffffff;
   --border: var(--color-border);
   --input: var(--color-border);
   --ring: var(--color-primary-400);
@@ -94,8 +102,8 @@
 }
 
 @theme inline {
-  --font-sans: 'Isamanru', var(--font-noto-sans-kr), 'Geist', sans-serif;
-  --font-mono: 'Geist Mono', monospace;
+  --font-sans: "Isamanru", var(--font-noto-sans-kr), "Geist", sans-serif;
+  --font-mono: "Geist Mono", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -169,7 +177,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: 'Isamanru', var(--font-noto-sans-kr), 'Geist', sans-serif;
+    font-family: "Isamanru", var(--font-noto-sans-kr), "Geist", sans-serif;
     font-weight: 400;
   }
   h1,
