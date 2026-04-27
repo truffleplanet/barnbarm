@@ -70,36 +70,30 @@ export default function SearchPage() {
 
             {/* Original text card */}
             <div className="p-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-              <p className="text-xl font-medium text-[var(--color-text-primary)]">{searchText}</p>
+              <p className="text-xl font-bold text-[var(--color-text-primary)] font-pretendard">{searchText}</p>
             </div>
 
             {/* Two column layout */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Left: Standard pronunciation */}
-              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-6">
+              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-6 flex flex-col">
                 <div className="flex items-center justify-between mb-4">
                   <span className="text-sm font-medium text-[var(--color-text-secondary)]">표준 발음 가이드</span>
-                  <span className="px-3 py-1 text-xs font-medium rounded-full bg-[var(--color-primary-400)] text-[var(--color-brown-500)]">연음</span>
-                </div>
 
-                <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-6">마신는 바볼 머걷따</h2>
-
-                <div className="flex items-center justify-center mb-6">
-                  <Mascot mood="neutral" size="lg" />
-                </div>
-
-                <div className="flex items-center justify-center gap-4">
-                  <div className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]">
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]">가이드 듣기</div>
                     <SpeakerButton onClick={() => {}} />
-                    가이드 듣기
                   </div>
                 </div>
-              </div>
 
+                <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 flex-1 flex flex-col justify-between">
+                  <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-6 font-pretendard">{searchText}</h2>
+                </div>
+              </div>
               {/* Right: Recording section */}
               <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음을 분석 결과</span>
+                  <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</span>
                 </div>
 
                 {!hasRecorded ? (

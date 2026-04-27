@@ -11,7 +11,7 @@ interface SearchInputProps {
   className?: string;
 }
 
-export function SearchInput({ onSubmit, placeholder = "맛있는 밥을 먹었다", className }: SearchInputProps) {
+export function SearchInput({ onSubmit, placeholder = "정확한 발음을 확인해보세요!", className }: SearchInputProps) {
   const [value, setValue] = useState("");
 
   const handleSubmit = (e: FormEvent) => {
