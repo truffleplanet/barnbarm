@@ -15,4 +15,6 @@ class UserPractice(
         @Enumerated(EnumType.STRING)
         @Column(name = "pronunciation_type")
         val pronunciationType: PronunciationType? = null,
+        @Column(name = "original_text") val originalText: String? = null,
+        @Column(name = "content", columnDefinition = "TEXT") val content: String? = null,
 ) : BaseEntity()
