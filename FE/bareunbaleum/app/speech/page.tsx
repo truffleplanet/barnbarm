@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shared/header";
 import { SearchInput } from "@/features/speech/components/search-input";
 import { Mascot } from "@/components/shared/mascot";
@@ -19,13 +19,25 @@ export default function SearchPage() {
     const [recordingState, setRecordingState] = useState<"idle" | "recording" | "complete">("idle");
     const [hasRecorded, setHasRecorded] = useState(false);
     const [dragSelectedText, setDragSelectedText] = useState("");
+    const [isDragApplied, setIsDragApplied] = useState(false);
     const searchTextRef = useRef<HTMLParagraphElement | null>(null);
+
+    useEffect(() => {
+        if (!isDragApplied) return;
+
+        const timer = setTimeout(() => {
+            setIsDragApplied(false);
+        }, 1000);
+
+        return () => clearTimeout(timer);
+    }, [isDragApplied]);
 
     const handleSearch = (text: string) => {
         setOriginalText(text);
         setCurrentText(text);
         setView("result");
         setDragSelectedText("");
+        setIsDragApplied(false);
     };
 
     const handleRecord = () => {
@@ -51,6 +63,7 @@ export default function SearchPage() {
         setRecordingState("idle");
         setHasRecorded(false);
         setDragSelectedText("");
+        setIsDragApplied(false);
     };
 
     const searchToDrag = (text: string) => {
@@ -62,6 +75,7 @@ export default function SearchPage() {
         setRecordingState("idle");
         setHasRecorded(false);
         setDragSelectedText("");
+        setIsDragApplied(true);
     };
 
     const handleTextSelect = () => {
@@ -92,6 +106,21 @@ export default function SearchPage() {
     const clearSelectedText = () => {
         setDragSelectedText("");
         window.getSelection()?.removeAllRanges();
+    };
+
+    // 추후 ai로 교체 
+    const handleGuideListen = () => {
+        const textToSpeak = currentText.trim();
+        if (!textToSpeak || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+        const utterance = new SpeechSynthesisUtterance(textToSpeak);
+        utterance.lang = "ko-KR";
+
+        const koVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase().startsWith("ko"));
+        if (koVoice) utterance.voice = koVoice;
+
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
     };
 
     return (
@@ -177,13 +206,25 @@ export default function SearchPage() {
                         {/* Two column layout */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             {/* Left: Standard pronunciation */}
-                            <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-6 flex flex-col">
+                            <div
+                                className={`rounded-2xl border bg-[var(--color-primary-100)] p-6 flex flex-col transition ${
+                                    isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
+                                }`}
+                            >
                                 <div className="flex items-center justify-between mb-4">
                                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">표준 발음 가이드</span>
 
-                                    <div className="flex items-center justify-center gap-3">
-                                        <div className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]">가이드 듣기</div>
-                                        <SpeakerButton onClick={() => {}} />
+                                    <div className="flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-1">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={handleGuideListen}
+                                            className="h-8 rounded-full px-3 text-[var(--color-brown-400)] hover:text-[var(--color-brown-500)]"
+                                        >
+                                            가이드 듣기
+                                        </Button>
+                                        <SpeakerButton onClick={handleGuideListen} />
                                     </div>
                                 </div>
 
@@ -192,7 +233,11 @@ export default function SearchPage() {
                                 </div>
                             </div>
                             {/* Right: Recording section */}
-                            <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
+                            <div
+                                className={`rounded-2xl border bg-[var(--color-surface)] p-6 transition ${
+                                    isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
+                                }`}
+                            >
                                 <div className="flex items-center justify-between mb-4">
                                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</span>
                                 </div>
