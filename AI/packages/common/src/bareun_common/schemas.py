@@ -8,6 +8,19 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from bareun_common.taxonomy import (
+    ConsonantSubdomain,
+    ErrorDomain,
+    ErrorForm,
+    InsertionKind,
+    L1Signature,
+    OmissionPosition,
+    PhonologicalProcess,
+    ReadingPerformanceError,
+    UtteranceType,
+    VowelSubdomain,
+)
+
 # ---------- G2P ----------
 
 
@@ -104,3 +117,29 @@ class FeedbackResult(BaseModel):
     messages: list[FeedbackMessage]
     highlights: list[HighlightSpan]
     drills: list[DrillPair]
+
+
+# ---------- Diagnosis tags (Part III integrated tagging) ----------
+
+
+class DiagnosisTags(BaseModel):
+    """Per-error diagnosis tag set, mirroring Part III of
+    docs/음운변화, 조음장애 유형 정의.md.
+
+    A `READING_PERFORMANCE` utterance carries `reading_performance` and
+    skips pronunciation analysis; a `VALID_ATTEMPT` utterance carries
+    `error_form` / `error_domain` (and optionally process/L1/sub-tags).
+    """
+
+    utterance_type: UtteranceType
+    reading_performance: ReadingPerformanceError | None = None
+
+    phonological_process: PhonologicalProcess | None = None
+    error_form: ErrorForm | None = None
+    error_domain: ErrorDomain | None = None
+    l1_signature: L1Signature | None = None
+
+    omission_position: OmissionPosition | None = None
+    insertion_kind: InsertionKind | None = None
+    consonant_subdomain: ConsonantSubdomain | None = None
+    vowel_subdomain: VowelSubdomain | None = None
