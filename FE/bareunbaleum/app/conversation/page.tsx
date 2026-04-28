@@ -1,106 +1,204 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ArrowLeft, ChevronRight, Lightbulb, RotateCcw } from "lucide-react"
+import { Lightbulb } from "lucide-react"
 
 import { Header } from "@/components/shared/header"
 import { Mascot } from "@/components/shared/mascot"
 import { Button } from "@/components/ui/button"
 import { ProgressBar } from "@/features/pronunciation/components/progress-bar"
 import { RecordButton } from "@/features/pronunciation/components/record-button"
-import { SpeakerButton } from "@/features/pronunciation/components/speaker-button"
 
-const situations = [
-  { id: "greeting", label: "인사하기" },
-  { id: "restaurant", label: "식당" },
-  { id: "smalltalk", label: "첫만남 스몰토크" },
-] as const
+type FeedbackLevel = "좋음" | "중간" | "보완 필요"
+type GroupId = "greeting" | "restaurant" | "smalltalk"
+type ViewState = "group" | "practice" | "result"
+
+type PracticeFeedback = {
+  userAnswer: string
+  context: FeedbackLevel
+  pronunciation: FeedbackLevel
+  summary: string
+  tip?: string
+}
 
 type PracticeStep = {
   sentence: string
   phonetic: string
 }
 
-type SentenceItem = {
-  sentence: string
+type ScenarioItem = {
+  id: string
+  groupId: GroupId
+  groupLabel: string
+  title: string
+  prompt: string
+  exampleAnswer: string
   phonetic: string
+  feedback: PracticeFeedback
   steps?: PracticeStep[]
 }
 
-const situationSentences: Record<string, SentenceItem[]> = {
-  greeting: [
-    { sentence: "안녕하세요", phonetic: "안녕하세요" },
-    { sentence: "처음 뵙겠습니다", phonetic: "처음 뵙껟습니다" },
-    { sentence: "만나서 반갑습니다", phonetic: "만나서 반갑씀니다" },
-  ],
-  restaurant: [
-    { sentence: "밑반찬 좀 더 주세요", phonetic: "믿반찬 좀 더 주세요" },
-    {
-      sentence: "숟가락이랑 젓가락 어디에 있나요?",
-      phonetic: "숟까라기랑 젇까락 어디에 인나요",
-      steps: [
-        { sentence: "숟가락이랑", phonetic: "숟까라기랑" },
-        { sentence: "젓가락", phonetic: "젇까락" },
-        { sentence: "어디에", phonetic: "어디에" },
-        { sentence: "있나요?", phonetic: "인나요" },
-        { sentence: "숟가락이랑 젓가락 어디에 있나요?", phonetic: "숟까라기랑 젇까락 어디에 인나요" },
-      ],
+const groups: { id: GroupId; label: string; description: string }[] = [
+  { id: "greeting", label: "인사하기", description: "처음 만남, 오랜만의 재회처럼 인사 표현을 연습해요." },
+  { id: "restaurant", label: "식당 가기", description: "주문하기, 계산하기처럼 식당에서 자주 쓰는 표현을 익혀요." },
+  { id: "smalltalk", label: "가벼운 대화", description: "날씨, 주말 이야기처럼 자연스러운 대화 시작을 연습해요." },
+]
+
+const scenarioItems: ScenarioItem[] = [
+  {
+    id: "greeting-friend-1",
+    groupId: "greeting",
+    groupLabel: "인사하기",
+    title: "인사 - 친구 만나기",
+    prompt: "오랜만에 만난 친구를 반갑게 만나는 상황입니다. 어떻게 말하면 좋을까요?",
+    exampleAnswer: "정말 오랜만이다! 잘 지냈어?",
+    phonetic: "[정말 오랜마니다! 잘 지내써?]",
+    feedback: {
+      userAnswer: "안녕하세요.",
+      context: "중간",
+      pronunciation: "좋음",
+      summary: "친구를 만났을 때 예의 있는 표현이지만, 오랜만에 만난 친구에게는 조금 딱딱하게 들릴 수 있습니다.",
+      tip: "친한 친구를 만났을 때는 반가움을 먼저 드러내는 표현이 자연스럽습니다.",
     },
-    { sentence: "국밥에 다대기 넣으니까 국물이 끝내줘요", phonetic: "국빠베 다대기 너으니까 궁무리 끈내줘요" },
-  ],
-  smalltalk: [
-    { sentence: "어디에서 오셨어요?", phonetic: "어디에서 오셔써요" },
-    { sentence: "한국어 공부 얼마나 하셨어요?", phonetic: "한구거 공부 얼마나 하셔써요" },
-  ],
+  },
+  {
+    id: "greeting-formal-1",
+    groupId: "greeting",
+    groupLabel: "인사하기",
+    title: "인사 - 공손한 인사",
+    prompt: "처음 만나는 선생님께 공손하게 인사하는 상황입니다. 어떻게 말하면 좋을까요?",
+    exampleAnswer: "안녕하세요. 잘 부탁드립니다.",
+    phonetic: "[안녕하세요. 잘 부탁뜨림니다.]",
+    feedback: {
+      userAnswer: "만나서 반가워요.",
+      context: "중간",
+      pronunciation: "좋음",
+      summary: "의미는 전달되지만 처음 만나는 선생님께는 더 공손한 표현이 적절합니다.",
+      tip: "처음 만나는 어른에게는 '안녕하세요'와 '잘 부탁드립니다'를 함께 쓰면 좋습니다.",
+    },
+  },
+  {
+    id: "restaurant-order-1",
+    groupId: "restaurant",
+    groupLabel: "식당 가기",
+    title: "식당 - 주문",
+    prompt: "식당에서 김밥을 주문하는 상황입니다. 어떻게 말해야 할까요?",
+    exampleAnswer: "김밥 한 줄 주세요.",
+    phonetic: "[김빱 한 줄 주세요]",
+    feedback: {
+      userAnswer: "김밥을 먹고싶어요.",
+      context: "중간",
+      pronunciation: "좋음",
+      summary: "김밥을 주문하는 상황에선 “김밥 한 줄 주세요”라는 표현이 적합합니다. 김밥을 먹고싶다는 표현은 다소 부족합니다. 발음은 완벽해요!",
+      tip: "주문 상황에서는 '먹고 싶어요'보다 '주세요'를 쓰면 더 자연스럽습니다.",
+    },
+  },
+  {
+    id: "restaurant-order-2",
+    groupId: "restaurant",
+    groupLabel: "식당 가기",
+    title: "식당 - 주문",
+    prompt: "먹고 갈지 포장할지 알려줘야 하는 상황입니다. 어떻게 말해야 할까요?",
+    exampleAnswer: "먹고 갈게요.",
+    phonetic: "[먹꼬 갈게요]",
+    feedback: {
+      userAnswer: "여기서 먹을게요.",
+      context: "좋음",
+      pronunciation: "좋음",
+      summary: "상황에 잘 맞는 표현입니다. 의도가 분명하게 전달되고 발음도 자연스럽습니다.",
+    },
+    steps: [
+      { sentence: "먹고", phonetic: "[먹꼬]" },
+      { sentence: "갈게요", phonetic: "[갈게요]" },
+      { sentence: "먹고 갈게요.", phonetic: "[먹꼬 갈게요]" },
+    ],
+  },
+  {
+    id: "restaurant-pay-1",
+    groupId: "restaurant",
+    groupLabel: "식당 가기",
+    title: "식당 - 계산",
+    prompt: "주문한 김밥을 계산해야 합니다. 어떻게 말해야 할까요?",
+    exampleAnswer: "계산할게요.",
+    phonetic: "[계사날게요]",
+    feedback: {
+      userAnswer: "얼마예요?",
+      context: "중간",
+      pronunciation: "좋음",
+      summary: "가격을 묻는 표현으로 의미는 통하지만, 계산을 먼저 요청하는 상황이라면 “계산할게요”가 더 자연스럽습니다.",
+      tip: "계산 상황에서는 먼저 계산 의사를 밝히고 필요하면 가격을 물어보세요.",
+    },
+  },
+  {
+    id: "smalltalk-weather-1",
+    groupId: "smalltalk",
+    groupLabel: "가벼운 대화",
+    title: "대화 - 날씨",
+    prompt: "처음 대화를 시작하면서 오늘 날씨 이야기를 꺼내는 상황입니다. 어떻게 말하면 좋을까요?",
+    exampleAnswer: "오늘 날씨가 정말 좋네요.",
+    phonetic: "[오늘 날씨가 정말 존네요]",
+    feedback: {
+      userAnswer: "오늘 날씨가 좋아요.",
+      context: "좋음",
+      pronunciation: "좋음",
+      summary: "가볍게 대화를 시작하기에 자연스러운 표현입니다.",
+    },
+  },
+  {
+    id: "smalltalk-weekend-1",
+    groupId: "smalltalk",
+    groupLabel: "가벼운 대화",
+    title: "대화 - 주말",
+    prompt: "상대방에게 지난 주말에 무엇을 했는지 묻는 상황입니다. 어떻게 말하면 좋을까요?",
+    exampleAnswer: "주말에 뭐 하셨어요?",
+    phonetic: "[주말레 뭐 하셔써요]",
+    feedback: {
+      userAnswer: "주말에 뭐 했어요?",
+      context: "좋음",
+      pronunciation: "중간",
+      summary: "의미 전달은 자연스럽고 상황에도 잘 맞습니다. 조금 더 공손하게 말하면 더 좋습니다.",
+      tip: "'하셨어요'를 한 번에 부드럽게 연결해 보세요.",
+    },
+  },
+]
+
+const levelTone: Record<FeedbackLevel, string> = {
+  좋음: "bg-[#e8f6ec] text-[#2f8f4e]",
+  중간: "bg-[#fff3df] text-[#c07b1f]",
+  "보완 필요": "bg-[#fdeaea] text-[#d45c5c]",
 }
 
-type ViewState = "situations" | "sentences" | "practice"
+function getRandomScenarioByGroup(groupId: GroupId, excludeId?: string) {
+  const items = scenarioItems.filter((item) => item.groupId === groupId)
+  if (items.length === 1) return items[0]
+  const candidates = excludeId ? items.filter((item) => item.id !== excludeId) : items
+  return candidates[Math.floor(Math.random() * candidates.length)]
+}
 
 export default function ConversationPage() {
-  const [view, setView] = useState<ViewState>("situations")
-  const [selectedSituation, setSelectedSituation] = useState<string | null>(null)
-  const [selectedSentence, setSelectedSentence] = useState<SentenceItem | null>(null)
+  const [view, setView] = useState<ViewState>("group")
+  const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null)
+  const [selectedScenario, setSelectedScenario] = useState<ScenarioItem | null>(null)
   const [currentPracticeIndex, setCurrentPracticeIndex] = useState(0)
   const [recordingState, setRecordingState] = useState<"idle" | "recording" | "complete">("idle")
-  const [showFeedback, setShowFeedback] = useState(false)
-  const [feedbackType, setFeedbackType] = useState<"success" | "error">("success")
   const [showHint, setShowHint] = useState(false)
 
   const practiceItems = useMemo(() => {
-    if (!selectedSentence) return []
-    return selectedSentence.steps ?? [{ sentence: selectedSentence.sentence, phonetic: selectedSentence.phonetic }]
-  }, [selectedSentence])
+    if (!selectedScenario) return []
+    return selectedScenario.steps ?? [{ sentence: selectedScenario.exampleAnswer, phonetic: selectedScenario.phonetic }]
+  }, [selectedScenario])
 
   const currentPracticeItem = practiceItems[currentPracticeIndex] ?? null
-  const selectedSituationLabel = situations.find((situation) => situation.id === selectedSituation)?.label
 
   const resetPracticeUi = () => {
+    setCurrentPracticeIndex(0)
     setRecordingState("idle")
-    setShowFeedback(false)
-    setFeedbackType("success")
     setShowHint(false)
   }
 
-  const playPronunciation = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = "ko-KR"
-    utterance.rate = 0.85
-    window.speechSynthesis.speak(utterance)
-  }
-
-  const handleSelectSituation = (situationId: string) => {
-    setSelectedSituation(situationId)
-    setSelectedSentence(null)
-    setCurrentPracticeIndex(0)
-    resetPracticeUi()
-    setView("sentences")
-  }
-
-  const handleSelectSentence = (sentence: SentenceItem) => {
-    setSelectedSentence(sentence)
-    setCurrentPracticeIndex(0)
+  const handleSelectGroup = (groupId: GroupId) => {
+    setSelectedGroup(groupId)
+    setSelectedScenario(getRandomScenarioByGroup(groupId))
     resetPracticeUi()
     setView("practice")
   }
@@ -110,254 +208,213 @@ export default function ConversationPage() {
       setRecordingState("recording")
       window.setTimeout(() => {
         setRecordingState("complete")
-        const isSuccess = Math.random() > 0.4
-        setFeedbackType(isSuccess ? "success" : "error")
-        setShowFeedback(true)
+        setView("result")
       }, 2000)
       return
     }
 
     if (recordingState === "recording") {
       setRecordingState("complete")
-      const isSuccess = Math.random() > 0.4
-      setFeedbackType(isSuccess ? "success" : "error")
-      setShowFeedback(true)
+      setView("result")
     }
   }
 
   const handleRetry = () => {
-    resetPracticeUi()
+    setRecordingState("idle")
+    setShowHint(false)
+    setView("practice")
   }
 
-  const handlePrevious = () => {
-    if (currentPracticeIndex === 0) return
-    setCurrentPracticeIndex((prev) => prev - 1)
-    resetPracticeUi()
-  }
-
-  const handleNext = () => {
+  const handleNextStep = () => {
     if (currentPracticeIndex < practiceItems.length - 1) {
       setCurrentPracticeIndex((prev) => prev + 1)
-      resetPracticeUi()
+      setRecordingState("idle")
+      setShowHint(false)
+      setView("practice")
       return
     }
 
-    setView("sentences")
-    setSelectedSentence(null)
-    setCurrentPracticeIndex(0)
+    setView("group")
+    setSelectedScenario(null)
     resetPracticeUi()
   }
 
-  const handleBack = () => {
-    if (view === "practice") {
-      setView("sentences")
-      setSelectedSentence(null)
-      setCurrentPracticeIndex(0)
-      resetPracticeUi()
+  const handleAnotherScenario = () => {
+    if (!selectedGroup) {
+      setView("group")
       return
     }
 
-    if (view === "sentences") {
-      setView("situations")
-      setSelectedSituation(null)
-      setSelectedSentence(null)
-      setCurrentPracticeIndex(0)
-      resetPracticeUi()
-    }
+    setSelectedScenario((prev) => getRandomScenarioByGroup(selectedGroup, prev?.id))
+    resetPracticeUi()
+    setView("practice")
   }
-
-  const feedbackMessage = feedbackType === "success" ? "참 잘했어요~!" : "다시 해볼까요?"
-  const spokenText = feedbackType === "success" ? currentPracticeItem?.sentence ?? "" : `${currentPracticeItem?.sentence ?? ""} (연습 중)`
-  const analysisTitle = feedbackType === "success" ? "분석 완료" : "재연습 권장"
-  const analysisDescription =
-    feedbackType === "success"
-      ? `[${currentPracticeItem?.phonetic ?? ""}] 발음이 자연스럽게 들렸어요. 지금 흐름을 유지하면서 다음 순서로 넘어가 보세요.`
-      : `[${currentPracticeItem?.phonetic ?? ""}] 발음을 기준으로 조금 더 또렷하게 말해 보세요. 끊어 읽는 위치와 말의 리듬을 맞추면 더 좋아집니다.`
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)]">
       <Header />
 
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        {view === "situations" && (
-          <section className="mx-auto max-w-md space-y-6 py-6">
-            <h1 className="text-center text-2xl font-bold text-[var(--color-text-primary)]">상황 선택</h1>
+      <main className="mx-auto max-w-5xl px-4 py-8">
+        {view === "group" && (
+          <section className="space-y-8 py-8">
+            <div className="space-y-3 text-center">
+              <p className="text-sm font-medium text-[var(--color-brown-300)]">실전 회화</p>
+              <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">어떤 상황부터 말해 볼까요?</h1>
+              <p className="mx-auto max-w-2xl text-sm leading-7 text-[var(--color-text-secondary)]">
+                인사하기, 식당 가기, 가벼운 대화처럼 자주 마주치는 장면을 고르고 자연스럽게 말하는 연습을 해 보세요.
+              </p>
+            </div>
 
-            <div className="space-y-3">
-              {situations.map((situation) => (
+            <div className="grid gap-4 md:grid-cols-3">
+              {groups.map((group) => (
                 <button
-                  key={situation.id}
+                  key={group.id}
                   type="button"
-                  onClick={() => handleSelectSituation(situation.id)}
-                  className="flex w-full items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4 text-left transition-colors hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-100)]"
+                  onClick={() => handleSelectGroup(group.id)}
+                  className="group rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-left shadow-[0_10px_24px_rgba(91,58,41,0.04)] transition-all hover:-translate-y-1 hover:border-[var(--color-primary-400)] hover:bg-[var(--color-primary-100)]"
                 >
-                  <span className="font-medium text-[var(--color-text-primary)]">{situation.label}</span>
-                  <ChevronRight className="h-5 w-5 text-[var(--color-brown-400)]" />
+                  <div className="mb-4 inline-flex rounded-full bg-[var(--color-brown-100)] px-3 py-1 text-sm font-bold text-[var(--color-brown-400)]">
+                    {group.label}
+                  </div>
+                  <p className="text-sm leading-7 text-[var(--color-text-secondary)]">{group.description}</p>
                 </button>
               ))}
             </div>
           </section>
         )}
 
-        {view === "sentences" && selectedSituation && (
-          <section className="mx-auto max-w-5xl space-y-4 py-4">
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" size="icon" onClick={handleBack} className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">{selectedSituationLabel}</h1>
+        {view === "practice" && selectedScenario && currentPracticeItem && (
+          <section className="space-y-6 py-8">
+            <div className="space-y-3 text-center">
+              <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
+                <Button
+                  variant="outline"
+                  onClick={handleAnotherScenario}
+                  className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                >
+                  다른 상황 보기
+                </Button>
+              </div>
             </div>
 
-            <div className="rounded-[30px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-              <div className="space-y-4">
-                {situationSentences[selectedSituation]?.map((item) => (
-                  <button
-                    key={item.sentence}
-                    type="button"
-                    onClick={() => handleSelectSentence(item)}
-                    className="group w-full rounded-[24px] border border-[var(--color-border)] bg-[var(--color-primary-100)] px-5 py-5 text-left transition-colors hover:border-[var(--color-primary-400)] hover:bg-[var(--color-primary-200)]"
-                  >
-                    <div className="flex items-center justify-between gap-4">
-                      <p className="text-lg font-bold text-[var(--color-text-primary)]">{item.sentence}</p>
-                      <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-brown-400)]" />
-                    </div>
-                  </button>
-                ))}
+            {practiceItems.length > 1 ? <ProgressBar current={currentPracticeIndex + 1} total={practiceItems.length} /> : null}
+
+            <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+              <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
+              <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
+            </div>
+
+            <div className="grid min-h-[360px] gap-6 md:grid-cols-[0.9fr_1.1fr]">
+              <div className="flex flex-col items-center justify-end rounded-[28px] bg-[var(--color-primary-100)] px-8 py-10">
+                <div className="rounded-[24px] bg-transparent px-4 py-2">
+                  <Mascot mood="encouraging" size="lg" className="scale-[1.2]" />
+                </div>
+              </div>
+
+              <div className="flex flex-col rounded-[28px] border border-[var(--color-border)] bg-white px-8 py-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+                <p className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</p>
+
+                <div className="flex flex-1 flex-col items-center justify-center rounded-[24px] px-6 py-4 text-center">
+                  <p className="mb-8 text-2xl font-bold text-[var(--color-brown-400)]">녹음 버튼을 눌러 답변해 보세요</p>
+                  <RecordButton
+                    state={recordingState}
+                    onClick={handleRecord}
+                    size="lg"
+                    className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
+                  />
+                  <p className="mt-8 text-lg font-bold text-[var(--color-brown-400)]">
+                    {recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 녹음을 시작하세요"}
+                  </p>
+                </div>
               </div>
             </div>
           </section>
         )}
 
-        {view === "practice" && selectedSentence && currentPracticeItem && (
-          <section className="mx-auto max-w-5xl space-y-6 py-6">
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" size="icon" onClick={handleBack} className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              <div>
-                <h1 className="text-xl font-bold text-[var(--color-text-primary)]">실전 회화 발음 연습</h1>
-                <p className="text-sm text-[var(--color-text-secondary)]">{selectedSituationLabel}</p>
+        {view === "result" && selectedScenario && (
+          <section className="space-y-6 py-8">
+            <div className="space-y-3 text-center">
+              <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
+                <Button
+                  variant="outline"
+                  onClick={handleAnotherScenario}
+                  className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                >
+                  다른 상황 보기
+                </Button>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <ProgressBar current={currentPracticeIndex + 1} total={practiceItems.length} />
+            <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+              <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
+              <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
             </div>
 
-            <div className="rounded-[20px] bg-[var(--color-border)] px-6 py-6 text-center">
-              <p className="text-sm font-medium text-[var(--color-text-secondary)]">{selectedSentence.sentence}</p>
-              <p className="mt-2 text-3xl font-bold text-[var(--color-text-primary)]">{currentPracticeItem.sentence}</p>
-              <p className="mt-2 text-2xl font-bold text-[var(--color-text-primary)]">[{currentPracticeItem.phonetic}]</p>
-            </div>
-
-            <div className="grid min-h-[360px] gap-4 md:grid-cols-[0.85fr_1.15fr]">
-              <div className="flex flex-col items-center rounded-[28px] bg-[var(--color-primary-100)] px-8 py-8">
-                {showFeedback ? (
-                  <>
-                    <div className="relative rounded-[10px] bg-[var(--color-border)] px-8 py-4 text-center text-xl font-bold text-[var(--color-text-primary)]">
-                      {feedbackMessage}
-                      <div className="absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[18px] border-t-[22px] border-x-transparent border-t-[var(--color-border)]" />
-                    </div>
-                    <Mascot mood={feedbackType === "success" ? "happy" : "sad"} size="lg" className="mt-10 scale-[1.15]" />
-                  </>
-                ) : (
-                  <>
-                    <Mascot mood="encouraging" size="lg" className="mt-8 scale-[1.15]" />
-                    <div className="mt-8 flex flex-col items-center gap-3">
-                      <SpeakerButton
-                        onClick={() => playPronunciation(currentPracticeItem.sentence)}
-                        className="h-14 w-14 bg-[var(--color-brown-100)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-200)]"
-                      />
-                      <p className="text-sm font-medium text-[var(--color-text-secondary)]">먼저 듣고 따라 말해 보세요</p>
-                    </div>
-                  </>
-                )}
+            <div className="grid gap-6 md:grid-cols-[0.9fr_1.1fr]">
+              <div className="flex flex-col items-center justify-end rounded-[28px] bg-[var(--color-primary-100)] px-8 py-10 text-center">
+                <Mascot mood="happy" size="lg" className="scale-[1.2]" />
+                <div className="mt-8 flex flex-wrap justify-center gap-3">
+                  <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[selectedScenario.feedback.context]}`}>
+                    맥락 {selectedScenario.feedback.context}
+                  </span>
+                  <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[selectedScenario.feedback.pronunciation]}`}>
+                    발음 {selectedScenario.feedback.pronunciation}
+                  </span>
+                </div>
               </div>
 
-              <div className="rounded-[28px] border border-[#efc8aa] bg-white p-5 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-                {showFeedback ? (
-                  <div className="flex h-full flex-col gap-4">
-                    <div className="flex items-start gap-4">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-[var(--color-brown-300)] text-[var(--color-brown-400)]">
-                        <span className="text-2xl font-bold">✓</span>
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-[#de8f66]">내 발음 분석 결과</p>
-                        <p className="text-sm text-[var(--color-text-secondary)]">{analysisTitle}</p>
-                      </div>
-                    </div>
+              <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+                <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-6">
+                  <p className="text-sm font-medium text-[var(--color-text-secondary)]">당신의 답변</p>
+                  <p className="mt-3 text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.feedback.userAnswer}</p>
+                </div>
 
-                    <div className="rounded-[24px] bg-[#faf4e6] px-6 py-5">
-                      <p className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음:</p>
-                      <p className="mt-3 text-3xl font-bold text-[var(--color-text-primary)]">{spokenText}</p>
-                    </div>
-
-                    <div className="rounded-[24px] border-l-4 border-[#f7c24f] bg-[#faf4e6] px-6 py-5">
-                      <div className="flex flex-wrap items-center gap-2 text-xl font-bold">
-                        <span className={feedbackType === "success" ? "text-[#ff6f6f]" : "text-[var(--color-text-primary)]"}>{spokenText}</span>
-                        <span className="text-[var(--color-text-secondary)]">→</span>
-                        <span className="text-[#67c97b]">{currentPracticeItem.sentence}</span>
-                      </div>
-                      <p className="mt-4 text-sm leading-7 text-[var(--color-text-secondary)]">{analysisDescription}</p>
-
-                      {feedbackType === "error" && (
-                        <div className="mt-5">
-                          <Button
-                            variant="outline"
-                            onClick={() => setShowHint((prev) => !prev)}
-                            className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]"
-                          >
-                            <Lightbulb className="h-4 w-4" />
-                            힌트보기
-                          </Button>
-
-                          {showHint && (
-                            <p className="mt-4 text-sm leading-7 text-[var(--color-text-secondary)]">
-                              [{currentPracticeItem.phonetic}] 발음을 기준으로 또박또박 읽은 뒤, 문장을 한 번에 자연스럽게 이어서 말해 보세요.
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-auto flex gap-2">
-                      <Button
-                        onClick={handlePrevious}
-                        variant="outline"
-                        disabled={currentPracticeIndex === 0}
-                        className="flex-1 gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                        이전 순서
-                      </Button>
-                      <Button
-                        onClick={handleRetry}
-                        variant="outline"
-                        className="flex-1 gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]"
-                      >
-                        <RotateCcw className="h-4 w-4" />
-                        다시 시도
-                      </Button>
-                      <Button onClick={handleNext} className="flex-1 gap-2 bg-[#ef966f] text-white hover:bg-[#e7855c]">
-                        {currentPracticeIndex < practiceItems.length - 1 ? "다음 순서" : "문장 선택으로"}
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
+                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락</p>
+                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{selectedScenario.feedback.context}</p>
                   </div>
-                ) : (
-                  <div className="flex h-full flex-col items-center justify-center rounded-[24px] px-6 py-3 text-center">
-                    <p className="mb-6 text-[var(--color-text-secondary)]">녹음 버튼을 눌러 직접 발음해 보세요</p>
-                    <RecordButton
-                      state={recordingState}
-                      onClick={handleRecord}
-                      size="lg"
-                      className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
-                    />
-                    <p className="mt-6 text-sm text-[var(--color-text-secondary)]">
-                      {recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 녹음하세요"}
-                    </p>
+                  <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
+                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음</p>
+                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{selectedScenario.feedback.pronunciation}</p>
                   </div>
-                )}
+                </div>
+
+                <div className="mt-5 rounded-[24px] border-l-4 border-[var(--color-warning)] bg-[var(--color-warning)]/10 px-6 py-6">
+                  <p className="text-sm font-medium text-[var(--color-text-secondary)]">총평</p>
+                  <p className="mt-3 text-sm leading-7 text-[var(--color-text-primary)]">{selectedScenario.feedback.summary}</p>
+
+                  {selectedScenario.feedback.tip ? (
+                    <div className="mt-5">
+                      <Button
+                        variant="outline"
+                        onClick={() => setShowHint((prev) => !prev)}
+                        className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]"
+                      >
+                        <Lightbulb className="h-4 w-4" />
+                        표현 팁 보기
+                      </Button>
+                      {showHint ? <p className="mt-4 text-sm leading-7 text-[var(--color-text-secondary)]">{selectedScenario.feedback.tip}</p> : null}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
+                    다시 답변하기
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={handleNextStep}
+                    className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                  >
+                    처음으로
+                  </Button>
+                </div>
               </div>
             </div>
           </section>
