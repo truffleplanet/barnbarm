@@ -12,6 +12,8 @@ RUN sed -i 's/\r//' gradlew && chmod +x gradlew && ./gradlew bootJar -x test --n
 
 FROM eclipse-temurin:21-jre-alpine
 
+RUN apk --no-cache add curl
+
 WORKDIR /app
 
 COPY --from=builder /app/build/libs/*.jar app.jar
