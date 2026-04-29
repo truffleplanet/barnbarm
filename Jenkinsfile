@@ -1,0 +1,44 @@
+pipeline {
+    agent none
+
+    stages {
+        // MR 생성/업데이트 시 빌드 (CI)
+        stage('CI - Build') {
+            agent { label 'ec2-agent' }
+            when {
+                changeRequest()
+            }
+            steps {
+                checkout scm
+                sh '''
+                    cd Infra/main_api
+                    docker compose build
+                '''
+            }
+        }
+
+        // develop push/merge 시 배포 (CD)
+        stage('CD - Deploy') {
+            agent { label 'ec2-agent' }
+            when {
+                branch 'develop'
+            }
+            steps {
+                checkout scm
+                sh '''
+                    cd Infra/main_api
+                    docker compose up -d --build
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '✅ 성공'
+        }
+        failure {
+            echo '❌ 실패'
+        }
+    }
+}
