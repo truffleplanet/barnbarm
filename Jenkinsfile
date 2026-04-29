@@ -29,9 +29,13 @@ pipeline {
                 }
             }
             steps {
-                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                withCredentials([
+                    file(credentialsId: 'main_api_env', variable: 'ENV_FILE'),
+                    string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                ]) {
                     sh '''
                         cd /home/ubuntu/deploy/S14P31A302
+                        git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
                         git pull origin develop
                         cp $ENV_FILE Infra/main_api/.env
                         cd Infra/main_api
