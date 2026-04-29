@@ -9,11 +9,14 @@ pipeline {
                 changeRequest()
             }
             steps {
-                checkout scm
-                sh '''
-                    cd Infra/main_api
-                    docker compose build
-                '''
+                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
+                        cp $ENV_FILE Infra/main_api/.env
+                        cd Infra/main_api
+                        docker compose build
+                    '''
+                }
             }
         }
 
@@ -26,11 +29,15 @@ pipeline {
                 }
             }
             steps {
-                checkout scm
-                sh '''
-                    cd Infra/main_api
-                    docker compose up -d --build
-                '''
+                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cd /home/ubuntu/deploy/S14P31A302
+                        git pull origin develop
+                        cp $ENV_FILE Infra/main_api/.env
+                        cd Infra/main_api
+                        docker compose up -d --build
+                    '''
+                }
             }
         }
     }
