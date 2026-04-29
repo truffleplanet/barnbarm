@@ -10,10 +10,13 @@ pipeline {
             }
             steps {
                 checkout scm
-                sh '''
-                    cd Infra/main_api
-                    docker compose build
-                '''
+                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp $ENV_FILE Infra/main_api/.env
+                        cd Infra/main_api
+                        docker compose build
+                    '''
+                }
             }
         }
 
@@ -27,10 +30,13 @@ pipeline {
             }
             steps {
                 checkout scm
-                sh '''
-                    cd Infra/main_api
-                    docker compose up -d --build
-                '''
+                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp $ENV_FILE Infra/main_api/.env
+                        cd Infra/main_api
+                        docker compose up -d --build
+                    '''
+                }
             }
         }
     }
