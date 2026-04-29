@@ -21,7 +21,9 @@ pipeline {
         stage('CD - Deploy') {
             agent { label 'ec2-agent' }
             when {
-                branch 'develop'
+                expression {
+                    env.GIT_BRANCH == 'origin/develop'
+                }
             }
             steps {
                 checkout scm
