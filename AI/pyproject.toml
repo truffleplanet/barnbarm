@@ -10,6 +10,7 @@ dependencies = [
     "bareun-asr",
     "bareun-scoring",
     "bareun-feedback",
+    "bareun-conversation",
 ]
 
 [project.optional-dependencies]
@@ -28,6 +29,7 @@ bareun-tts = { workspace = true }
 bareun-asr = { workspace = true }
 bareun-scoring = { workspace = true }
 bareun-feedback = { workspace = true }
+bareun-conversation = { workspace = true }
 
 [dependency-groups]
 dev = [
