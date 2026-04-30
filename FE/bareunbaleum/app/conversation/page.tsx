@@ -6,6 +6,7 @@ import { Lightbulb } from "lucide-react"
 import { Header } from "@/components/shared/header"
 import { Mascot } from "@/components/shared/mascot"
 import { Button } from "@/components/ui/button"
+import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer"
 import { ProgressBar } from "@/features/pronunciation/components/progress-bar"
 import { RecordButton } from "@/features/pronunciation/components/record-button"
 
@@ -206,10 +207,6 @@ export default function ConversationPage() {
   const handleRecord = () => {
     if (recordingState === "idle") {
       setRecordingState("recording")
-      window.setTimeout(() => {
-        setRecordingState("complete")
-        setView("result")
-      }, 2000)
       return
     }
 
@@ -318,6 +315,7 @@ export default function ConversationPage() {
 
                 <div className="flex flex-1 flex-col items-center justify-center rounded-[24px] px-6 py-4 text-center">
                   <p className="mb-8 text-2xl font-bold text-[var(--color-brown-400)]">녹음 버튼을 눌러 답변해 보세요</p>
+                  <AudioVisualizer active={recordingState === "recording"} className="mb-6 max-w-md" />
                   <RecordButton
                     state={recordingState}
                     onClick={handleRecord}

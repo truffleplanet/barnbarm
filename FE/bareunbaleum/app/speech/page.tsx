@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shared/header";
 import { SearchInput } from "@/features/speech/components/search-input";
+import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
 import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
@@ -43,11 +44,6 @@ export default function SearchPage() {
     const handleRecord = () => {
         if (recordingState === "idle") {
             setRecordingState("recording");
-            // Simulate recording for 2 seconds
-            setTimeout(() => {
-                setRecordingState("complete");
-                setHasRecorded(true);
-            }, 2000);
         } else if (recordingState === "recording") {
             setRecordingState("complete");
             setHasRecorded(true);
@@ -246,6 +242,7 @@ export default function SearchPage() {
                                 {!hasRecorded ? (
                                     <div className="flex flex-col items-center justify-center py-8 gap-6">
                                         <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음 시작</p>
+                                        <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
                                         <RecordButton state={recordingState} onClick={handleRecord} size="lg" />
                                         <p className="text-sm text-[var(--color-text-secondary)]">{recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 시작하세요"}</p>
                                     </div>
