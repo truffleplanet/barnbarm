@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shared/header";
 import { SearchInput } from "@/features/speech/components/search-input";
-import { Mascot } from "@/components/shared/mascot";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
-import { AnalysisResult } from "@/features/speech/components/analysis-result";
+import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
+import { PronunciationResultList } from "@/features/speech/components/pronunciation-result-list";
 import { Button } from "@/components/ui/button";
 import { ArrowUp, ArrowLeft, Save, X } from "lucide-react";
 
@@ -108,7 +108,7 @@ export default function SearchPage() {
         window.getSelection()?.removeAllRanges();
     };
 
-    // 추후 ai로 교체 
+    // 추후 ai로 교체
     const handleGuideListen = () => {
         const textToSpeak = currentText.trim();
         if (!textToSpeak || typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -211,7 +211,7 @@ export default function SearchPage() {
                                     isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
                                 }`}
                             >
-                                <div className="flex items-center justify-between mb-4">
+                                <div className="mb-4 flex h-12 items-center justify-between">
                                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">표준 발음 가이드</span>
 
                                     <div className="flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-1">
@@ -234,12 +234,13 @@ export default function SearchPage() {
                             </div>
                             {/* Right: Recording section */}
                             <div
-                                className={`rounded-2xl border bg-[var(--color-surface)] p-6 transition ${
+                                className={`rounded-2xl border bg-[#fffdf5] p-6 flex flex-col transition ${
                                     isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
                                 }`}
                             >
-                                <div className="flex items-center justify-between mb-4">
+                                <div className="mb-4 flex h-12 items-center justify-between">
                                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</span>
+                                    {hasRecorded && <span className="px-3 py-1 text-xs font-medium rounded-full bg-[var(--color-success)] text-white">분석 완료</span>}
                                 </div>
 
                                 {!hasRecorded ? (
@@ -249,31 +250,8 @@ export default function SearchPage() {
                                         <p className="text-sm text-[var(--color-text-secondary)]">{recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 시작하세요"}</p>
                                     </div>
                                 ) : (
-                                    <div className="space-y-4">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-sm font-medium text-[var(--color-text-secondary)]">표준 발음 가이드</span>
-                                            <span className="px-3 py-1 text-xs font-medium rounded-full bg-[var(--color-success)] text-white">분석 완료</span>
-                                        </div>
-
-                                        <Mascot mood="encouraging" size="md" className="mx-auto" />
-
-                                        <AnalysisResult
-                                            title="내 발음"
-                                            originalText={currentText}
-                                            highlightedParts={[{ text: "마" }, { text: "딛", isError: true }, { text: "는 바" }, { text: "볼", isError: false }, { text: " 머걷따" }]}
-                                            corrections={[
-                                                {
-                                                    original: "맛있는역",
-                                                    corrected: "마신는",
-                                                    explanation: "발침은 표준 발음법에 따라 [ㄴ, ㅁ]으로 소리 나는 비음화가 발화됩니다. 마신는으로 연습해 보세요!",
-                                                },
-                                            ]}
-                                        />
-
-                                        <Button className="w-full bg-[var(--color-primary-400)] hover:bg-[var(--color-primary-500)] text-[var(--color-brown-500)]">
-                                            <Save className="h-4 w-4 mr-2" />
-                                            분석 결과 저장하기
-                                        </Button>
+                                    <div className="flex flex-1 flex-col space-y-4">
+                                        <PronunciationResultList results={mockPronunciationAnalysis.result} />
                                     </div>
                                 )}
                             </div>
@@ -284,3 +262,8 @@ export default function SearchPage() {
         </div>
     );
 }
+
+
+
+
+
