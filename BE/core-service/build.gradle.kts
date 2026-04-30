@@ -38,6 +38,10 @@ dependencies {
     // postgresql
     runtimeOnly("org.postgresql:postgresql")
 
+    // Flyway
+    implementation("org.flywaydb:flyway-core")
+    implementation("org.flywaydb:flyway-database-postgresql")
+
     // Security (BCrypt)
     implementation("org.springframework.boot:spring-boot-starter-security")
 
