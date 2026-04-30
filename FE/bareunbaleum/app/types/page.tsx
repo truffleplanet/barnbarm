@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, ChevronDown, RotateCcw } from "lucide-react"
 import { Header } from "@/components/shared/header"
 import { Mascot } from "@/components/shared/mascot"
 import { Button } from "@/components/ui/button"
+import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer"
 import { ProgressBar } from "@/features/pronunciation/components/progress-bar"
 import { RecordButton } from "@/features/pronunciation/components/record-button"
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button"
@@ -242,6 +243,7 @@ export default function TypesPage() {
   const [quizFeedback, setQuizFeedback] = useState<"correct" | "incorrect" | null>(null)
   const [quizTimeLeft, setQuizTimeLeft] = useState(5)
   const [isWrongCountOpen, setIsWrongCountOpen] = useState(false)
+  const [practiceRecordingState, setPracticeRecordingState] = useState<"idle" | "recording">("idle")
 
   const quizTimerRef = useRef<number | null>(null)
   const quizCountdownRef = useRef<number | null>(null)
@@ -319,6 +321,7 @@ export default function TypesPage() {
     setSelectedQuizOption(null)
     setQuizFeedback(null)
     setQuizTimeLeft(5)
+    setPracticeRecordingState("idle")
   }
 
   const resetLearningFlow = (nextMode: ScreenMode = "category") => {
@@ -382,6 +385,12 @@ export default function TypesPage() {
     const item = currentPracticeWord
     const isCorrect = currentWordIndex % 2 === 0 || currentWordIndex === liquidizationPractice.length - 1
 
+    if (practiceRecordingState === "idle") {
+      setPracticeRecordingState("recording")
+      return
+    }
+
+    setPracticeRecordingState("idle")
     setReview({
       isCorrect,
       word: item.word,
@@ -626,8 +635,9 @@ export default function TypesPage() {
 
             <div className="flex flex-1 flex-col items-center justify-center rounded-[24px] px-6 py-4 text-center">
               <p className="mb-8 text-2xl font-bold text-[var(--color-brown-400)]">버튼을 눌러 녹음 시작</p>
+              <AudioVisualizer active={practiceRecordingState === "recording"} className="mb-6 max-w-md" />
               <RecordButton
-                state="idle"
+                state={practiceRecordingState}
                 onClick={handlePracticeAttempt}
                 size="lg"
                 className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
@@ -951,8 +961,9 @@ export default function TypesPage() {
 
             <div className="flex flex-1 flex-col items-center justify-center rounded-[24px] px-6 py-4 text-center">
               <p className="mb-8 text-[var(--color-text-secondary)]">버튼을 눌러 녹음 시작</p>
+              <AudioVisualizer active={practiceRecordingState === "recording"} className="mb-6 max-w-md" />
               <RecordButton
-                state="idle"
+                state={practiceRecordingState}
                 onClick={handlePracticeAttempt}
                 size="lg"
                 className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
