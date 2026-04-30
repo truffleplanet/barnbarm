@@ -28,17 +28,41 @@ class Settings(BaseSettings):
 
     allowed_origins: list[str] = ["*"]
 
-    redis_host: str = "localhost"
-    redis_port: int = 6379
-    redis_password: str | None = None
+    local_redis_host: str = Field(default="localhost", validation_alias="LOCAL_REDIS_HOST")
+    local_redis_port: int = Field(default=6379, validation_alias="LOCAL_REDIS_PORT")
+    local_redis_password: str | None = Field(default=None, validation_alias="LOCAL_REDIS_PASSWORD")
+
+    dev_redis_host: str = Field(default="localhost", validation_alias="DEV_REDIS_HOST")
+    dev_redis_port: int = Field(default=6379, validation_alias="DEV_REDIS_PORT")
+    dev_redis_password: str | None = Field(default=None, validation_alias="DEV_REDIS_PASSWORD")
 
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
+
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_speech_request_topic: str = "speech_request"
+    kafka_speech_response_topic: str = "speech_response"
+
+    @computed_field
+    @property
+    def redis_host(self) -> str:
+        return self.dev_redis_host if self.environment == "dev" else self.local_redis_host
+
+    @computed_field
+    @property
+    def redis_port(self) -> int:
+        return self.dev_redis_port if self.environment == "dev" else self.local_redis_port
+
+    @computed_field
+    @property
+    def redis_password(self) -> str | None:
+        return self.dev_redis_password if self.environment == "dev" else self.local_redis_password
 
     @computed_field
     @property
     def redis_url(self) -> str:
         auth = f":{self.redis_password}@" if self.redis_password else ""
         return f"redis://{auth}{self.redis_host}:{self.redis_port}/0"
+
 
 @lru_cache
 def get_settings() -> Settings:
