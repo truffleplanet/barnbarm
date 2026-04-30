@@ -75,4 +75,4 @@ VALUES
 ('VOWEL_CONTRACTION', '보아', '봐', 'ㅗ + ㅏ → ㅘ로 축약'),
 ('VOWEL_CONTRACTION', '두어', '둬', 'ㅜ + ㅓ → ㅝ로 축약'),
 ('VOWEL_CONTRACTION', '오아', '와', 'ㅗ + ㅏ → ㅘ로 축약'),
-('VOWEL_CONTRACTION', '쏘아', '쏴', 'ㅗ + ㅏ → ㅘ로 축약');
+('VOWEL_CONTRACTION', '쌓아', '싸아', 'ㅗ + ㅏ → ㅘ로 축약');

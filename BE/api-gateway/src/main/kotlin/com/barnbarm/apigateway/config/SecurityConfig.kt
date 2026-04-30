@@ -51,7 +51,9 @@ class SecurityConfig(
         configuration.allowedOrigins = listOf(
             "http://localhost:8080",
             "http://localhost:3000",
-            "https://barnbarm.kr"
+            "https://barnbarm.kr",
+            "https://www.barnbarm.kr",
+            "https://api.barnbarm.kr"
         )
 
         configuration.allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")
