@@ -1,18 +1,15 @@
-SELECT 'CREATE DATABASE barnbarm'
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'barnbarm')\gexec
-
 CREATE TABLE IF NOT EXISTS users (
-    id            BIGSERIAL    NOT NULL,
-    email         VARCHAR      NOT NULL,
-    password      VARCHAR      NOT NULL,
-    nickname      VARCHAR      NOT NULL,
-    image_url     VARCHAR      NULL DEFAULT NULL,
-    profile_image_slots     INT NOT NULL DEFAULT 1,
-    national_code VARCHAR      NULL,
-    attendance_streak INT      NOT NULL DEFAULT 0,
-    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    role          VARCHAR      NULL,
-    is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
+    id                   BIGSERIAL    NOT NULL,
+    email                VARCHAR      NOT NULL,
+    password             VARCHAR      NOT NULL,
+    nickname             VARCHAR      NOT NULL,
+    image_url            VARCHAR      NULL DEFAULT NULL,
+    profile_image_slots  INT          NOT NULL DEFAULT 1,
+    national_code        VARCHAR      NULL,
+    attendance_streak    INT          NOT NULL DEFAULT 0,
+    created_at           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    role                 VARCHAR      NULL,
+    is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
     CONSTRAINT PK_USERS PRIMARY KEY (id)
 );
 
