@@ -34,6 +34,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { login } from '@/features/auth/api/login-api'
 
+const AUTH_CHANGE_EVENT = 'auth-change'
+
 const loginSchema = z.object({
   email: z.string().email('올바른 이메일을 입력해주세요.'),
   password: z.string().min(1, '비밀번호를 입력해주세요.'),
@@ -74,7 +76,11 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
 
       if (response.result.refreshToken) {
         localStorage.setItem('refreshToken', response.result.refreshToken)
+      } else {
+        localStorage.removeItem('refreshToken')
       }
+
+      window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
 
       onOpenChange(false)
       router.push('/')
