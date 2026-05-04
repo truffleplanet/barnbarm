@@ -240,7 +240,7 @@ export default function SearchPage() {
                                 </div>
 
                                 {!hasRecorded ? (
-                                    <div className="flex flex-col items-center justify-center py-8 gap-6">
+                                    <div className="flex flex-col items-center justify-center pb-8 gap-6">
                                         <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음 시작</p>
                                         <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
                                         <RecordButton state={recordingState} onClick={handleRecord} size="lg" />
@@ -259,8 +259,3 @@ export default function SearchPage() {
         </div>
     );
 }
-
-
-
-
-
