@@ -4,40 +4,22 @@ pipeline {
     stages {
         // MR 생성/업데이트 시 빌드 (CI)
         stage('CI - Build') {
+            agent { label 'ec2-agent' }
             when {
                 anyOf {
                     changeRequest()
                     triggeredBy 'UserIdCause'
                 }
             }
-            parallel {
-                stage('CI - Build (Main API)') {
-                    agent { label 'ec2-agent' }
-                    steps {
-                        withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
-                            sh '''
-                                cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
-                                cp $ENV_FILE Infra/main_api/.env
-                                cd Infra/main_api
-                                docker compose build
-                                rm -f .env
-                            '''
-                        }
-                    }
-                }
-                stage('CI - Build (Kafka)') {
-                    agent { label 'gcp-kafka-agent' }
-                    steps {
-                        withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
-                            sh '''
-                                cd /home/kafka/jenkins/workspace/barnbarm_pipeline
-                                cp $ENV_FILE Infra/kafka/.env
-                                cd Infra/kafka
-                                docker compose build
-                                rm -f .env
-                            '''
-                        }
-                    }
+            steps {
+                withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
+                        cp $ENV_FILE Infra/main_api/.env
+                        cd Infra/main_api
+                        docker compose build
+                        rm -f .env
+                    '''
                 }
             }
         }
