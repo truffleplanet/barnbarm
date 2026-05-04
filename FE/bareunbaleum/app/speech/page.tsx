@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shared/header";
@@ -8,6 +8,7 @@ import { RecordButton } from "@/features/pronunciation/components/record-button"
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
 import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
 import { PronunciationResultList } from "@/features/speech/components/pronunciation-result-list";
+import { correctSpeechScript } from "@/features/speech/api/search-api";
 import { Button } from "@/components/ui/button";
 import { ArrowUp, ArrowLeft, X } from "lucide-react";
 
@@ -15,12 +16,13 @@ type ViewState = "search" | "result" | "recording";
 
 export default function SearchPage() {
     const [view, setView] = useState<ViewState>("search");
-    const [originalText, setOriginalText] = useState("");
     const [currentText, setCurrentText] = useState("");
     const [recordingState, setRecordingState] = useState<"idle" | "recording" | "complete">("idle");
     const [hasRecorded, setHasRecorded] = useState(false);
     const [dragSelectedText, setDragSelectedText] = useState("");
     const [isDragApplied, setIsDragApplied] = useState(false);
+    const [isSearching, setIsSearching] = useState(false);
+    const [searchError, setSearchError] = useState("");
     const searchTextRef = useRef<HTMLParagraphElement | null>(null);
 
     useEffect(() => {
@@ -33,12 +35,24 @@ export default function SearchPage() {
         return () => clearTimeout(timer);
     }, [isDragApplied]);
 
-    const handleSearch = (text: string) => {
-        setOriginalText(text);
-        setCurrentText(text);
-        setView("result");
-        setDragSelectedText("");
-        setIsDragApplied(false);
+    const handleSearch = async (text: string) => {
+        setIsSearching(true);
+        setSearchError("");
+
+        try {
+            const response = await correctSpeechScript({
+                inputText: text,
+            });
+            setCurrentText(response.result.processed);
+            setView("result");
+            setDragSelectedText("");
+            setIsDragApplied(false);
+        } catch (error) {
+            const normalizedError = error as { message?: string };
+            setSearchError(normalizedError.message ?? "검색 중 오류가 발생했습니다.");
+        } finally {
+            setIsSearching(false);
+        }
     };
 
     const handleRecord = () => {
@@ -54,12 +68,12 @@ export default function SearchPage() {
 
     const handleBack = () => {
         setView("search");
-        setOriginalText("");
         setCurrentText("");
         setRecordingState("idle");
         setHasRecorded(false);
         setDragSelectedText("");
         setIsDragApplied(false);
+        setSearchError("");
     };
 
     const searchToDrag = (text: string) => {
@@ -127,6 +141,8 @@ export default function SearchPage() {
                     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-8">
                         <h1 className="text-center text-2xl font-bold text-[var(--color-text-primary)] text-balance">오늘은 어떤 발음을 공부해 볼까요~?</h1>
                         <SearchInput onSubmit={handleSearch} />
+                        {isSearching && <p className="text-sm text-[var(--color-text-secondary)]">교정 중...</p>}
+                        {searchError && <p className="text-sm font-medium text-[var(--color-error)]">{searchError}</p>}
                     </div>
                 )}
 
@@ -146,7 +162,7 @@ export default function SearchPage() {
                                 onTouchEnd={handleTextSelect}
                                 className="font-pretendard select-text text-xl font-bold text-[var(--color-text-primary)] selection:bg-[var(--color-primary-300)] selection:text-[var(--color-brown-500)]"
                             >
-                                {originalText}
+                                {currentText}
                             </p>
 
                             <div className="space-y-3 rounded-xl bg-gradient-to-r from-[#f8fbf2] to-[#eef5df] p-3 shadow-[0_6px_20px_rgba(154,170,120,0.18)]">
