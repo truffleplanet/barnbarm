@@ -12,9 +12,8 @@ import { logout } from "@/features/auth/api/logout-api";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { LoginDialog } from "@/features/auth/components/login-dialog";
 import { getMyInfo } from "@/features/auth/api/me-api";
+import { AUTH_CHANGE_EVENT, clearAuthTokens, getAccessToken } from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils";
-
-const AUTH_CHANGE_EVENT = "auth-change";
 
 const navItems = [
     { href: "/speech", label: "발음 검색" },
@@ -69,7 +68,7 @@ export function Header() {
 
     useEffect(() => {
         const syncNickname = async () => {
-            const accessToken = window.localStorage.getItem("accessToken");
+            const accessToken = getAccessToken();
 
             if (!accessToken) {
                 setNickname(null);
@@ -115,11 +114,9 @@ export function Header() {
             // Clear local auth state even if the server token is already expired.
         }
 
-        window.localStorage.removeItem("accessToken");
-        window.localStorage.removeItem("refreshToken");
+        clearAuthTokens();
         setNickname(null);
         setIsMobileMenuOpen(false);
-        window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
         router.push("/");
     };
 

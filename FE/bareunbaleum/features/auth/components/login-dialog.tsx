@@ -15,9 +15,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
 import { login } from "@/features/auth/api/login-api";
+import { setAuthTokens } from "@/lib/auth/token-store";
 import { showSuccessToast } from "@/lib/toast";
-
-const AUTH_CHANGE_EVENT = "auth-change";
 
 const loginSchema = z.object({
     email: z.string().email("올바른 이메일을 입력해주세요."),
@@ -55,15 +54,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
                 password: values.password,
             });
 
-            localStorage.setItem("accessToken", response.result.accessToken);
-
-            if (response.result.refreshToken) {
-                localStorage.setItem("refreshToken", response.result.refreshToken);
-            } else {
-                localStorage.removeItem("refreshToken");
-            }
-
-            window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+            setAuthTokens(response.result);
 
             showSuccessToast("로그인되었습니다.");
 
