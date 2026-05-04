@@ -1,19 +1,14 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { showSuccessToast } from "@/lib/toast";
 import { LogOut, Menu, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-    Sheet,
-    SheetClose,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-} from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { logout } from "@/features/auth/api/logout-api";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import { LoginDialog } from "@/features/auth/components/login-dialog";
 import { getMyInfo } from "@/features/auth/api/me-api";
@@ -39,9 +34,7 @@ function NavLinks({ pathname }: { pathname: string }) {
                         href={item.href}
                         className={cn(
                             "rounded-lg px-4 py-2 text-sm font-medium transition-colors",
-                            isActive
-                                ? "text-[var(--color-primary-400)]"
-                                : "text-[var(--color-primary-100)] hover:text-[var(--color-primary-300)]",
+                            isActive ? "text-[var(--color-primary-400)]" : "text-[var(--color-primary-100)] hover:text-[var(--color-primary-300)]",
                         )}
                     >
                         {item.label}
@@ -113,7 +106,15 @@ export function Header() {
         }
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        try {
+            await logout();
+
+            showSuccessToast("로그아웃되었습니다.");
+        } catch {
+            // Clear local auth state even if the server token is already expired.
+        }
+
         window.localStorage.removeItem("accessToken");
         window.localStorage.removeItem("refreshToken");
         setNickname(null);
@@ -167,19 +168,12 @@ export function Header() {
                                 </Button>
                             </SheetTrigger>
 
-                            <SheetContent
-                                side="right"
-                                className="w-[80vw] border-[var(--color-border)] bg-[var(--color-brown-500)] text-[var(--color-primary-100)]"
-                            >
+                            <SheetContent side="right" className="w-[80vw] border-[var(--color-border)] bg-[var(--color-brown-500)] text-[var(--color-primary-100)]">
                                 <SheetHeader className="px-0 pt-10">
                                     <SheetTitle className="text-left text-[var(--color-primary-100)]">메뉴</SheetTitle>
                                 </SheetHeader>
 
-                                {nickname ? (
-                                    <p className="mt-4 px-3 text-sm font-medium text-[var(--color-primary-300)]">
-                                        {nickname}님
-                                    </p>
-                                ) : null}
+                                {nickname ? <p className="mt-4 px-3 text-sm font-medium text-[var(--color-primary-300)]">{nickname}님</p> : null}
 
                                 <nav className="mt-4 flex flex-col gap-1">
                                     {navItems.map((item) => {
@@ -240,9 +234,7 @@ export function Header() {
 
                     {isLoggedIn ? (
                         <div className="flex items-center gap-2">
-                            <span className="max-w-32 truncate text-sm font-medium text-[var(--color-primary-300)]">
-                                {nickname}님
-                            </span>
+                            <span className="max-w-32 truncate text-sm font-medium text-[var(--color-primary-300)]">{nickname}님</span>
                             <Button
                                 variant="ghost"
                                 size="sm"
