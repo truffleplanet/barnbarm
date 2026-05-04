@@ -15,11 +15,16 @@ pipeline {
                 withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
                     sh '''
                         cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
+                        rm -f Infra/main_api/.env
                         cp $ENV_FILE Infra/main_api/.env
                         cd Infra/main_api
                         docker compose build
-                        rm -f .env
                     '''
+                }
+            }
+            post {
+                always {
+                    sh 'rm -f /home/ubuntu/jenkins/workspace/barnbarm_pipeline/Infra/main_api/.env'
                 }
             }
         }
@@ -51,7 +56,14 @@ pipeline {
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
                                 cd Infra/main_api
                                 docker compose up -d --build
-                                rm -f .env
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh '''
+                                rm -f /home/ubuntu/deploy/S14P31A302/Infra/main_api/.env
+                                rm -f /home/ubuntu/deploy/S14P31A302/Infra/main_api/nginx/.htpasswd
                             '''
                         }
                     }
@@ -71,8 +83,12 @@ pipeline {
                                 cp $ENV_FILE Infra/kafka/.env
                                 cd Infra/kafka
                                 docker compose up -d --build
-                                rm -f .env
                             '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh 'rm -f /home/kafka/S14P31A302/Infra/kafka/.env'
                         }
                     }
                 }
