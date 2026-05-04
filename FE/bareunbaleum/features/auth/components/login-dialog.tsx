@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/input-group'
 import { Input } from '@/components/ui/input'
 import { login } from '@/features/auth/api/login-api'
+import { showSuccessToast } from '@/lib/toast'
 
 const AUTH_CHANGE_EVENT = 'auth-change'
 
@@ -81,6 +82,8 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
       }
 
       window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+
+      showSuccessToast('로그인되었습니다.')
 
       onOpenChange(false)
       router.push('/')
