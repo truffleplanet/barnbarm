@@ -1,5 +1,6 @@
-"use client";
+﻿"use client";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
@@ -43,14 +44,20 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange }: Pr
                                 <div className="space-y-3">
                                     {item.feedback.map((feedback, index) => (
                                         <div key={`${feedback.type}-${index}`} className="rounded-xl bg-[var(--color-warning)]/10 p-3">
-                                            <p className="mb-1 text-md font-bold text-[var(--color-brown-500)] font-pretendard font-bold">{feedback.type}</p>
-                                            <p className="text-sm leading-6 text-[var(--color-text-secondary)] font-pretendard font-bold">{feedback.content}</p>
+                                            <p className="mb-1 text-md font-bold text-[var(--color-brown-500)] font-pretendard">{feedback.type}</p>
+                                            <p className="font-pretendard text-sm leading-6 text-[var(--color-text-secondary)]">{feedback.content}</p>
                                         </div>
                                     ))}
                                 </div>
                             ) : (
                                 <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm text-[var(--color-text-secondary)]">좋아요! 별도 피드백 없이 표준 발음과 일치합니다.</p>
                             )}
+                        </div>
+
+                        <div>
+                            <Button type="button" className="h-13 w-full rounded-2xl !bg-[#e8c552] px-6 text-lg !text-[#5b3a29] hover:!bg-[#dfbb46]">
+                                내 오답노트에 저장하기
+                            </Button>
                         </div>
                     </div>
                 )}
