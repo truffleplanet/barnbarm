@@ -243,8 +243,10 @@ export default function SearchPage() {
                                     <div className="flex flex-col items-center justify-center pb-8 gap-6">
                                         <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음 시작</p>
                                         <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
-                                        <RecordButton state={recordingState} onClick={handleRecord} size="lg" />
-                                        <p className="text-sm text-[var(--color-text-secondary)]">{recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 시작하세요"}</p>
+                                        <div className="mt-8">
+                                            <RecordButton state={recordingState} onClick={handleRecord} size="lg" />
+                                        </div>
+                                        <p className="mt-8 text-sm text-[var(--color-text-secondary)]">{recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 시작하세요"}</p>
                                     </div>
                                 ) : (
                                     <div className="flex flex-1 flex-col space-y-4">
