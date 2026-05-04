@@ -223,17 +223,17 @@ export function Header() {
                     </div>
                 </div>
 
-                <div className={cn("h-14 items-center justify-between", isMobile ? "hidden" : "flex")}>
+                <div className={cn("h-14 items-center grid-cols-[1fr_auto_1fr]", isMobile ? "hidden" : "grid")}>
                     <Link href="/" className="flex items-center gap-2">
                         <span className="text-lg font-bold text-[var(--color-primary-100)]">바른발음</span>
                     </Link>
 
-                    <nav className="flex items-center gap-1">
+                    <nav className="flex items-center justify-center gap-1">
                         <NavLinks pathname={pathname} />
                     </nav>
 
                     {isLoggedIn ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-self-end gap-2">
                             <span className="max-w-32 truncate text-sm font-medium text-[var(--color-primary-300)]">{nickname}님</span>
                             <Button
                                 variant="ghost"
@@ -249,7 +249,7 @@ export function Header() {
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="text-[var(--color-primary-100)] hover:bg-[var(--color-brown-500)] hover:text-[var(--color-primary-300)]"
+                            className="justify-self-end text-[var(--color-primary-100)] hover:bg-[var(--color-brown-500)] hover:text-[var(--color-primary-300)]"
                             onClick={() => setIsLoginOpen(true)}
                         >
                             <User className="mr-2 h-4 w-4" />
