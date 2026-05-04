@@ -83,11 +83,31 @@ credentials:
   system:
     domainCredentials:
       - credentials:
-          # GitLab Access Token
+          # GitLab Access Token (GitLab 플러그인 연결용)
           - gitLabApiTokenImpl:
               id: "gitlab-token"
               description: "GitLab API Token"
               apiToken: "${GITLAB_TOKEN}"
+
+          # GitLab Token (CD git pull HTTPS 인증용)
+          - string:
+              id: "gitlab-token-text"
+              description: "GitLab Token for git pull"
+              secret: "${GITLAB_TOKEN}"
+
+          # 통합 .env 파일 (모든 docker-compose 공용)
+          - file:
+              id: "deploy_env"
+              description: "Consolidated .env for all services"
+              fileName: ".env"
+              secretBytes: "${DEPLOY_ENV_B64}"
+
+          # Nginx .htpasswd 파일 (swagger 기본 인증)
+          - file:
+              id: "nginx_htpasswd"
+              description: "Nginx .htpasswd for swagger auth"
+              fileName: ".htpasswd"
+              secretBytes: "${NGINX_HTPASSWD_B64}"
 
           # EC2 SSH Key
           - basicSSHUserPrivateKey:
