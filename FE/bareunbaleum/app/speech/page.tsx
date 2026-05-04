@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/shared/header";
@@ -9,7 +9,7 @@ import { SpeakerButton } from "@/features/pronunciation/components/speaker-butto
 import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
 import { PronunciationResultList } from "@/features/speech/components/pronunciation-result-list";
 import { Button } from "@/components/ui/button";
-import { ArrowUp, ArrowLeft, Save, X } from "lucide-react";
+import { ArrowUp, ArrowLeft, X } from "lucide-react";
 
 type ViewState = "search" | "result" | "recording";
 
@@ -104,7 +104,6 @@ export default function SearchPage() {
         window.getSelection()?.removeAllRanges();
     };
 
-    // 추후 ai로 교체
     const handleGuideListen = () => {
         const textToSpeak = currentText.trim();
         if (!textToSpeak || typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -125,15 +124,14 @@ export default function SearchPage() {
 
             <main className="mx-auto max-w-4xl px-4 py-8">
                 {view === "search" && (
-                    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-8">
-                        <h1 className="text-2xl font-bold text-[var(--color-text-primary)] text-center text-balance">오늘은 어떤 발음을 공부해 볼까요~?</h1>
+                    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-8">
+                        <h1 className="text-center text-2xl font-bold text-[var(--color-text-primary)] text-balance">오늘은 어떤 발음을 공부해 볼까요~?</h1>
                         <SearchInput onSubmit={handleSearch} />
                     </div>
                 )}
 
                 {view === "result" && (
                     <div className="space-y-6">
-                        {/* Back button and input display */}
                         <div className="flex items-center gap-4">
                             <Button variant="ghost" size="icon" onClick={handleBack} className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
                                 <ArrowLeft className="h-5 w-5" />
@@ -141,18 +139,17 @@ export default function SearchPage() {
                             <span className="text-sm text-[var(--color-text-secondary)]">검색 (입력되거나 내 발음 분석 가능)</span>
                         </div>
 
-                        {/* Original text card */}
-                        <div className="p-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] space-y-4">
+                        <div className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
                             <p
                                 ref={searchTextRef}
                                 onMouseUp={handleTextSelect}
                                 onTouchEnd={handleTextSelect}
-                                className="text-xl font-bold text-[var(--color-text-primary)] font-pretendard select-text selection:bg-[var(--color-primary-300)] selection:text-[var(--color-brown-500)]"
+                                className="font-pretendard select-text text-xl font-bold text-[var(--color-text-primary)] selection:bg-[var(--color-primary-300)] selection:text-[var(--color-brown-500)]"
                             >
                                 {originalText}
                             </p>
 
-                            <div className="rounded-xl bg-gradient-to-r from-[#f8fbf2] to-[#eef5df] p-3 space-y-3 shadow-[0_6px_20px_rgba(154,170,120,0.18)]">
+                            <div className="space-y-3 rounded-xl bg-gradient-to-r from-[#f8fbf2] to-[#eef5df] p-3 shadow-[0_6px_20px_rgba(154,170,120,0.18)]">
                                 <div className="flex items-center justify-between gap-3">
                                     <span className="inline-flex items-center rounded-full bg-[#9cab6f] px-2.5 py-1 text-xs font-semibold text-white">
                                         {dragSelectedText ? "선택 중" : "선택 없음"}
@@ -178,7 +175,7 @@ export default function SearchPage() {
                                                 onClick={clearSelectedText}
                                                 aria-label="선택 텍스트 지우기"
                                                 title="선택 텍스트 지우기"
-                                                className="text-[#6c7d50] hover:text-[#4f5f38] hover:bg-[#eef5df]"
+                                                className="text-[#6c7d50] hover:bg-[#eef5df] hover:text-[#4f5f38]"
                                             >
                                                 <X className="h-4 w-4" />
                                             </Button>
@@ -189,7 +186,7 @@ export default function SearchPage() {
                                             onClick={() => searchToDrag(dragSelectedText)}
                                             disabled={!dragSelectedText}
                                             className={`shadow-md transition ${
-                                                dragSelectedText ? "bg-[#879a5f] hover:bg-[#73874f] text-white ring-2 ring-[#dfe8ca] motion-safe:animate-pulse" : "bg-[#cddbb0] text-white"
+                                                dragSelectedText ? "bg-[#879a5f] text-white ring-2 ring-[#dfe8ca] motion-safe:animate-pulse hover:bg-[#73874f]" : "bg-[#cddbb0] text-white"
                                             } disabled:opacity-60`}
                                         >
                                             <ArrowUp className="h-4 w-4" />
@@ -199,11 +196,9 @@ export default function SearchPage() {
                             </div>
                         </div>
 
-                        {/* Two column layout */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            {/* Left: Standard pronunciation */}
+                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                             <div
-                                className={`rounded-2xl border bg-[var(--color-primary-100)] p-6 flex flex-col transition ${
+                                className={`flex flex-col rounded-2xl border bg-[var(--color-primary-100)] p-6 transition ${
                                     isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
                                 }`}
                             >
@@ -224,23 +219,23 @@ export default function SearchPage() {
                                     </div>
                                 </div>
 
-                                <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 flex-1 flex flex-col justify-between">
-                                    <h2 className="text-2xl font-bold text-[var(--color-text-primary)] mb-6 font-pretendard">{currentText}</h2>
+                                <div className="flex flex-1 flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+                                    <h2 className="mb-6 font-pretendard text-2xl font-bold text-[var(--color-text-primary)]">{currentText}</h2>
                                 </div>
                             </div>
-                            {/* Right: Recording section */}
+
                             <div
-                                className={`rounded-2xl border bg-[#fffdf5] p-6 flex flex-col transition ${
+                                className={`flex flex-col rounded-2xl border bg-[#fffdf5] p-6 transition ${
                                     isDragApplied ? "border-[#9cab6f] ring-2 ring-[#dfe8ca] shadow-[0_0_0_3px_rgba(223,232,202,0.35)] motion-safe:animate-pulse" : "border-[var(--color-border)]"
                                 }`}
                             >
                                 <div className="mb-4 flex h-12 items-center justify-between">
                                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</span>
-                                    {hasRecorded && <span className="px-3 py-1 text-xs font-medium rounded-full bg-[var(--color-success)] text-white">분석 완료</span>}
+                                    {hasRecorded && <span className="rounded-full bg-[var(--color-success)] px-3 py-1 text-xs font-medium text-white">분석 완료</span>}
                                 </div>
 
                                 {!hasRecorded ? (
-                                    <div className="flex flex-col items-center justify-center pb-8 gap-6">
+                                    <div className="flex flex-col items-center justify-center gap-6 pb-8">
                                         <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음 시작</p>
                                         <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
                                         <div className="mt-8">
