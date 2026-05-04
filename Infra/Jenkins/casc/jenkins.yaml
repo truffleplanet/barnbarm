@@ -95,6 +95,13 @@ credentials:
               description: "GitLab Token for git pull"
               secret: "${GITLAB_TOKEN}"
 
+          # GitLab HTTPS credential (Jenkins SCM checkout용)
+          - usernamePassword:
+              id: "gitlab-https-credentials"
+              description: "GitLab HTTPS credentials for SCM checkout"
+              username: "${GITLAB_USERNAME}"
+              password: "${GITLAB_TOKEN}"
+
           # 통합 .env 파일 (모든 docker-compose 공용)
           - file:
               id: "deploy_env"
