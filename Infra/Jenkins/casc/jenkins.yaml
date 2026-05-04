@@ -49,7 +49,7 @@ jenkins:
     - permanent:
         name: "gcp-kafka-agent"
         labelString: "gcp-kafka-agent"
-        remoteFS: "/home/ubuntu/jenkins"
+        remoteFS: "/home/kafka/jenkins"
         numExecutors: 2
         launcher:
           ssh:
