@@ -42,7 +42,7 @@ export function AuthShell({
       <main className="mx-auto flex h-[calc(100dvh-3.5rem)] w-full max-w-6xl items-center justify-center overflow-hidden px-4 py-4 sm:py-6">
         {variant === 'card' ? (
           <Card
-            className={`flex h-full max-h-full w-full border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm ${maxWidthClassName}`}
+            className={`flex w-full max-w-full self-center border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm ${maxWidthClassName}`}
           >
             <CardHeader className={cn('space-y-3 text-center', headerClassName)}>
               {!hideBrand ? (
@@ -58,8 +58,8 @@ export function AuthShell({
             </CardHeader>
             <CardContent
               className={cn(
-                'flex min-h-0 flex-1 flex-col space-y-4',
-                scrollContent && 'overflow-y-auto',
+                'flex flex-col space-y-4',
+                scrollContent && 'max-h-[calc(100dvh-14rem)] overflow-y-auto',
                 contentClassName,
               )}
             >

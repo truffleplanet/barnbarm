@@ -8,14 +8,13 @@ import { Eye, EyeOff } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { AuthShell } from "@/features/auth/components/auth-shell";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { signUp } from "@/features/auth/api/signup-api";
+import { AuthShell } from "@/features/auth/components/auth-shell";
 
 const NATIONALITY_OPTIONS = [
     { value: "일본", label: "일본" },
@@ -23,23 +22,19 @@ const NATIONALITY_OPTIONS = [
     { value: "베트남", label: "베트남" },
 ] as const;
 
+const NATIONALITY_VALUES = NATIONALITY_OPTIONS.map((option) => option.value) as [(typeof NATIONALITY_OPTIONS)[number]["value"], ...(typeof NATIONALITY_OPTIONS)[number]["value"][]];
+
 const passwordRule = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 const signupSchema = z
     .object({
         name: z.string().trim().min(1, "이름을 입력해 주세요.").min(2, "이름은 2자 이상 입력해 주세요."),
         email: z.string().trim().min(1, "이메일을 입력해 주세요.").email("올바른 이메일 형식을 입력해 주세요."),
-        nationality: z.enum(["일본", "중국", "베트남"], {
+        nationality: z.enum(NATIONALITY_VALUES, {
             required_error: "국적을 선택해 주세요.",
         }),
         password: z.string().min(1, "비밀번호를 입력해 주세요.").regex(passwordRule, "비밀번호는 8자 이상이며 대문자, 소문자, 숫자를 포함해야 합니다."),
         confirmPassword: z.string().min(1, "비밀번호 확인을 입력해 주세요."),
-        termsOfService: z.boolean().refine((value) => value, {
-            message: "이용약관 동의는 필수입니다.",
-        }),
-        privacyPolicy: z.boolean().refine((value) => value, {
-            message: "개인정보 처리방침 동의는 필수입니다.",
-        }),
     })
     .refine((values) => values.password === values.confirmPassword, {
         message: "비밀번호가 일치하지 않습니다.",
@@ -74,8 +69,6 @@ export function SignUpForm() {
             nationality: undefined,
             password: "",
             confirmPassword: "",
-            termsOfService: false,
-            privacyPolicy: false,
         },
     });
 
@@ -91,17 +84,17 @@ export function SignUpForm() {
     return (
         <AuthShell
             title="회원가입"
-            subtitle="필수 정보만 간단히 입력하고 시작해 보세요."
+            subtitle="필수 정보만 입력하고 바로 시작해 보세요."
             variant="card"
             hideBrand
-            maxWidthClassName="max-w-2xl"
+            maxWidthClassName="max-w-xl"
             headerClassName="pt-8"
             scrollContent
             contentClassName="pt-1"
             footer={
                 <p>
                     이미 계정이 있으신가요?{" "}
-                    <Link href="/signup?login=1" className="font-medium text-primary hover:underline">
+                    <Link href="/?login=1" className="font-medium text-primary hover:underline">
                         로그인
                     </Link>
                 </p>
@@ -119,7 +112,7 @@ export function SignUpForm() {
                                 </FormLabel>
                                 <div className="space-y-2">
                                     <FormControl>
-                                        <Input {...field} id="signup-name" autoComplete="name" placeholder="이름을 입력해 주세요" className="h-11" disabled={isSubmitting} />
+                                        <Input {...field} id="signup-name" autoComplete="name" placeholder="이름을 입력해 주세요." className="h-11" disabled={isSubmitting} />
                                     </FormControl>
                                     <FormMessage />
                                 </div>
@@ -186,7 +179,7 @@ export function SignUpForm() {
                                                 id="signup-password"
                                                 type={showPassword ? "text" : "password"}
                                                 autoComplete="new-password"
-                                                placeholder="비밀번호를 입력해 주세요"
+                                                placeholder="비밀번호를 입력해 주세요."
                                                 className="h-11"
                                                 disabled={isSubmitting}
                                             />
@@ -226,7 +219,7 @@ export function SignUpForm() {
                                                 id="signup-confirm-password"
                                                 type={showConfirmPassword ? "text" : "password"}
                                                 autoComplete="new-password"
-                                                placeholder="비밀번호를 다시 입력해 주세요"
+                                                placeholder="비밀번호를 다시 입력해 주세요."
                                                 className="h-11"
                                                 disabled={isSubmitting}
                                             />
@@ -250,67 +243,7 @@ export function SignUpForm() {
                         )}
                     />
 
-                    <div className="space-y-4 border-t border-[var(--color-border)] pt-6">
-                        <FormField
-                            control={form.control}
-                            name="termsOfService"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <div className="flex items-start gap-2">
-                                        <FormControl>
-                                            <Checkbox
-                                                id="signup-terms"
-                                                checked={field.value}
-                                                onCheckedChange={(checked) => field.onChange(Boolean(checked))}
-                                                aria-invalid={form.formState.errors.termsOfService ? "true" : "false"}
-                                                disabled={isSubmitting}
-                                            />
-                                        </FormControl>
-                                        <div className="space-y-1">
-                                            <FormLabel htmlFor="signup-terms" className="text-sm font-normal leading-5">
-                                                이용약관에 동의합니다{" "}
-                                                <Link href="/terms" className="font-medium text-primary hover:underline">
-                                                    (필수)
-                                                </Link>
-                                            </FormLabel>
-                                            <FormMessage />
-                                        </div>
-                                    </div>
-                                </FormItem>
-                            )}
-                        />
-
-                        <FormField
-                            control={form.control}
-                            name="privacyPolicy"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <div className="flex items-start gap-2">
-                                        <FormControl>
-                                            <Checkbox
-                                                id="signup-privacy"
-                                                checked={field.value}
-                                                onCheckedChange={(checked) => field.onChange(Boolean(checked))}
-                                                aria-invalid={form.formState.errors.privacyPolicy ? "true" : "false"}
-                                                disabled={isSubmitting}
-                                            />
-                                        </FormControl>
-                                        <div className="space-y-1">
-                                            <FormLabel htmlFor="signup-privacy" className="text-sm font-normal leading-5">
-                                                개인정보 처리방침에 동의합니다{" "}
-                                                <Link href="/privacy" className="font-medium text-primary hover:underline">
-                                                    (필수)
-                                                </Link>
-                                            </FormLabel>
-                                            <FormMessage />
-                                        </div>
-                                    </div>
-                                </FormItem>
-                            )}
-                        />
-                    </div>
-
-                    <Button type="submit" className="h-11 w-full text-base" disabled={isSubmitting}>
+                    <Button type="submit" className="mt-4 h-11 w-full text-base" disabled={isSubmitting}>
                         {isSubmitting ? "가입 진행 중..." : "회원가입"}
                     </Button>
                 </form>
