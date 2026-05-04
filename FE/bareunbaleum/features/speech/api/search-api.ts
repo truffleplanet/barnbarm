@@ -5,3 +5,7 @@ import type { SpeechScriptCorrectionRequest, SpeechScriptCorrectionResponse } fr
 export async function correctSpeechScript(body: SpeechScriptCorrectionRequest) {
     return api.post<SpeechScriptCorrectionResponse, SpeechScriptCorrectionRequest>(SPEECH_ENDPOINTS.scripts, body);
 }
+
+export async function analyzeSpeech(body: SpeechScriptCorrectionRequest) {
+    return api.post<SpeechScriptCorrectionResponse, SpeechScriptCorrectionRequest>(SPEECH_ENDPOINTS.analyze, body);
+}

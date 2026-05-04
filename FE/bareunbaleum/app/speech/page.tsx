@@ -8,7 +8,7 @@ import { RecordButton } from "@/features/pronunciation/components/record-button"
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
 import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
 import { PronunciationResultList } from "@/features/speech/components/pronunciation-result-list";
-import { correctSpeechScript } from "@/features/speech/api/search-api";
+import { analyzeSpeech, correctSpeechScript } from "@/features/speech/api/search-api";
 import { Button } from "@/components/ui/button";
 import { ArrowUp, ArrowLeft, X } from "lucide-react";
 
@@ -76,16 +76,30 @@ export default function SearchPage() {
         setSearchError("");
     };
 
-    const searchToDrag = (text: string) => {
+    const searchToDrag = async (text: string) => {
         const trimmedText = text.trim();
 
         if (!trimmedText) return;
 
-        setCurrentText(trimmedText);
-        setRecordingState("idle");
-        setHasRecorded(false);
-        setDragSelectedText("");
-        setIsDragApplied(true);
+        setIsSearching(true);
+        setSearchError("");
+
+        try {
+            const response = await analyzeSpeech({
+                inputText: trimmedText,
+            });
+
+            setCurrentText(response.result.processed);
+            setRecordingState("idle");
+            setHasRecorded(false);
+            setDragSelectedText("");
+            setIsDragApplied(true);
+        } catch (error) {
+            const normalizedError = error as { message?: string };
+            setSearchError(normalizedError.message ?? "검색 중 오류가 발생했습니다.");
+        } finally {
+            setIsSearching(false);
+        }
     };
 
     const handleTextSelect = () => {
