@@ -32,19 +32,15 @@ import {
   InputGroupInput,
 } from '@/components/ui/input-group'
 import { Input } from '@/components/ui/input'
+import { login } from '@/features/auth/api/login-api'
 
 const loginSchema = z.object({
-  email: z.string().email('올바른 이메일 형식을 입력해 주세요.'),
-  password: z.string().min(1, '비밀번호를 입력해 주세요.'),
+  email: z.string().email('올바른 이메일을 입력해주세요.'),
+  password: z.string().min(1, '비밀번호를 입력해주세요.'),
   rememberMe: z.boolean().default(false),
 })
 
 type LoginFormValues = z.infer<typeof loginSchema>
-
-async function requestLogin(payload: LoginFormValues) {
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  return payload.email === 'demo@bareunbaleum.com' && payload.password === 'Passw0rd!'
-}
 
 type LoginDialogProps = {
   open: boolean
@@ -67,15 +63,24 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
 
   const onSubmit = async (values: LoginFormValues) => {
     setLoginError(null)
-    const success = await requestLogin(values)
 
-    if (!success) {
-      setLoginError('로그인에 실패했습니다. 이메일과 비밀번호를 다시 확인해 주세요.')
-      return
+    try {
+      const response = await login({
+        email: values.email,
+        password: values.password,
+      })
+
+      localStorage.setItem('accessToken', response.result.accessToken)
+
+      if (response.result.refreshToken) {
+        localStorage.setItem('refreshToken', response.result.refreshToken)
+      }
+
+      onOpenChange(false)
+      router.push('/')
+    } catch {
+      setLoginError('이메일 또는 비밀번호를 확인해주세요.')
     }
-
-    onOpenChange(false)
-    router.push('/')
   }
 
   const isSubmitting = form.formState.isSubmitting
@@ -86,7 +91,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
         <DialogHeader className="pt-4">
           <DialogTitle className="text-center text-2xl">로그인</DialogTitle>
           <DialogDescription className="text-center">
-            이메일과 비밀번호를 입력해 로그인해 주세요.
+            이메일과 비밀번호를 입력해서 로그인해주세요.
           </DialogDescription>
         </DialogHeader>
 
@@ -134,7 +139,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
                           id="login-password"
                           type={showPassword ? 'text' : 'password'}
                           autoComplete="current-password"
-                          placeholder="비밀번호를 입력해 주세요"
+                          placeholder="비밀번호를 입력해주세요."
                           className="h-11"
                           disabled={isSubmitting}
                         />
