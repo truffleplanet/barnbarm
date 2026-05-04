@@ -5,7 +5,10 @@ pipeline {
         // MR 생성/업데이트 시 빌드 (CI)
         stage('CI - Build') {
             when {
-                changeRequest()
+                anyOf {
+                    changeRequest()
+                    triggeredBy 'UserIdCause'
+                }
             }
             parallel {
                 stage('CI - Build (Main API)') {
@@ -42,8 +45,9 @@ pipeline {
         // develop push/merge 시 배포 (CD)
         stage('CD - Deploy') {
             when {
-                expression {
-                    env.GIT_BRANCH == 'origin/develop'
+                anyOf {
+                    expression { env.GIT_BRANCH == 'origin/develop' }
+                    triggeredBy 'UserIdCause'
                 }
             }
             parallel {
