@@ -22,8 +22,8 @@ async def consume_speech_responses() -> None:
             try:
                 data = json.loads(msg.value)
                 job_id = data.get("jobId")
-                result = data.get("result")
-                if job_id and result is not None:
+                if job_id:
+                    result = {k: v for k, v in data.items() if k != "jobId"}
                     await set_job_result(job_id, result)
             except Exception:
                 logger.exception("speech_response 처리 중 오류 발생")
