@@ -9,7 +9,6 @@ import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
-import org.springframework.http.HttpMethod
 import org.springframework.web.servlet.function.RequestPredicates
 import org.springframework.web.servlet.function.RouterFunction
 import org.springframework.web.servlet.function.ServerRequest
@@ -51,10 +50,7 @@ class RoutingConfig(private val service: ServiceProperties) {
     @Order(1)
     fun speechBookmarkRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("speech-bookmark-service")
-            .route(
-                RequestPredicates.method(HttpMethod.POST).and(RequestPredicates.path("/api/v1/speech/bookmarks")),
-                HandlerFunctions.http(URI.create(service.coreUrl))
-            )
+            .route(RequestPredicates.path("/api/v1/speech/bookmarks"), HandlerFunctions.http(URI.create(service.coreUrl)))
             .before(injectUserHeaders())
             .build()
 
@@ -84,6 +80,7 @@ class RoutingConfig(private val service: ServiceProperties) {
         GatewayRouterFunctions.route("core-service-api-docs")
             .route(RequestPredicates.path("/v3/api-docs/core-service"), HandlerFunctions.http(URI.create(service.coreUrl)))
             .before(BeforeFilterFunctions.rewritePath("/v3/api-docs/core-service", "/v3/api-docs"))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
@@ -91,5 +88,6 @@ class RoutingConfig(private val service: ServiceProperties) {
         GatewayRouterFunctions.route("ai-service-api-docs")
             .route(RequestPredicates.path("/v3/api-docs/ai-service"), HandlerFunctions.http(URI.create(service.aiUrl)))
             .before(BeforeFilterFunctions.rewritePath("/v3/api-docs/ai-service", "/openapi.json"))
+            .before(injectUserHeaders())
             .build()
 }
