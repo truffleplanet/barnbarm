@@ -51,4 +51,16 @@ class JwtAuthenticationFilter(
         if (!header.startsWith("Bearer ")) return null
         return header.removePrefix("Bearer ")
     }
+
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        val path = request.requestURI
+
+        return path == "/api/v1/auth/signup" ||
+                path == "/api/v1/auth/login" ||
+                path.startsWith("/swagger-ui") ||
+                path.startsWith("/v3/api-docs") ||
+                path == "/actuator/health" ||
+                path == "/actuator/prometheus" ||
+                request.method == "OPTIONS"
+    }
 }
