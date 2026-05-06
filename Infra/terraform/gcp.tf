@@ -1,13 +1,25 @@
+locals {
+  default_scopes = [
+    "https://www.googleapis.com/auth/devstorage.read_only",
+    "https://www.googleapis.com/auth/logging.write",
+    "https://www.googleapis.com/auth/monitoring.write",
+    "https://www.googleapis.com/auth/service.management.readonly",
+    "https://www.googleapis.com/auth/servicecontrol",
+    "https://www.googleapis.com/auth/trace.append",
+  ]
+
+  service_account_email = "587756145573-compute@developer.gserviceaccount.com"
+  image                 = "debian-cloud/debian-12-bookworm-v20260417"
+}
+
+# ── Monitoring VM ─────────────────────────────────────────────────────────────
 resource "google_compute_instance" "monitoring" {
-  name                     = "monitoring"
-  zone                     = var.gcp_zone
-  machine_type             = "e2-medium"
+  name                       = "monitoring"
+  zone                       = var.gcp_zone
+  machine_type               = "e2-medium"
   key_revocation_action_type = "NONE"
 
-  tags = [
-    "http-server",
-    "https-server"
-  ]
+  tags = ["http-server", "https-server"]
 
   boot_disk {
     auto_delete = true
@@ -15,7 +27,7 @@ resource "google_compute_instance" "monitoring" {
     mode        = "READ_WRITE"
 
     initialize_params {
-      image = "debian-cloud/debian-12-bookworm-v20260417"
+      image = local.image
       size  = 10
       type  = "pd-balanced"
     }
@@ -25,7 +37,9 @@ resource "google_compute_instance" "monitoring" {
     network    = "default"
     subnetwork = "default"
 
-    access_config {}
+    access_config {
+      network_tier = "STANDARD"
+    }
   }
 
   scheduling {
@@ -36,7 +50,7 @@ resource "google_compute_instance" "monitoring" {
   }
 
   service_account {
-    email  = "587756145573-compute@developer.gserviceaccount.com"
+    email  = local.service_account_email
     scopes = ["https://www.googleapis.com/auth/cloud-platform"]
   }
 
@@ -52,10 +66,122 @@ resource "google_compute_instance" "monitoring" {
 
   metadata = {
     enable-osconfig = "TRUE"
-    ssh-keys        = <<-EOT
-      ejjem:ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAescCMi+Edi/ozDTxC+WK2H0yGPKQZTW/3tJckWIzke ejjem
-      ssafy_jemin627:ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOHSYdlg+K+DgEqeeEZwzFn/XsJLD6Mu9FOjYY7jM1boSTgvBSd8Wr/NyoslVF2zEIcs+JHWIEUFeKSASBP0HcA= google-ssh
-      ssafy_jemin627:ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCDEkKCB1mxgpsdYKlrLBrZFP45ZmWh2HA8Vpf/JIHdYPrarQeN3h0PgMQ+da4AQGOrHUf7GLbUJwUbTOy6mfAale+adoXLSxwCVoUA7DeAZm27AX6lGnJdWLGLNkbnyyEdVscNQK6+jGvS0VO7NLRBuyIP8jvZUmP/H/zEzwV5Q15kHR5OssxGgFtAgUP/oX2eInVkWiFCe4RJ1761D8vli15ild/jHvkK6Wzii7fhShnO4oKTiSIfzVGEjNjOBOKkRC5yhPwnMBjr22sptk86Z0SIKYY+FLtYsNjxtJxy2H4w5AjkdXZOLjr3gihYDRNWnrVY14GXGBqwIiTbmQwv google-ssh
-    EOT
+    ssh-keys        = "ejjem:ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAescCMi+Edi/ozDTxC+WK2H0yGPKQZTW/3tJckWIzke ejjem"
+  }
+}
+
+# ── CICD VM (Jenkins) ─────────────────────────────────────────────────────────
+resource "google_compute_instance" "cicd" {
+  name                       = "cicd"
+  zone                       = var.gcp_zone
+  machine_type               = "e2-medium"
+  key_revocation_action_type = "NONE"
+
+  tags = ["http-server", "https-server", "jenkins"]
+
+  boot_disk {
+    auto_delete = true
+    device_name = "cicd"
+    mode        = "READ_WRITE"
+
+    initialize_params {
+      image = local.image
+      size  = 10
+      type  = "pd-balanced"
+    }
+  }
+
+  network_interface {
+    network    = "default"
+    subnetwork = "default"
+
+    access_config {
+      network_tier = "PREMIUM"
+    }
+  }
+
+  scheduling {
+    automatic_restart   = true
+    on_host_maintenance = "MIGRATE"
+    preemptible         = false
+    provisioning_model  = "STANDARD"
+  }
+
+  service_account {
+    email  = local.service_account_email
+    scopes = local.default_scopes
+  }
+
+  shielded_instance_config {
+    enable_integrity_monitoring = true
+    enable_secure_boot          = false
+    enable_vtpm                 = true
+  }
+
+  reservation_affinity {
+    type = "ANY_RESERVATION"
+  }
+
+  metadata = {
+    enable-osconfig = "TRUE"
+    ssh-keys        = "ejjem:ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAescCMi+Edi/ozDTxC+WK2H0yGPKQZTW/3tJckWIzke ejjem"
+  }
+}
+
+# ── Kafka VM ──────────────────────────────────────────────────────────────────
+resource "google_compute_instance" "kafka" {
+  name                       = "kafka"
+  zone                       = var.gcp_zone
+  machine_type               = "e2-medium"
+  key_revocation_action_type = "NONE"
+
+  tags = ["http-server", "https-server", "kafka"]
+
+  boot_disk {
+    auto_delete = true
+    device_name = "kafka"
+    mode        = "READ_WRITE"
+
+    initialize_params {
+      image = local.image
+      size  = 15
+      type  = "pd-balanced"
+    }
+  }
+
+  network_interface {
+    network    = "default"
+    subnetwork = "default"
+
+    access_config {
+      network_tier = "PREMIUM"
+    }
+  }
+
+  scheduling {
+    automatic_restart   = true
+    on_host_maintenance = "MIGRATE"
+    preemptible         = false
+    provisioning_model  = "STANDARD"
+  }
+
+  service_account {
+    email  = local.service_account_email
+    scopes = local.default_scopes
+  }
+
+  shielded_instance_config {
+    enable_integrity_monitoring = true
+    enable_secure_boot          = false
+    enable_vtpm                 = true
+  }
+
+  reservation_affinity {
+    type = "ANY_RESERVATION"
+  }
+
+  metadata = {
+    enable-osconfig = "TRUE"
+    ssh-keys        = "ejjem:ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAescCMi+Edi/ozDTxC+WK2H0yGPKQZTW/3tJckWIzke ejjem"
   }
 }
