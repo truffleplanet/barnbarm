@@ -7,7 +7,7 @@ services:
     container_name: pmm-server
     restart: unless-stopped
     ports:
-      - "8443:443"
+      - "80:80"
     volumes:
       - pmm-data:/srv
     deploy:
@@ -15,7 +15,7 @@ services:
         limits:
           memory: 1500M
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider https://localhost/ping --no-check-certificate || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost/ping --no-check-certificate || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

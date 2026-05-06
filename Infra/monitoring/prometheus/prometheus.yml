@@ -67,3 +67,22 @@ scrape_configs:
         labels:
           instance: 'kafka-vm'
           service: 'kafka'
+
+  # cAdvisor - 컨테이너 메트릭 (cicd-vm, kafka-vm, main-ec2)
+  - job_name: 'cadvisor-cicd'
+    static_configs:
+      - targets: ['10.178.0.3:8082']
+        labels:
+          instance: 'cicd-vm'
+
+  - job_name: 'cadvisor-kafka'
+    static_configs:
+      - targets: ['10.178.0.4:8080']
+        labels:
+          instance: 'kafka-vm'
+
+  - job_name: 'cadvisor-main'
+    static_configs:
+      - targets: ['43.202.60.105:8082']
+        labels:
+          instance: 'main-ec2'

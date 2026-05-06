@@ -70,7 +70,7 @@ pipeline {
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
                                 chmod 644 Infra/main_api/nginx/.htpasswd
                                 cd Infra/main_api
-                                docker compose up -d --build
+                                docker compose up -d --build --force-recreate
                             '''
                         }
                     }
@@ -97,7 +97,7 @@ pipeline {
                                 rm -f Infra/kafka/.env
                                 cp $ENV_FILE Infra/kafka/.env
                                 cd Infra/kafka
-                                docker compose up -d --build
+                                docker compose up -d --build --force-recreate
                             '''
                         }
                     }
@@ -119,7 +119,7 @@ pipeline {
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
                                 git pull origin develop
                                 cd Infra/monitoring
-                                docker compose up -d
+                                docker compose up -d --force-recreate
                             '''
                         }
                     }
