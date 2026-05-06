@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchInput } from "@/features/speech/components/search-input";
+import { SearchInput } from "@/features/speech/components/speech-search-input";
 
 interface SpeechSearchViewProps {
     isSearching: boolean;

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -44,7 +44,7 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange }: Pr
                                 <div className="space-y-3">
                                     {item.feedback.map((feedback, index) => (
                                         <div key={`${feedback.type}-${index}`} className="rounded-xl bg-[var(--color-warning)]/10 p-3">
-                                            <p className="mb-1 text-md font-bold text-[var(--color-brown-500)] font-pretendard">{feedback.type}</p>
+                                            <p className="font-pretendard mb-1 text-md font-bold text-[var(--color-brown-500)]">{feedback.type}</p>
                                             <p className="font-pretendard text-sm leading-6 text-[var(--color-text-secondary)]">{feedback.content}</p>
                                         </div>
                                     ))}

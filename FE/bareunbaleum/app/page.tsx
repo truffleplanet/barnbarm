@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Header } from "@/components/shared/header"
-import { SearchInput } from "@/features/speech/components/search-input"
+import { SearchInput } from "@/features/speech/components/speech-search-input"
 import { Mascot } from "@/components/shared/mascot"
 import { TypeChip } from "@/features/pronunciation/components/type-chip"
 import { SituationCard } from "@/features/conversation/components/situation-card"

@@ -2,7 +2,7 @@
 
 import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
-import { PronunciationResultList } from "@/features/speech/components/pronunciation-result-list";
+import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
 import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
 
 interface SpeechRecordingPanelProps {

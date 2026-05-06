@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+
 import { cn } from "@/lib/utils";
-import { PronunciationResultDetailDialog } from "@/features/speech/components/pronunciation-result-detail-dialog";
+import { PronunciationResultDetailDialog } from "@/features/speech/components/speech-pronunciation-result-detail-dialog";
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface PronunciationResultListProps {
