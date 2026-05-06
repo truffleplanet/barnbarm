@@ -35,7 +35,7 @@ jenkins:
     - permanent:
         name: "gcp-monitoring-agent"
         labelString: "gcp-monitoring-agent"
-        remoteFS: "/home/ejjem/jenkins"
+        remoteFS: "/home/monitoring/jenkins"
         numExecutors: 2
         launcher:
           ssh:

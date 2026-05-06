@@ -12,5 +12,6 @@ override.tf.json
 .terraformrc
 terraform.rc
 Infra/nginx/log/
+data/
 .env
 nginx/.htpasswd
