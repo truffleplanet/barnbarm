@@ -35,7 +35,7 @@ jenkins:
     - permanent:
         name: "gcp-monitoring-agent"
         labelString: "gcp-monitoring-agent"
-        remoteFS: "/home/ubuntu/jenkins"
+        remoteFS: "/home/monitoring/jenkins"
         numExecutors: 2
         launcher:
           ssh:
@@ -49,7 +49,7 @@ jenkins:
     - permanent:
         name: "gcp-kafka-agent"
         labelString: "gcp-kafka-agent"
-        remoteFS: "/home/ubuntu/jenkins"
+        remoteFS: "/home/kafka/jenkins"
         numExecutors: 2
         launcher:
           ssh:
@@ -79,15 +79,76 @@ unclassified:
   #   tokenCredentialId: "slack-token"
   #   room: "#deploy"
 
+jobs:
+  - script: >
+      pipelineJob('barnbarm_pipeline') {
+        description('Bareun Baleum CI/CD Pipeline')
+        properties {
+          gitLabConnectionProperty {
+            gitLabConnection('gitlab')
+          }
+        }
+        triggers {
+          gitlab {
+            triggerOnPush(true)
+            triggerOnMergeRequest(true)
+            ciSkip(true)
+            branchFilterType('All')
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://lab.ssafy.com/s14-final/S14P31A302.git')
+                  credentials('gitlab-https-credentials')
+                }
+                branches('*/develop')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+
 credentials:
   system:
     domainCredentials:
       - credentials:
-          # GitLab Access Token
+          # GitLab Access Token (GitLab 플러그인 연결용)
           - gitLabApiTokenImpl:
               id: "gitlab-token"
               description: "GitLab API Token"
               apiToken: "${GITLAB_TOKEN}"
+
+          # GitLab Token (CD git pull HTTPS 인증용)
+          - string:
+              id: "gitlab-token-text"
+              description: "GitLab Token for git pull"
+              secret: "${GITLAB_TOKEN}"
+
+          # GitLab HTTPS credential (Jenkins SCM checkout용)
+          - usernamePassword:
+              id: "gitlab-https-credentials"
+              description: "GitLab HTTPS credentials for SCM checkout"
+              username: "${GITLAB_USERNAME}"
+              password: "${GITLAB_TOKEN}"
+
+          # 통합 .env 파일 (모든 docker-compose 공용)
+          - file:
+              id: "deploy_env"
+              description: "Consolidated .env for all services"
+              fileName: ".env"
+              secretBytes: "${DEPLOY_ENV_B64}"
+
+          # Nginx .htpasswd 파일 (swagger 기본 인증)
+          - file:
+              id: "nginx_htpasswd"
+              description: "Nginx .htpasswd for swagger auth"
+              fileName: ".htpasswd"
+              secretBytes: "${NGINX_HTPASSWD_B64}"
 
           # EC2 SSH Key
           - basicSSHUserPrivateKey:
@@ -112,3 +173,7 @@ credentials:
           #     id: "slack-token"
           #     description: "Slack Bot Token"
           #     secret: "${SLACK_TOKEN}"
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false

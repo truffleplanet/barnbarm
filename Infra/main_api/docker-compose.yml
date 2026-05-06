@@ -46,6 +46,8 @@ services:
     volumes:
       - ../../BE/init/init.sql:/docker-entrypoint-initdb.d/init.sql
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
     expose:
       - "5432"
     healthcheck:
@@ -71,8 +73,8 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
-    expose:
-      - "8081"
+    ports:
+      - "8081:8081"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
       interval: 5s
@@ -96,8 +98,8 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
-    expose:
-      - "8000"
+    ports:
+      - "8000:8000"
 
   api-gateway:
     build:
@@ -116,11 +118,44 @@ services:
       ai-service:
         condition: service_started
     restart: unless-stopped
-    expose:
-      - "8080"
+    ports:
+      - "8080:8080"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
       interval: 5s
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - "8082:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    restart: unless-stopped
+    volumes:
+      - ./promtail/promtail-config.yaml:/etc/promtail/config.yaml:ro
+      - /var/log:/var/log:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command: -config.file=/etc/promtail/config.yaml
+    deploy:
+      resources:
+        limits:
+          memory: 100M

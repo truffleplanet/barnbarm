@@ -6,9 +6,12 @@ gitlab-branch-source
 ssh-slaves
 credentials
 credentials-binding
+plain-credentials
 ssh-agent
 slack
 ansicolor
 timestamper
 build-timeout
 configuration-as-code
+prometheus
+job-dsl

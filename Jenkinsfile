@@ -2,49 +2,127 @@ pipeline {
     agent none
 
     stages {
-        // MR 생성/업데이트 시 빌드 (CI)
+
+        stage('Debug') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        sh '''
+                            echo "GIT_BRANCH=$GIT_BRANCH"
+                            echo "gitlabSourceBranch=$gitlabSourceBranch"
+                        '''
+              }
+        }
+
+        // MR 생성/업데이트 또는 develop push 시 빌드 (CI)
         stage('CI - Build') {
             agent { label 'ec2-agent' }
             when {
-                changeRequest()
+                anyOf {
+                    changeRequest()
+                    expression { env.gitlabSourceBranch == 'develop' }
+                    triggeredBy 'UserIdCause'
+                }
+                beforeAgent true
             }
             steps {
-                withCredentials([file(credentialsId: 'main_api_env', variable: 'ENV_FILE')]) {
+                withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
                     sh '''
                         cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
                         rm -f Infra/main_api/.env
                         cp $ENV_FILE Infra/main_api/.env
                         cd Infra/main_api
                         docker compose build
-                        rm -f .env
                     '''
+                }
+            }
+            post {
+                always {
+                    sh 'rm -f /home/ubuntu/jenkins/workspace/barnbarm_pipeline/Infra/main_api/.env'
                 }
             }
         }
 
         // develop push/merge 시 배포 (CD)
         stage('CD - Deploy') {
-            agent { label 'ec2-agent' }
             when {
-                expression {
-                    env.GIT_BRANCH == 'origin/develop'
+                anyOf {
+                    expression { env.gitlabSourceBranch == 'develop' }
+                    triggeredBy 'UserIdCause'
                 }
+                beforeAgent true
             }
-            steps {
-                withCredentials([
-                    file(credentialsId: 'main_api_env', variable: 'ENV_FILE'),
-                    string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
-                ]) {
-                    sh '''
-                        cd /home/ubuntu/deploy/S14P31A302
-                        git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                        git pull origin develop
-                        rm -f Infra/main_api/.env
-                        cp $ENV_FILE Infra/main_api/.env
-                        cd Infra/main_api
-                        docker compose up -d --build
-                        rm -f .env
-                    '''
+            parallel {
+                stage('CD - Deploy (Main API)') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        withCredentials([
+                            file(credentialsId: 'deploy_env', variable: 'ENV_FILE'),
+                            file(credentialsId: 'nginx_htpasswd', variable: 'HTPASSWD_FILE'),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ubuntu/deploy/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+                                rm -f Infra/main_api/.env
+                                cp $ENV_FILE Infra/main_api/.env
+                                rm -f Infra/main_api/nginx/.htpasswd
+                                cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
+                                chmod 644 Infra/main_api/nginx/.htpasswd
+                                cd Infra/main_api
+                                docker compose up -d --build --force-recreate
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh '''
+                                rm -f /home/ubuntu/deploy/S14P31A302/Infra/main_api/.env
+                                rm -f /home/ubuntu/deploy/S14P31A302/Infra/main_api/nginx/.htpasswd
+                            '''
+                        }
+                    }
+                }
+                stage('CD - Deploy (Kafka)') {
+                    agent { label 'gcp-kafka-agent' }
+                    steps {
+                        withCredentials([
+                            file(credentialsId: 'deploy_env', variable: 'ENV_FILE'),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/kafka/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+                                rm -f Infra/kafka/.env
+                                cp $ENV_FILE Infra/kafka/.env
+                                cd Infra/kafka
+                                docker compose up -d --build --force-recreate
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh 'rm -f /home/kafka/S14P31A302/Infra/kafka/.env'
+                        }
+                    }
+                }
+
+                stage('CD - Deploy (Monitoring)') {
+                    agent { label 'gcp-monitoring-agent' }
+                    steps {
+                        withCredentials([
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/monitoring/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+                                cd Infra/monitoring
+                                docker compose up -d --force-recreate
+                            '''
+                        }
+                    }
                 }
             }
         }

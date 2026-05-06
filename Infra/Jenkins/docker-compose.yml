@@ -19,6 +19,7 @@ services:
       - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD}
       - JENKINS_URL=${JENKINS_URL}
       - GITLAB_TOKEN=${GITLAB_TOKEN}
+      - GITLAB_USERNAME=${GITLAB_USERNAME}
       - EC2_MAIN_API_HOST=${EC2_MAIN_API_HOST}
       - EC2_MAIN_API_USERNAME=${EC2_MAIN_API_USERNAME}
       - EC2_MAIN_API_SSH_PRIVATE_KEY=${EC2_MAIN_API_SSH_PRIVATE_KEY}
@@ -27,8 +28,43 @@ services:
       - GCP_USERNAME=${GCP_USERNAME}
       - GCP_SSH_PRIVATE_KEY=${GCP_SSH_PRIVATE_KEY}
       - GCP_SSH_PASSPHRASE=${GCP_SSH_PASSPHRASE}
+      - DEPLOY_ENV_B64=${DEPLOY_ENV_B64}
+      - NGINX_HTPASSWD_B64=${NGINX_HTPASSWD_B64}
       # - SLACK_TOKEN=${SLACK_TOKEN}
     user: root
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    restart: unless-stopped
+    volumes:
+      - ./promtail/promtail-config.yaml:/etc/promtail/config.yaml:ro
+      - /var/log:/var/log:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    command: -config.file=/etc/promtail/config.yaml
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - "8082:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   jenkins_home:
