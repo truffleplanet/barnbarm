@@ -2,6 +2,17 @@ pipeline {
     agent none
 
     stages {
+
+        stage('Debug') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        sh '''
+                            echo "GIT_BRANCH=$GIT_BRANCH"
+                            echo "gitlabSourceBranch=$gitlabSourceBranch"
+                        '''
+              }
+        }
+
         // MR 생성/업데이트 또는 develop push 시 빌드 (CI)
         stage('CI - Build') {
             agent { label 'ec2-agent' }
