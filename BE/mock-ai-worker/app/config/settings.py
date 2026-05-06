@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,12 +12,20 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    kafka_bootstrap_servers: str = "kafka:9092"
+    kafka_bootstrap_servers: str = Field(
+            default="kafka:9092",
+            validation_alias=AliasChoices(
+                "KAFKA_BOOTSTRAP_SERVERS",
+                "DEV_KAFKA_BOOTSTRAP_SERVERS",
+                "LOCAL_KAFKA_BOOTSTRAP_SERVERS"
+            )
+        )
     kafka_speech_request_topic: str = "speech_request"
     kafka_speech_response_topic: str = "speech_response"
     kafka_llm_request_topic: str = "llm_request"
     kafka_llm_response_topic: str = "llm_response"
     kafka_group_id: str = "mock-ai-worker-group"
+    kafka_auto_offset_reset: str = "earliest"
     mock_delay_seconds: int = 60
 
 

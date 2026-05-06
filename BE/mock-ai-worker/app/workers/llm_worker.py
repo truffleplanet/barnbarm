@@ -61,11 +61,8 @@ def _generate_mock_response(message: dict) -> dict:
 
 async def _delayed_publish(message: dict) -> None:
     await asyncio.sleep(settings.mock_delay_seconds)
-    try:
-        response = _generate_mock_response(message)
-        await publish(settings.kafka_llm_response_topic, response)
-    except Exception:
-        logger.exception("Error publishing llm_response for jobId=%s", message.get("jobId"))
+    response = _generate_mock_response(message)
+    await publish(settings.kafka_llm_response_topic, response)
 
 
 async def run_llm_worker() -> None:
@@ -73,15 +70,27 @@ async def run_llm_worker() -> None:
         settings.kafka_llm_request_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=f"{settings.kafka_group_id}-llm",
-        auto_offset_reset="latest",
+        auto_offset_reset=settings.kafka_auto_offset_reset,
+        enable_auto_commit=False,
         value_deserializer=lambda v: json.loads(v.decode("utf-8")),
     )
     await consumer.start()
-    logger.info("LLM worker started, consuming from '%s'", settings.kafka_llm_request_topic)
+    logger.info(
+        "LLM worker started, consuming from '%s' with group '%s' on '%s'",
+        settings.kafka_llm_request_topic,
+        f"{settings.kafka_group_id}-llm",
+        settings.kafka_bootstrap_servers,
+    )
     try:
         async for msg in consumer:
-            logger.info("Received llm_request: jobId=%s", msg.value.get("jobId"))
-            asyncio.create_task(_delayed_publish(msg.value))
+            job_id = msg.value.get("jobId")
+            logger.info("Received llm_request: jobId=%s", job_id)
+            try:
+                await _delayed_publish(msg.value)
+                await consumer.commit()
+                logger.info("Committed llm_request offset: jobId=%s", job_id)
+            except Exception:
+                logger.exception("Error processing llm_request for jobId=%s", job_id)
     finally:
         await consumer.stop()
         logger.info("LLM worker stopped")
