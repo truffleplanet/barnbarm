@@ -19,7 +19,7 @@ pipeline {
             when {
                 anyOf {
                     changeRequest()
-                    branch 'develop'
+                    expression { env.gitlabSourceBranch == 'develop' }
                     triggeredBy 'UserIdCause'
                 }
                 beforeAgent true
@@ -46,7 +46,7 @@ pipeline {
         stage('CD - Deploy') {
             when {
                 anyOf {
-                    branch 'develop'
+                    expression { env.gitlabSourceBranch == 'develop' }
                     triggeredBy 'UserIdCause'
                 }
                 beforeAgent true
