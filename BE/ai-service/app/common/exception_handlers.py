@@ -1,8 +1,12 @@
-from fastapi import FastAPI, HTTPException
+import logging
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 
 from app.common.exceptions import AppException
 from app.common.responses import ApiResponse
+
+logger = logging.getLogger(__name__)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -11,10 +15,22 @@ def register_exception_handlers(app: FastAPI) -> None:
         return ApiResponse.fail(code=exc.code, message=exc.message, status_code=exc.status_code)
 
     @app.exception_handler(RequestValidationError)
-    def handle_validation_exception(_, __: RequestValidationError):
+    async def handle_validation_exception(request: Request, exc: RequestValidationError):
+        errors = exc.errors()
+        logger.warning(
+            "Validation failed | %s %s | content-type=%s | errors=%s",
+            request.method,
+            request.url.path,
+            request.headers.get("content-type", "none"),
+            errors,
+        )
+        first = errors[0] if errors else {}
+        field = ".".join(str(loc) for loc in first.get("loc", []))
+        detail = first.get("msg", "")
+        message = f"[{field}] {detail}" if field else detail
         return ApiResponse.fail(
             code="INVALID_INPUT",
-            message="입력 텍스트가 유효하지 않습니다.",
+            message=message or "입력값이 유효하지 않습니다.",
             status_code=422,
         )
 
