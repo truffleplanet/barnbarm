@@ -7,8 +7,6 @@ from app.config.settings import settings
 
 _client: aioredis.Redis | None = None
 
-_JOB_TTL_SECONDS = 3600
-
 
 def get_redis() -> aioredis.Redis:
     global _client
@@ -18,7 +16,15 @@ def get_redis() -> aioredis.Redis:
 
 
 async def set_job_result(job_id: str, result: Any) -> None:
-    await get_redis().set(f"job:{job_id}", json.dumps(result, ensure_ascii=False), ex=_JOB_TTL_SECONDS)
+    await set_json(f"job:{job_id}", result)
+
+
+async def set_json(key: str, value: Any, ttl_seconds: int | None = None) -> None:
+    await get_redis().set(
+        key,
+        json.dumps(value, ensure_ascii=False),
+        ex=settings.redis_ttl_seconds if ttl_seconds is None else ttl_seconds,
+    )
 
 
 async def get_job_result(job_id: str) -> Any:
