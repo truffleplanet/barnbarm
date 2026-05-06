@@ -11,7 +11,7 @@ export const pronunciationTypes: PronunciationType[] = [
     },
     {
         id: "aspiration",
-        label: "격음화",
+        label: "거센소리되기",
         summary: "자음이 ㅎ의 영향을 받아 거센소리로 바뀌는 발음 변화예요.",
         description: "격음화는 ㄱ, ㄷ, ㅂ, ㅈ 같은 자음이 ㅎ과 만나면서 ㅋ, ㅌ, ㅍ, ㅊ처럼 거센소리로 변하는 현상이에요. 발음할 때 숨이 더 강하게 나와요.",
         examples: ["잡히다[자피다]", "좋다[조타]", "놓고[노코]"],
@@ -27,7 +27,7 @@ export const pronunciationTypes: PronunciationType[] = [
     },
     {
         id: "tensification",
-        label: "경음화",
+        label: "된소리되기",
         summary: "일부 자음이 된소리로 강하게 바뀌는 발음 변화예요.",
         description: "경음화는 특정 받침 뒤에서 예사소리가 ㄲ, ㄸ, ㅃ, ㅆ, ㅉ 같은 된소리로 변하는 현상이에요. 발음이 더 강하고 단단하게 들려요.",
         examples: ["학교[학꾜]", "국밥[국빱]", "입구[입꾸]"],
