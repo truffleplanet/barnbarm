@@ -68,6 +68,7 @@ pipeline {
                                 cp $ENV_FILE Infra/main_api/.env
                                 rm -f Infra/main_api/nginx/.htpasswd
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
+                                chmod 644 Infra/main_api/nginx/.htpasswd
                                 cd Infra/main_api
                                 docker compose up -d --build
                             '''
