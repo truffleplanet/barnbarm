@@ -89,10 +89,10 @@ jobs:
           }
         }
         triggers {
-          gitlabPush {
-            buildOnPushEvents(true)
-            buildOnMergeRequestEvents(true)
-            enableCiSkip(true)
+          gitlab {
+            triggerOnPush(true)
+            triggerOnMergeRequest(true)
+            ciSkip(true)
             branchFilterType('All')
           }
         }
@@ -173,3 +173,7 @@ credentials:
           #     id: "slack-token"
           #     description: "Slack Bot Token"
           #     secret: "${SLACK_TOKEN}"
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
