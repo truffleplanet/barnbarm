@@ -13,3 +13,5 @@ ansicolor
 timestamper
 build-timeout
 configuration-as-code
+prometheus
+job-dsl
