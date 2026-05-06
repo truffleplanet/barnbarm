@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_speech_request_topic: str = "speech_request"
     kafka_speech_response_topic: str = "speech_response"
+    kafka_conversation_request_topic: str = "conversation_request"
+    kafka_conversation_response_topic: str = "conversation_response"
 
     @computed_field
     @property
