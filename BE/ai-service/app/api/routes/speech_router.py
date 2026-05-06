@@ -2,7 +2,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 
 import base64
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
@@ -55,10 +55,40 @@ def get_pronunciation_handler(body: PronunciationRequest) -> SuccessResponse[Pro
     "/records",
     summary="발음 평가 요청",
     description="WAV 음성 파일과 입력 텍스트를 받아 발음 평가를 요청하고 jobId를 반환합니다.",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["inputText", "audio"],
+                        "properties": {
+                            "inputText": {
+                                "type": "string",
+                                "description": "발음 평가 기준 문장",
+                            },
+                            "audio": {
+                                "type": "string",
+                                "format": "binary",
+                                "description": "녹음한 음성 파일(WAV 권장)",
+                            },
+                        },
+                    }
+                }
+            },
+        }
+    },
 )
 async def create_record(
-    inputText: str = Form(...),
-    audio: UploadFile = File(...),
+    inputText: Annotated[str, Form(description="발음 평가 기준 문장")],
+    audio: Annotated[
+        UploadFile,
+        File(
+            description="녹음한 음성 파일을 업로드하세요. Swagger UI에서 파일 선택 입력으로 표시됩니다.",
+            media_type="audio/wav",
+        ),
+    ],
 ) -> SuccessResponse[CreateRecordResult]:
     audio_bytes = await audio.read()
     processed_audio = preprocess_audio(audio_bytes)

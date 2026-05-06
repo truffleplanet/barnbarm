@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     local_redis_host: str = Field(default="localhost", validation_alias="LOCAL_REDIS_HOST")
     local_redis_port: int = Field(default=6379, validation_alias="LOCAL_REDIS_PORT")
     local_redis_password: str | None = Field(default=None, validation_alias="LOCAL_REDIS_PASSWORD")
+    redis_ttl_seconds: int = Field(default=3600, validation_alias="REDIS_TTL_SECONDS")
 
     dev_redis_host: str = Field(default="localhost", validation_alias="DEV_REDIS_HOST")
     dev_redis_port: int = Field(default=6379, validation_alias="DEV_REDIS_PORT")
