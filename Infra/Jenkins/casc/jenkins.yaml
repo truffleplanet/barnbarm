@@ -35,7 +35,7 @@ jenkins:
     - permanent:
         name: "gcp-monitoring-agent"
         labelString: "gcp-monitoring-agent"
-        remoteFS: "/home/ubuntu/jenkins"
+        remoteFS: "/home/ejjem/jenkins"
         numExecutors: 2
         launcher:
           ssh:
@@ -78,6 +78,40 @@ unclassified:
   #   teamDomain: "${SLACK_TEAM_DOMAIN}"
   #   tokenCredentialId: "slack-token"
   #   room: "#deploy"
+
+jobs:
+  - script: >
+      pipelineJob('barnbarm_pipeline') {
+        description('Bareun Baleum CI/CD Pipeline')
+        properties {
+          gitLabConnectionProperty {
+            gitLabConnection('gitlab')
+          }
+        }
+        triggers {
+          gitlabPush {
+            buildOnPushEvents(true)
+            buildOnMergeRequestEvents(true)
+            enableCiSkip(true)
+            branchFilterType('All')
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://lab.ssafy.com/s14-final/S14P31A302.git')
+                  credentials('gitlab-https-credentials')
+                }
+                branches('*/develop')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
 
 credentials:
   system:

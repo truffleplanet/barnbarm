@@ -106,6 +106,23 @@ pipeline {
                         }
                     }
                 }
+
+                stage('CD - Deploy (Monitoring)') {
+                    agent { label 'gcp-monitoring-agent' }
+                    steps {
+                        withCredentials([
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ejjem/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+                                cd Infra/monitoring
+                                docker compose up -d
+                            '''
+                        }
+                    }
+                }
             }
         }
     }
