@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: api-gateway
+  servlet:
+    multipart:
+      enabled: false
 
 jwt:
   secret: ${JWT_SECRET}
