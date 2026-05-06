@@ -10,26 +10,12 @@ export type PronunciationType = {
 };
 
 export type PracticeItem = {
+    practiceId: number;
     word: string;
     pronunciation: string;
-    userPronunciation: string;
-    analysisText: string;
-    correction: {
-        original: string;
-        corrected: string;
-        explanation: string;
-    };
 };
 
 export type PracticeReview = {
-    isCorrect: boolean;
     word: string;
     correctPronunciation: string;
-    userPronunciation: string;
-    analysisText: string;
-    correction: {
-        original: string;
-        corrected: string;
-        explanation: string;
-    };
 };
