@@ -2,14 +2,16 @@ pipeline {
     agent none
 
     stages {
-        // MR 생성/업데이트 시 빌드 (CI)
+        // MR 생성/업데이트 또는 develop push 시 빌드 (CI)
         stage('CI - Build') {
             agent { label 'ec2-agent' }
             when {
                 anyOf {
                     changeRequest()
+                    branch 'develop'
                     triggeredBy 'UserIdCause'
                 }
+                beforeAgent true
             }
             steps {
                 withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
@@ -33,9 +35,10 @@ pipeline {
         stage('CD - Deploy') {
             when {
                 anyOf {
-                    expression { env.GIT_BRANCH == 'origin/develop' }
+                    branch 'develop'
                     triggeredBy 'UserIdCause'
                 }
+                beforeAgent true
             }
             parallel {
                 stage('CD - Deploy (Main API)') {
