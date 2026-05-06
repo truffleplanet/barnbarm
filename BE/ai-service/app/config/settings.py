@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=("../../.env", "../.env", ".env"),
         env_file_encoding="utf-8",
         env_ignore_empty=True,
         extra="ignore",
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     local_redis_host: str = Field(default="localhost", validation_alias="LOCAL_REDIS_HOST")
     local_redis_port: int = Field(default=6379, validation_alias="LOCAL_REDIS_PORT")
     local_redis_password: str | None = Field(default=None, validation_alias="LOCAL_REDIS_PASSWORD")
+    redis_ttl_seconds: int = Field(default=3600, validation_alias="REDIS_TTL_SECONDS")
 
     dev_redis_host: str = Field(default="localhost", validation_alias="DEV_REDIS_HOST")
     dev_redis_port: int = Field(default=6379, validation_alias="DEV_REDIS_PORT")
@@ -38,11 +39,18 @@ class Settings(BaseSettings):
 
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
-    kafka_bootstrap_servers: str = "localhost:9092"
+    local_kafka_bootstrap_servers: str = Field(default="kafka:9092", validation_alias="LOCAL_KAFKA_BOOTSTRAP_SERVERS")
+    dev_kafka_bootstrap_servers: str = Field(default="kafka:9092", validation_alias="DEV_KAFKA_BOOTSTRAP_SERVERS")
+
     kafka_speech_request_topic: str = "speech_request"
     kafka_speech_response_topic: str = "speech_response"
     kafka_conversation_request_topic: str = "conversation_request"
     kafka_conversation_response_topic: str = "conversation_response"
+
+    @computed_field
+    @property
+    def kafka_bootstrap_servers(self) -> str:
+        return self.dev_kafka_bootstrap_servers if self.environment == "dev" else self.local_kafka_bootstrap_servers
 
     @computed_field
     @property

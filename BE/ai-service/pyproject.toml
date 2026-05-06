@@ -14,6 +14,7 @@ dependencies = [
     "prometheus-fastapi-instrumentator==7.1.0",
     "google-genai>=1.0.0",
     "g2pk2>=0.0.1",
+    "mecab-python3>=1.0.6",
     "aiokafka==0.12.0",
     "redis[asyncio]==5.2.1",
     "numpy>=2.0.0",
