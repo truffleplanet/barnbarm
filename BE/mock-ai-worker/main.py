@@ -6,8 +6,8 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.config.settings import settings
-from app.kafka.producer import stop_producer
-from app.workers.llm_worker import run_llm_worker
+from app.kafka.producer import get_producer, stop_producer
+from app.workers.conversation_worker import run_conversation_worker
 from app.workers.speech_worker import run_speech_worker
 
 logging.basicConfig(
@@ -20,7 +20,7 @@ async def run_kafka_workers() -> None:
     try:
         await asyncio.gather(
             run_speech_worker(),
-            run_llm_worker(),
+            run_conversation_worker(),
         )
     except asyncio.CancelledError:
         pass
@@ -31,11 +31,13 @@ async def run_kafka_workers() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting Mock AI Worker with Kafka '%s' (speech=%s, llm=%s)",
+        "Starting Mock AI Worker with Kafka '%s' (speech=%s, conversation=%s, delay=%.1fs)",
         settings.kafka_bootstrap_servers,
         settings.kafka_speech_request_topic,
-        settings.kafka_llm_request_topic,
+        settings.kafka_conversation_request_topic,
+        settings.mock_delay_seconds,
     )
+    await get_producer()
     kafka_task = asyncio.create_task(run_kafka_workers())
     try:
         yield
