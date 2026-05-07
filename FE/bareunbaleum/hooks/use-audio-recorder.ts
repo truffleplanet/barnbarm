@@ -7,6 +7,7 @@ export type AudioRecordingState = "idle" | "recording" | "review" | "complete";
 export function useAudioRecorder() {
     const [recordingState, setRecordingState] = useState<AudioRecordingState>("idle");
     const [hasRecorded, setHasRecorded] = useState(false);
+    const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
     const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
     const [recordedDurationMs, setRecordedDurationMs] = useState(0);
     const [recordedFileLabel, setRecordedFileLabel] = useState("recording.webm");
@@ -44,6 +45,7 @@ export function useAudioRecorder() {
             URL.revokeObjectURL(recordedAudioUrl);
         }
         setRecordedAudioUrl(null);
+        setRecordedAudioBlob(null);
         setRecordedDurationMs(0);
         setRecordedFileLabel("recording.webm");
         setRecordingElapsedMs(0);
@@ -57,10 +59,66 @@ export function useAudioRecorder() {
         return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
     };
 
-    const getFileExtension = (mimeType: string) => {
-        if (mimeType.includes("ogg")) return "ogg";
-        if (mimeType.includes("mp4")) return "m4a";
-        return "webm";
+    const encodeWav = (audioBuffer: AudioBuffer) => {
+        const numberOfChannels = audioBuffer.numberOfChannels;
+        const sampleRate = audioBuffer.sampleRate;
+        const format = 1;
+        const bitDepth = 16;
+        const bytesPerSample = bitDepth / 8;
+        const blockAlign = numberOfChannels * bytesPerSample;
+        const dataLength = audioBuffer.length * blockAlign;
+        const buffer = new ArrayBuffer(44 + dataLength);
+        const view = new DataView(buffer);
+
+        const writeString = (offset: number, value: string) => {
+            for (let i = 0; i < value.length; i += 1) {
+                view.setUint8(offset + i, value.charCodeAt(i));
+            }
+        };
+
+        writeString(0, "RIFF");
+        view.setUint32(4, 36 + dataLength, true);
+        writeString(8, "WAVE");
+        writeString(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, format, true);
+        view.setUint16(22, numberOfChannels, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * blockAlign, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitDepth, true);
+        writeString(36, "data");
+        view.setUint32(40, dataLength, true);
+
+        const channelData = Array.from({ length: numberOfChannels }, (_, channel) => audioBuffer.getChannelData(channel));
+        let offset = 44;
+
+        for (let sampleIndex = 0; sampleIndex < audioBuffer.length; sampleIndex += 1) {
+            for (let channelIndex = 0; channelIndex < numberOfChannels; channelIndex += 1) {
+                const sample = Math.max(-1, Math.min(1, channelData[channelIndex][sampleIndex]));
+                const intSample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+                view.setInt16(offset, intSample, true);
+                offset += bytesPerSample;
+            }
+        }
+
+        return new Blob([buffer], { type: "audio/wav" });
+    };
+
+    const convertBlobToWav = async (audioBlob: Blob) => {
+        if (typeof window === "undefined") {
+            throw new Error("브라우저 환경에서만 WAV 변환이 가능합니다.");
+        }
+
+        const arrayBuffer = await audioBlob.arrayBuffer();
+        const audioContext = new AudioContext();
+
+        try {
+            const decodedAudio = await audioContext.decodeAudioData(arrayBuffer);
+            return encodeWav(decodedAudio);
+        } finally {
+            void audioContext.close();
+        }
     };
 
     const discardActiveRecording = () => {
@@ -124,12 +182,21 @@ export function useAudioRecorder() {
                     }
 
                     const audioBlob = new Blob(recordedChunksRef.current, { type: outputMimeType });
-                    const nextAudioUrl = URL.createObjectURL(audioBlob);
 
-                    setRecordedAudioUrl(nextAudioUrl);
-                    setRecordedDurationMs(duration);
-                    setRecordedFileLabel(`recording_${new Date().getTime()}.${getFileExtension(outputMimeType)}`);
-                    setRecordingState("review");
+                    convertBlobToWav(audioBlob)
+                        .then((wavBlob) => {
+                            const nextAudioUrl = URL.createObjectURL(wavBlob);
+
+                            setRecordedAudioBlob(wavBlob);
+                            setRecordedAudioUrl(nextAudioUrl);
+                            setRecordedDurationMs(duration);
+                            setRecordedFileLabel(`recording_${new Date().getTime()}.wav`);
+                            setRecordingState("review");
+                        })
+                        .catch(() => {
+                            setRecordingError("녹음 파일을 WAV로 변환하지 못했습니다. 다시 시도해주세요.");
+                            setRecordingState("idle");
+                        });
 
                     stream.getTracks().forEach((track) => track.stop());
                     mediaStreamRef.current = null;
@@ -185,6 +252,7 @@ export function useAudioRecorder() {
 
     return {
         hasRecorded,
+        recordedAudioBlob,
         recordedAudioUrl,
         recordedDurationMs,
         recordedFileLabel,

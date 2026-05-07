@@ -7,12 +7,16 @@ import { Button } from "@/components/ui/button";
 import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
-import { mockPronunciationAnalysis } from "@/features/speech/data/mock-pronunciation-analysis";
+import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface SpeechRecordingPanelProps {
     hasRecorded: boolean;
+    isEvaluating: boolean;
     recordingState: "idle" | "recording" | "review" | "complete";
     isDragApplied: boolean;
+    evaluationStatusText: string;
+    evaluationError: string;
+    pronunciationResults: PronunciationResultItem[];
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
     recordedFileLabel: string;
@@ -25,8 +29,12 @@ interface SpeechRecordingPanelProps {
 
 export function SpeechRecordingPanel({
     hasRecorded,
+    isEvaluating,
     recordingState,
     isDragApplied,
+    evaluationStatusText,
+    evaluationError,
+    pronunciationResults,
     recordedAudioUrl,
     recordedDurationMs,
     recordedFileLabel,
@@ -120,8 +128,9 @@ export function SpeechRecordingPanel({
             }`}
         >
             <div className="mb-4 flex h-12 items-center justify-between">
-                <span className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</span>
+                <span className="text-sm font-medium text-[var(--color-text-secondary)]">발음 분석 결과</span>
                 {hasRecorded && <span className="rounded-full bg-[var(--color-success)] px-3 py-1 text-xs font-medium text-white">분석 완료</span>}
+                {!hasRecorded && isEvaluating && <span className="rounded-full bg-[var(--color-brown-300)] px-3 py-1 text-xs font-medium text-white">분석 중</span>}
             </div>
 
             {!hasRecorded ? (
@@ -136,13 +145,9 @@ export function SpeechRecordingPanel({
                                     </div>
                                     <div>
                                         <p className="text-sm font-semibold text-[var(--color-text-primary)]">녹음 파일이 준비됐어요</p>
-                                        <p className="text-xs text-[var(--color-text-secondary)]">방금 녹음한 음성이 저장되었습니다</p>
+                                        <p className="text-xs text-[var(--color-text-secondary)]">방금 녹음한 내용을 다시 확인할 수 있어요</p>
                                     </div>
                                 </div>
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(156,171,111,0.18)] px-2.5 py-1 text-[11px] font-medium text-[#6e7d4b]">
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    저장 완료
-                                </span>
                             </div>
                             <div className="flex items-center gap-3 rounded-xl border border-[rgba(122,85,53,0.12)] bg-[#fffaf0] px-3 py-3">
                                 <button
@@ -182,23 +187,29 @@ export function SpeechRecordingPanel({
                     )}
                     {recordingState === "review" ? (
                         <div className="mt-8 flex flex-col items-center gap-3">
-                            <p className="text-sm text-[var(--color-text-secondary)]">이 녹음 파일을 사용하시겠습니까?</p>
+                            <p className="text-sm text-[var(--color-text-secondary)]">이 녹음 파일로 발음 평가를 진행할까요?</p>
                             <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                                <Button onClick={onConfirmRecording} className="bg-[var(--color-success)] text-white hover:bg-[color-mix(in_srgb,var(--color-success)_92%,black)]">
-                                    예
+                                <Button
+                                    onClick={onConfirmRecording}
+                                    disabled={isEvaluating}
+                                    className="bg-[var(--color-success)] text-white hover:bg-[color-mix(in_srgb,var(--color-success)_92%,black)]"
+                                >
+                                    {isEvaluating ? "분석 요청 중..." : "확인"}
                                 </Button>
-                                <Button variant="outline" onClick={onRetryRecording} className="border-[var(--color-border)] bg-[#fffdf5]">
+                                <Button variant="outline" onClick={onRetryRecording} disabled={isEvaluating} className="border-[var(--color-border)] bg-[#fffdf5]">
                                     다시 녹음하기
                                 </Button>
                             </div>
                         </div>
                     ) : (
-                        <p className="mt-8 text-sm text-[var(--color-text-secondary)]">{recordingState === "recording" ? "녹음 중..." : recordingError || "마이크 버튼을 눌러 시작하세요"}</p>
+                        <p className="mt-8 text-sm text-[var(--color-text-secondary)]">
+                            {recordingState === "recording" ? "녹음 중..." : evaluationError || recordingError || (isEvaluating ? evaluationStatusText : "마이크 버튼을 눌러 시작하세요")}
+                        </p>
                     )}
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col space-y-4">
-                    <PronunciationResultList results={mockPronunciationAnalysis.result} />
+                    <PronunciationResultList results={pronunciationResults} />
                 </div>
             )}
         </div>

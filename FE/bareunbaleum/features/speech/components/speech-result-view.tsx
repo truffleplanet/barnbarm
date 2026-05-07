@@ -7,12 +7,17 @@ import { Button } from "@/components/ui/button";
 import { SpeechGuidePanel } from "@/features/speech/components/speech-guide-panel";
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import { SpeechSelectionPanel } from "@/features/speech/components/speech-selection-panel";
+import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface SpeechResultViewProps {
     currentText: string;
     dragSelectedText: string;
     hasRecorded: boolean;
     isDragApplied: boolean;
+    isEvaluating: boolean;
+    evaluationStatusText: string;
+    evaluationError: string;
+    pronunciationResults: PronunciationResultItem[];
     recordingState: "idle" | "recording" | "review" | "complete";
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
@@ -35,6 +40,10 @@ export function SpeechResultView({
     dragSelectedText,
     hasRecorded,
     isDragApplied,
+    isEvaluating,
+    evaluationStatusText,
+    evaluationError,
+    pronunciationResults,
     recordingState,
     recordedAudioUrl,
     recordedDurationMs,
@@ -73,8 +82,12 @@ export function SpeechResultView({
                 <SpeechGuidePanel currentText={currentText} isDragApplied={isDragApplied} onListen={onGuideListen} />
                 <SpeechRecordingPanel
                     hasRecorded={hasRecorded}
+                    isEvaluating={isEvaluating}
                     recordingState={recordingState}
                     isDragApplied={isDragApplied}
+                    evaluationStatusText={evaluationStatusText}
+                    evaluationError={evaluationError}
+                    pronunciationResults={pronunciationResults}
                     recordedAudioUrl={recordedAudioUrl}
                     recordedDurationMs={recordedDurationMs}
                     recordedFileLabel={recordedFileLabel}
