@@ -1,0 +1,17 @@
+# @package _global_
+# Tiny end-to-end run to verify Hydra config wiring without GPU-hours.
+# Mirrors the standalone smoke_train.py budget (100/50 utts, 20 steps).
+# Usage:
+#   uv run python scripts/train.py module=asr experiment=asr_smoke
+
+dataset:
+  n_train: 100
+  n_val: 50
+
+trainer:
+  max_steps: 20
+  num_train_epochs: 1
+  warmup_ratio: 0.25
+  eval_strategy: steps
+  eval_steps: 20
+  logging_steps: 5
