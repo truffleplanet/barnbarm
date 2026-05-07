@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.kafka.topics import KafkaTopics
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -28,6 +29,8 @@ class Settings(BaseSettings):
 
     allowed_origins: list[str] = ["*"]
 
+
+    # Redis
     local_redis_host: str = Field(default="localhost", validation_alias="LOCAL_REDIS_HOST")
     local_redis_port: int = Field(default=6379, validation_alias="LOCAL_REDIS_PORT")
     local_redis_password: str | None = Field(default=None, validation_alias="LOCAL_REDIS_PASSWORD")
@@ -37,15 +40,20 @@ class Settings(BaseSettings):
     dev_redis_port: int = Field(default=6379, validation_alias="DEV_REDIS_PORT")
     dev_redis_password: str | None = Field(default=None, validation_alias="DEV_REDIS_PASSWORD")
 
+    # Gemini
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
+    # Whisper 호출
+    whisper_model_size: str = Field(default="small", validation_alias="WHISPER_MODEL_SIZE")
+    whisper_device: str = Field(default="cpu", validation_alias="WHISPER_DEVICE")
+    whisper_compute_type: str = Field(default="int8", validation_alias="WHISPER_COMPUTE_TYPE")
+    whisper_language: str = Field(default="ko", validation_alias="WHISPER_LANGUAGE")
+
+    # Kafka
     local_kafka_bootstrap_servers: str = Field(default="kafka:9092", validation_alias="LOCAL_KAFKA_BOOTSTRAP_SERVERS")
     dev_kafka_bootstrap_servers: str = Field(default="kafka:9092", validation_alias="DEV_KAFKA_BOOTSTRAP_SERVERS")
 
-    kafka_speech_request_topic: str = "speech_request"
-    kafka_speech_response_topic: str = "speech_response"
-    kafka_conversation_request_topic: str = "conversation_request"
-    kafka_conversation_response_topic: str = "conversation_response"
+    kafka_topics: KafkaTopics = KafkaTopics()
 
     @computed_field
     @property

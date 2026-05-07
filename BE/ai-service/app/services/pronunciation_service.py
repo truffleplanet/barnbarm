@@ -9,7 +9,7 @@ from app.services.redis_service import get_job_result
 async def submit_pronunciation_job(input_text: str, analysis_type: str, audio_bytes: bytes) -> str:
     job_id = str(uuid.uuid4())
     await publish(
-        settings.kafka_speech_request_topic,
+        settings.kafka_topics.speech_request,
         {
             "jobId": job_id,
             "referenceText": input_text,

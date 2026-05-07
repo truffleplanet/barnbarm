@@ -1,5 +1,5 @@
 import base64
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 
@@ -16,8 +16,9 @@ from app.services.conversation_service import (
     save_next_question,
 )
 from app.services.vad_service import preprocess_audio
+from app.services.whisper_service import transcribe
 
-conversation_router = APIRouter(prefix="/conversations", tags=["Conversations"])
+conversation_router = APIRouter(prefix="/conversations", tags=["회화 관련 API"])
 
 
 @conversation_router.post(
@@ -36,25 +37,57 @@ async def create_conversation(
     "/analyze",
     summary="회화 답변 분석 요청",
     description="음성 파일과 세션 ID를 전달하여 발음 및 맥락 평가를 요청합니다. jobId를 반환하며 결과는 폴링으로 조회합니다.",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["sessionId", "audio"],
+                        "properties": {
+                            "sessionId": {
+                                "type": "integer",
+                                "description": "회화 세션 ID",
+                            },
+                            "audio": {
+                                "type": "string",
+                                "format": "binary",
+                                "description": "답변 음성 파일(WAV)",
+                            },
+                        },
+                    }
+                }
+            },
+        }
+    },
 )
 async def analyze_conversation(
-    sessionId: int = Form(..., description="회화 세션 ID"),
-    audio: UploadFile = File(..., description="답변 음성 파일 (WAV)"),
+    sessionId: Annotated[int, Form(description="회화 세션 ID")],
+    audio: Annotated[
+        UploadFile,
+        File(
+            description="녹음한 음성 파일을 업로드하세요. Swagger UI에서 파일 선택 입력으로 표시됩니다.",
+            media_type="audio/wav",
+        ),
+    ],
 ) -> SuccessResponse[ConversationAnalyzeResult]:
     session = await get_conversation_session(sessionId)
     if session is None:
         raise AppException(code="SESSION_NOT_FOUND", message="회화 세션을 찾을 수 없습니다.", status_code=404)
 
     audio_bytes = await audio.read()
+    # TODO: WAV 파일 전처리
     processed_audio = preprocess_audio(audio_bytes)
 
-    # TODO: Whisper 기반 텍스트 변환
-    user_text = "TODO: Whisper transcription"
+    # Fast whisper 호출
+    user_text = await transcribe(processed_audio)
 
+    # Job
     job_id = await create_analyze_job(sessionId, user_text)
-
+    # 문맥 분석 요청 Job 발행
     await publish(
-        settings.kafka_conversation_request_topic,
+        settings.kafka_topics.conversation_request,
         {
             "jobId": job_id,
             "sessionId": sessionId,
@@ -62,9 +95,9 @@ async def analyze_conversation(
             "userText": user_text,
         },
     )
-
+    # 발음 분석 요청 Job 발행
     await publish(
-        settings.kafka_speech_request_topic,
+        settings.kafka_topics.speech_request,
         {
             "jobId": job_id,
             "inputText": user_text,

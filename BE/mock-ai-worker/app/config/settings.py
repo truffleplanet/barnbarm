@@ -22,11 +22,11 @@ class Settings(BaseSettings):
         )
     kafka_speech_request_topic: str = "speech_request"
     kafka_speech_response_topic: str = "speech_response"
-    kafka_llm_request_topic: str = "llm_request"
-    kafka_llm_response_topic: str = "llm_response"
+    kafka_conversation_request_topic: str = "conversation_request"
+    kafka_conversation_response_topic: str = "conversation_response"
     kafka_group_id: str = "mock-ai-worker-group"
     kafka_auto_offset_reset: str = "earliest"
-    mock_delay_seconds: int = 60
+    mock_delay_seconds: float = 15.0
 
 
 @lru_cache
