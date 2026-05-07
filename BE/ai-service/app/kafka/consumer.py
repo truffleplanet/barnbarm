@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 async def consume_speech_responses() -> None:
     await _consume_topic(
-        topic=settings.kafka_speech_response_topic,
+        topic=settings.kafka_topics.speech_response,
         group_id="ai-service-speech-group",
         handler=_handle_speech_message,
         error_log="speech_response 처리 중 오류 발생",
@@ -23,7 +23,7 @@ async def consume_speech_responses() -> None:
 
 async def consume_conversation_responses() -> None:
     await _consume_topic(
-        topic=settings.kafka_conversation_response_topic,
+        topic=settings.kafka_topics.conversation_response,
         group_id="ai-service-conversation-group",
         handler=_handle_conversation_message,
         error_log="conversation_response 처리 중 오류 발생",
