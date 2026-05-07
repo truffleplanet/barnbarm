@@ -1,16 +1,15 @@
 import base64
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile
 
 from app.common.exceptions import AppException
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
 from app.kafka.producer import publish
-from app.models.conversation import ConversationAnalyzeResult, ConversationSessionResult, NextQuestionRequest, NextQuestionResult
+from app.models.conversation import ConversationAnalyzeResult, NextQuestionRequest, NextQuestionResult
 from app.services.conversation_service import (
     create_analyze_job,
-    create_conversation_session,
     expire_conversation_session,
     get_analyze_result,
     get_conversation_session,
@@ -21,17 +20,6 @@ from app.services.whisper_service import transcribe
 
 conversation_router = APIRouter(prefix="/conversations", tags=["회화 관련 API"])
 
-
-@conversation_router.post(
-    "",
-    summary="회화 세션 생성",
-    description="카테고리를 전달하여 회화 상황 질문을 생성하고 세션 스토리지에 저장합니다.",
-)
-async def create_conversation(
-    category: str = Query(..., description="상황 유형 (예: restaurant, airport)"),
-) -> SuccessResponse[ConversationSessionResult]:
-    result = await create_conversation_session(category)
-    return ApiResponse.ok(result)
 
 
 @conversation_router.post(
