@@ -71,7 +71,8 @@ class RoutingConfig(private val service: ServiceProperties) {
     @Bean
     fun conversationRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("conversation-service")
-            .route(RequestPredicates.path("/api/v1/conversations/**"), HandlerFunctions.http(URI.create(service.conversationUrl)))
+            .route(RequestPredicates.path("/api/v1/conversations"), HandlerFunctions.http(URI.create(service.coreUrl)))
+            .route(RequestPredicates.path("/api/v1/conversations/**"), HandlerFunctions.http(URI.create(service.aiUrl)))
             .before(injectUserHeaders())
             .build()
 
