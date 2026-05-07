@@ -13,7 +13,11 @@ interface SpeechResultViewProps {
     dragSelectedText: string;
     hasRecorded: boolean;
     isDragApplied: boolean;
-    recordingState: "idle" | "recording" | "complete";
+    recordingState: "idle" | "recording" | "review" | "complete";
+    recordedAudioUrl: string | null;
+    recordedDurationMs: number;
+    recordedFileLabel: string;
+    recordingError: string;
     searchTextRef: RefObject<HTMLParagraphElement | null>;
     onBack: () => void;
     onTextSelect: () => void;
@@ -21,6 +25,8 @@ interface SpeechResultViewProps {
     onAnalyzeSelectedText: () => void;
     onGuideListen: () => void;
     onRecord: () => void;
+    onConfirmRecording: () => void;
+    onRetryRecording: () => void;
 }
 
 export function SpeechResultView({
@@ -29,6 +35,10 @@ export function SpeechResultView({
     hasRecorded,
     isDragApplied,
     recordingState,
+    recordedAudioUrl,
+    recordedDurationMs,
+    recordedFileLabel,
+    recordingError,
     searchTextRef,
     onBack,
     onTextSelect,
@@ -36,6 +46,8 @@ export function SpeechResultView({
     onAnalyzeSelectedText,
     onGuideListen,
     onRecord,
+    onConfirmRecording,
+    onRetryRecording,
 }: SpeechResultViewProps) {
     return (
         <div className="space-y-6">
@@ -57,7 +69,18 @@ export function SpeechResultView({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <SpeechGuidePanel currentText={currentText} isDragApplied={isDragApplied} onListen={onGuideListen} />
-                <SpeechRecordingPanel hasRecorded={hasRecorded} recordingState={recordingState} isDragApplied={isDragApplied} onRecord={onRecord} />
+                <SpeechRecordingPanel
+                    hasRecorded={hasRecorded}
+                    recordingState={recordingState}
+                    isDragApplied={isDragApplied}
+                    recordedAudioUrl={recordedAudioUrl}
+                    recordedDurationMs={recordedDurationMs}
+                    recordedFileLabel={recordedFileLabel}
+                    recordingError={recordingError}
+                    onRecord={onRecord}
+                    onConfirmRecording={onConfirmRecording}
+                    onRetryRecording={onRetryRecording}
+                />
             </div>
         </div>
     );
