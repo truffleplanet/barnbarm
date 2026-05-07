@@ -150,11 +150,14 @@ services:
     image: grafana/promtail:latest
     container_name: promtail
     restart: unless-stopped
+    environment:
+      - LOKI_HOST=${LOKI_HOST}
     volumes:
       - ./promtail/promtail-config.yaml:/etc/promtail/config.yaml:ro
       - /var/log:/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    command: -config.file=/etc/promtail/config.yaml
+    command: -config.file=/etc/promtail/config.yaml -config.expand-env=true
     deploy:
       resources:
         limits:
