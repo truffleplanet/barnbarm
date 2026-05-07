@@ -17,6 +17,7 @@ interface SpeechResultViewProps {
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
     recordedFileLabel: string;
+    recordingElapsedMs: number;
     recordingError: string;
     searchTextRef: RefObject<HTMLParagraphElement | null>;
     onBack: () => void;
@@ -38,6 +39,7 @@ export function SpeechResultView({
     recordedAudioUrl,
     recordedDurationMs,
     recordedFileLabel,
+    recordingElapsedMs,
     recordingError,
     searchTextRef,
     onBack,
@@ -76,6 +78,7 @@ export function SpeechResultView({
                     recordedAudioUrl={recordedAudioUrl}
                     recordedDurationMs={recordedDurationMs}
                     recordedFileLabel={recordedFileLabel}
+                    recordingElapsedMs={recordingElapsedMs}
                     recordingError={recordingError}
                     onRecord={onRecord}
                     onConfirmRecording={onConfirmRecording}

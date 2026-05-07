@@ -16,6 +16,7 @@ interface SpeechRecordingPanelProps {
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
     recordedFileLabel: string;
+    recordingElapsedMs: number;
     recordingError: string;
     onRecord: () => void;
     onConfirmRecording: () => void;
@@ -29,6 +30,7 @@ export function SpeechRecordingPanel({
     recordedAudioUrl,
     recordedDurationMs,
     recordedFileLabel,
+    recordingElapsedMs,
     recordingError,
     onRecord,
     onConfirmRecording,
@@ -44,6 +46,13 @@ export function SpeechRecordingPanel({
         const seconds = totalSeconds % 60;
         return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     }, [recordedDurationMs]);
+
+    const formattedElapsed = useMemo(() => {
+        const totalSeconds = Math.max(0, Math.floor(recordingElapsedMs / 1000));
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    }, [recordingElapsedMs]);
 
     useEffect(() => {
         const audio = audioRef.current;
@@ -157,7 +166,14 @@ export function SpeechRecordingPanel({
                             <audio ref={audioRef} src={recordedAudioUrl ?? undefined} preload="metadata" className="hidden" />
                         </div>
                     ) : (
-                        <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
+                        <div className="relative w-full max-w-sm">
+                            <AudioVisualizer active={recordingState === "recording"} className="max-w-sm" />
+                            {recordingState === "recording" && (
+                                <div className="pointer-events-none absolute right-4 top-3 rounded-full bg-[rgba(122,85,53,0.08)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)]">
+                                    {formattedElapsed}
+                                </div>
+                            )}
+                        </div>
                     )}
                     {recordingState !== "review" && (
                         <div className="mt-8">

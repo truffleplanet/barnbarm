@@ -18,6 +18,7 @@ export default function SpeechPageClient() {
     const [recordedDurationMs, setRecordedDurationMs] = useState(0);
     const [recordedFileLabel, setRecordedFileLabel] = useState("recording.webm");
     const [recordingError, setRecordingError] = useState("");
+    const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
     const [dragSelectedText, setDragSelectedText] = useState("");
     const [isDragApplied, setIsDragApplied] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
@@ -48,6 +49,17 @@ export default function SpeechPageClient() {
         };
     }, [recordedAudioUrl]);
 
+    useEffect(() => {
+        if (recordingState !== "recording") return;
+
+        const interval = window.setInterval(() => {
+            if (!recordingStartedAtRef.current) return;
+            setRecordingElapsedMs(Math.max(0, Math.round(window.performance.now() - recordingStartedAtRef.current)));
+        }, 200);
+
+        return () => window.clearInterval(interval);
+    }, [recordingState]);
+
     const resetRecordedAudio = () => {
         if (recordedAudioUrl) {
             URL.revokeObjectURL(recordedAudioUrl);
@@ -55,6 +67,7 @@ export default function SpeechPageClient() {
         setRecordedAudioUrl(null);
         setRecordedDurationMs(0);
         setRecordedFileLabel("recording.webm");
+        setRecordingElapsedMs(0);
         recordedChunksRef.current = [];
     };
 
@@ -85,6 +98,7 @@ export default function SpeechPageClient() {
         mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
         mediaStreamRef.current = null;
         recordingStartedAtRef.current = null;
+        setRecordingElapsedMs(0);
         recordedChunksRef.current = [];
     };
 
@@ -127,6 +141,7 @@ export default function SpeechPageClient() {
                 mediaRecorderRef.current = recorder;
                 recordedChunksRef.current = [];
                 recordingStartedAtRef.current = window.performance.now();
+                setRecordingElapsedMs(0);
 
                 recorder.ondataavailable = (event) => {
                     if (event.data.size > 0) {
@@ -144,6 +159,7 @@ export default function SpeechPageClient() {
                         mediaStreamRef.current = null;
                         mediaRecorderRef.current = null;
                         recordingStartedAtRef.current = null;
+                        setRecordingElapsedMs(0);
                         return;
                     }
                     const audioBlob = new Blob(recordedChunksRef.current, { type: outputMimeType });
@@ -158,6 +174,7 @@ export default function SpeechPageClient() {
                     mediaStreamRef.current = null;
                     mediaRecorderRef.current = null;
                     recordingStartedAtRef.current = null;
+                    setRecordingElapsedMs(0);
                 };
 
                 recorder.onerror = () => {
@@ -166,6 +183,7 @@ export default function SpeechPageClient() {
                     mediaStreamRef.current = null;
                     mediaRecorderRef.current = null;
                     recordingStartedAtRef.current = null;
+                    setRecordingElapsedMs(0);
                     setRecordingState("idle");
                 };
 
@@ -299,6 +317,7 @@ export default function SpeechPageClient() {
                         recordedAudioUrl={recordedAudioUrl}
                         recordedDurationMs={recordedDurationMs}
                         recordedFileLabel={recordedFileLabel}
+                        recordingElapsedMs={recordingElapsedMs}
                         recordingError={recordingError}
                         searchTextRef={searchTextRef}
                         onBack={handleBack}
