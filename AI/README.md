@@ -41,3 +41,7 @@ make train MODULE=asr ARGS="model=wav2vec2_xlsr"    # Hydra 학습 실행
 ## 모듈 간 I/O 계약
 
 모든 모듈 간 데이터 형식은 [packages/common/src/bareun_common/schemas.py](packages/common/src/bareun_common/schemas.py)에 Pydantic 모델로 정의돼 있습니다. `BE/ai-service`도 같은 타입을 import해 학습 코드와 서빙 코드의 스키마가 자동으로 일치합니다.
+
+## 데이터셋
+
+ASR 학습용 한국어 phoneme 데이터셋은 `AI/data/`에 준비되어 있습니다 (gitignored). 상태·경로 규칙·다음 단계는 [docs/asr-dataset-handoff.md](docs/asr-dataset-handoff.md) 참고. 학습 코드 작성 전 반드시 §2 (wav 경로 해석 규칙) 확인.

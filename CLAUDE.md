@@ -62,7 +62,7 @@ Managed with `uv` workspace. Six packages, listed in dependency order:
 | `bareun-common` | Shared Pydantic schemas, audio utilities, module registry |
 | `bareun-g2p` | Grapheme-to-phoneme (Korean characters → jamo) |
 | `bareun-tts` | Reference audio synthesis |
-| `bareun-asr` | Speech recognition (Whisper) |
+| `bareun-asr` | Speech recognition — Korean phoneme (K-SAMPA) via wav2vec2; Whisper for word-level |
 | `bareun-scoring` | Pronunciation scoring (GOP / wav2vec2) |
 | `bareun-feedback` | L1-based feedback generation (rule-based + LLM) |
 
@@ -70,6 +70,13 @@ Config management uses **Hydra** (`configs/`); experiment tracking uses **W&B**.
 
 ### Data Contract
 `AI/packages/common/src/bareun_common/schemas.py` is the single source of truth for inter-service data types (`G2PResult`, `ASRResult`, `ScoringResult`, `FeedbackMessage`). BE's ai-service must import from this module — never duplicate these schemas.
+
+### ASR Dataset
+Korean phoneme training data lives in `AI/data/` (gitignored). Combined manifests, vocab (39 entries, K-SAMPA), and phoneme inventory are under `AI/data/dataset_build/artifacts/combined/`. Splits are speaker-disjoint (train 58,235 / val 6,144 / test 4,353).
+
+**Critical gotcha**: the `wav` field in each manifest record preserves each corpus's original layout. Data loaders MUST branch on the `source` field to prepend the right prefix — `seoul` resolves under `AI/data/dataset_build/artifacts/seoul_processed/`, `zeroth_korean` resolves under `AI/data/`. Skipping this branch silently drops one corpus.
+
+Full status, integration plan for `packages/asr/`, and recommended base model (`kresnik/wav2vec2-large-xlsr-korean`) are in [AI/docs/asr-dataset-handoff.md](AI/docs/asr-dataset-handoff.md). Read §2 before writing any data-loading code.
 
 ### FE
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Radix UI. Key routes: `/conversation`, `/games`, `/search`.
