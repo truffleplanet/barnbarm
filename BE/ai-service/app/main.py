@@ -8,8 +8,9 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from app.config.settings import settings
 from app.api.routes.router import api_router
 from app.common.exception_handlers import register_exception_handlers
-from app.kafka.consumer import consume_speech_responses
+from app.kafka.consumer import consume_conversation_responses, consume_speech_responses
 from app.kafka.producer import stop_producer
+from app.services.whisper_service import _get_whisper_model
 
 
 @asynccontextmanager
@@ -18,16 +19,20 @@ async def lifespan(_: FastAPI):
         raise RuntimeError(
             "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
         )
-    consumer_task = asyncio.create_task(consume_speech_responses())
+    await asyncio.to_thread(_get_whisper_model)
+    speech_consumer_task = asyncio.create_task(consume_speech_responses())
+    conversation_consumer_task = asyncio.create_task(consume_conversation_responses())
     try:
         yield
     finally:
-        consumer_task.cancel()
+        speech_consumer_task.cancel()
+        conversation_consumer_task.cancel()
         await stop_producer()
-        try:
-            await consumer_task
-        except asyncio.CancelledError:
-            pass
+        for task in (speech_consumer_task, conversation_consumer_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(

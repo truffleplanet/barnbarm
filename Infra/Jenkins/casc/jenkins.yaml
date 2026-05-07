@@ -35,7 +35,7 @@ jenkins:
     - permanent:
         name: "gcp-monitoring-agent"
         labelString: "gcp-monitoring-agent"
-        remoteFS: "/home/ubuntu/jenkins"
+        remoteFS: "/home/monitoring/jenkins"
         numExecutors: 2
         launcher:
           ssh:
@@ -79,6 +79,40 @@ unclassified:
   #   tokenCredentialId: "slack-token"
   #   room: "#deploy"
 
+jobs:
+  - script: >
+      pipelineJob('barnbarm_pipeline') {
+        description('Bareun Baleum CI/CD Pipeline')
+        properties {
+          gitLabConnectionProperty {
+            gitLabConnection('gitlab')
+          }
+        }
+        triggers {
+          gitlab {
+            triggerOnPush(true)
+            triggerOnMergeRequest(true)
+            ciSkip(true)
+            branchFilterType('All')
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://lab.ssafy.com/s14-final/S14P31A302.git')
+                  credentials('gitlab-https-credentials')
+                }
+                branches('*/develop')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+
 credentials:
   system:
     domainCredentials:
@@ -102,12 +136,26 @@ credentials:
               username: "${GITLAB_USERNAME}"
               password: "${GITLAB_TOKEN}"
 
-          # 통합 .env 파일 (모든 docker-compose 공용)
+          # main_api .env 파일
           - file:
-              id: "deploy_env"
-              description: "Consolidated .env for all services"
+              id: "deploy_env_main_api"
+              description: ".env for main_api (nginx, redis, postgres, spring boot services)"
               fileName: ".env"
-              secretBytes: "${DEPLOY_ENV_B64}"
+              secretBytes: "${DEPLOY_ENV_MAIN_API_B64}"
+
+          # kafka .env 파일
+          - file:
+              id: "deploy_env_kafka"
+              description: ".env for kafka"
+              fileName: ".env"
+              secretBytes: "${DEPLOY_ENV_KAFKA_B64}"
+
+          # monitoring .env 파일
+          - file:
+              id: "deploy_env_monitoring"
+              description: ".env for monitoring (grafana)"
+              fileName: ".env"
+              secretBytes: "${DEPLOY_ENV_MONITORING_B64}"
 
           # Nginx .htpasswd 파일 (swagger 기본 인증)
           - file:
@@ -139,3 +187,7 @@ credentials:
           #     id: "slack-token"
           #     description: "Slack Bot Token"
           #     secret: "${SLACK_TOKEN}"
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false

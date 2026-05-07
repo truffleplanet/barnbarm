@@ -19,3 +19,12 @@ class PronunciationEvaluation(BaseModel):
 
 class RecordStatusResult(BaseModel):
     status: str
+
+
+class PronunciationRecordResult(BaseModel):
+    original: str
+    standardPronunciation: str
+    userPronunciation: str
+    isCorrect: bool
+    type: str
+    content: str

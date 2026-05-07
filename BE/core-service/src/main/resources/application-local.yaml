@@ -6,6 +6,8 @@ spring:
       on-profile: local
   application:
     name: core-service
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed/local
   datasource:
     url: jdbc:postgresql://${LOCAL_POSTGRES_HOST}:${LOCAL_POSTGRES_PORT}/${LOCAL_POSTGRES_DB}
     username: ${LOCAL_POSTGRES_USER}

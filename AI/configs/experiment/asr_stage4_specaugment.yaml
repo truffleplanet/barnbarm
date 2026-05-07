@@ -1,0 +1,45 @@
+# @package _global_
+# Stage 4 — SpecAugment regularization on top of Stage 3 winner (balanced
+# data, lr=1e-4, peak normalize, frozen conv).
+#
+# Hypothesis: seoul PER plateau ~10–11% across 4 frozen runs is partly
+# overfitting on the seen seoul tokens. Time + feature masking forces the
+# transformer to predict from partial context → expected modest seoul drop.
+# Standard wav2vec2 fine-tune practice; well-attested to give 1–3 pp WER
+# improvement on similar setups.
+#
+# Values picked: moderate bump from kresnik defaults (time 0.05 → 0.075,
+# feature 0.0 → 0.05). Span lengths kept at 10 (default).
+#
+# Usage:
+#   uv run python scripts/train.py module=asr experiment=asr_stage4_specaugment
+
+dataset:
+  train_source_weights:
+    seoul: 1
+    zeroth_korean: 2
+
+model:
+  mask_time_prob: 0.075
+  mask_time_length: 10
+  mask_feature_prob: 0.05
+  mask_feature_length: 10
+
+trainer:
+  num_train_epochs: 5
+  max_steps: -1
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 1.0e-4
+  warmup_ratio: 0.1
+  eval_strategy: epoch
+  save_strategy: epoch
+  save_total_limit: 1
+  load_best_model_at_end: true
+  metric_for_best_model: per
+  greater_is_better: false
+  logging_steps: 50
+  dataloader_num_workers: 4
+  report_to: wandb
+  run_name: stage4_specaugment

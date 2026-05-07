@@ -6,6 +6,9 @@ from scipy import signal
 
 
 def preprocess_audio(audio_bytes: bytes, target_rate: int = 16000) -> bytes:
+    """
+    음성 전처리 서비스
+    """
     with io.BytesIO(audio_bytes) as buf:
         with wave.open(buf, "rb") as wf:
             channels = wf.getnchannels()

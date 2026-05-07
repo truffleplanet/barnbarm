@@ -1,0 +1,88 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: 'bareun-baleum'
+
+scrape_configs:
+  # Prometheus 자체 메트릭
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Monitoring VM - 시스템 메트릭
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['host.docker.internal:9100']
+        labels:
+          instance: 'monitoring-vm'
+
+  # Monitoring VM - 컨테이너 메트릭
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          instance: 'monitoring-vm'
+
+  # Jenkins (cicd VM, GCP 내부 IP 10.178.0.3)
+  - job_name: 'jenkins'
+    metrics_path: '/prometheus'
+    static_configs:
+      - targets: ['10.178.0.3:8080']
+        labels:
+          instance: 'cicd-vm'
+          service: 'jenkins'
+
+  # Spring Boot API Gateway (main_ec2, AWS 43.202.60.105)
+  - job_name: 'api-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['43.202.60.105:8080']
+        labels:
+          instance: 'main-ec2'
+          service: 'api-gateway'
+
+  # Spring Boot Core Service (main_ec2, AWS 43.202.60.105)
+  - job_name: 'core-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['43.202.60.105:8081']
+        labels:
+          instance: 'main-ec2'
+          service: 'core-service'
+
+  # FastAPI AI Service (main_ec2, AWS 43.202.60.105)
+  - job_name: 'ai-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['43.202.60.105:8000']
+        labels:
+          instance: 'main-ec2'
+          service: 'ai-service'
+
+  # Kafka Exporter (kafka VM, GCP 내부 IP 10.178.0.4)
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['10.178.0.4:9308']
+        labels:
+          instance: 'kafka-vm'
+          service: 'kafka'
+
+  # cAdvisor - 컨테이너 메트릭 (cicd-vm, kafka-vm, main-ec2)
+  - job_name: 'cadvisor-cicd'
+    static_configs:
+      - targets: ['10.178.0.3:8082']
+        labels:
+          instance: 'cicd-vm'
+
+  - job_name: 'cadvisor-kafka'
+    static_configs:
+      - targets: ['10.178.0.4:8080']
+        labels:
+          instance: 'kafka-vm'
+
+  - job_name: 'cadvisor-main'
+    static_configs:
+      - targets: ['43.202.60.105:8082']
+        labels:
+          instance: 'main-ec2'

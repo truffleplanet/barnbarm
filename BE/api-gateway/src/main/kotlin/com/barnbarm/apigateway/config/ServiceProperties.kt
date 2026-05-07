@@ -9,7 +9,7 @@ class ServiceProperties(
     @Value("\${service.core-url}") val authUrl: String,
     @Value("\${service.core-url}") val userUrl: String,
     @Value("\${service.ai-url}") val speechUrl: String,
-    @Value("\${service.core-url}") val practiceUrl: String,
+    @Value("\${service.ai-url}") val practiceUrl: String,
     @Value("\${service.core-url}") val conversationUrl: String,
     @Value("\${service.core-url}") val coreUrl: String,
     @Value("\${service.ai-url}") val aiUrl: String,

@@ -1,0 +1,39 @@
+# Combined Korean ASR manifest (seoul + zeroth_korean).
+# Path-resolution rule: each record's `wav` field preserves its corpus's
+# original layout, so the train loader prepends a different prefix per
+# `source` (see CLAUDE.md "ASR Dataset" + asr-dataset-handoff.md §2).
+name: combined
+
+# All paths are anchored at the user's invocation directory so Hydra's
+# auto-cwd into outputs/yyyy-mm-dd/HH-MM-SS doesn't break dataset I/O.
+data_root: ${hydra:runtime.cwd}/data
+artifacts_root: ${hydra:runtime.cwd}/data/dataset_build/artifacts/combined
+seoul_prefix: ${hydra:runtime.cwd}/data/dataset_build/artifacts/seoul_processed
+vocab_path: ${dataset.artifacts_root}/vocab.json
+val_stats_path: ${hydra:runtime.cwd}/outputs/asr_diagnosis/val_stats.jsonl
+
+manifests:
+  train: ${dataset.artifacts_root}/manifest_train.jsonl
+  val: ${dataset.artifacts_root}/manifest_val.jsonl
+  test: ${dataset.artifacts_root}/manifest_test.jsonl
+
+sample_rate: 16000
+max_duration_sec: 12.0
+
+# Optional source filters; null = include all. Train and val are filtered
+# independently so Stage 3 ablations can shrink train without shrinking
+# the eval set (cross-source transfer must be measurable).
+train_sources: null   # ['seoul'] | ['zeroth_korean'] | null
+val_sources: null     # leave null for stratified eval; setting a single
+                      # source disables the cross-domain comparison
+val_tiers: null       # ['clean'] | ['mid', 'noisy'] | null
+
+# Stage 3 source-weight ablation. Integer replication factor per source —
+# applied to train only (never val/test). null = natural distribution.
+# Example: {seoul: 1, zeroth_korean: 2} oversamples zeroth ~2× to balance
+# the 65/35 natural split into ~48/52.
+train_source_weights: null
+
+# Subset limits for fast iteration; null = full split.
+n_train: null
+n_val: null

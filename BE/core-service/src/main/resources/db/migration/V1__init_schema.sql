@@ -22,11 +22,10 @@ CREATE TABLE IF NOT EXISTS attendance_histories (
 );
 
 CREATE TABLE IF NOT EXISTS conversation_datasets (
-    id               BIGSERIAL   NOT NULL,
-    category         VARCHAR     NULL,
-    subcategory      VARCHAR     NULL,
-    example_sentence TEXT        NULL,
-    created_at       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id          BIGSERIAL   NOT NULL,
+    category    VARCHAR     NULL,
+    question    VARCHAR     NULL,
+    created_at  TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT PK_CONVERSATION_DATASETS PRIMARY KEY (id)
 );
 
