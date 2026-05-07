@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowUp } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -29,9 +30,9 @@ export function SearchInput({ onSubmit, placeholder = "정확한 발음을 확�
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder={placeholder}
-                    className="flex-1 bg-transparent px-5 py-4 text-lg text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:outline-none font-pretendard font-bold"
+                    className="font-pretendard flex-1 bg-transparent px-5 py-4 text-lg font-bold text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:outline-none"
                 />
-                <Button type="submit" size="icon" className="absolute right-3 h-10 w-10 rounded-full bg-[var(--color-primary-400)] hover:bg-[var(--color-primary-500)] text-[var(--color-brown-500)]">
+                <Button type="submit" size="icon" className="absolute right-3 h-10 w-10 rounded-full bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
                     <ArrowUp className="h-5 w-5" />
                 </Button>
             </div>
