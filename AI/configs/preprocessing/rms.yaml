@@ -1,0 +1,4 @@
+# RMS-normalize all audio to -23 dBFS before feature extraction.
+# Perceptual-loudness alternative to peak; ablation companion in Stage 2.
+name: rms
+mode: rms

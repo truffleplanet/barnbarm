@@ -1,0 +1,16 @@
+# Korean wav2vec2 XLS-R baseline.
+# kresnik's checkpoint emits 1205 Korean characters; we replace its head
+# with a 39-entry K-SAMPA phoneme head at runtime (see train.py for the
+# ignore_mismatched_sizes wiring).
+name: wav2vec2_xlsr
+base: kresnik/wav2vec2-large-xlsr-korean
+freeze_feature_encoder: true
+ctc_loss_reduction: mean
+
+# SpecAugment-style masking of wav2vec2 internal features during training.
+# null = use the base checkpoint's defaults (kresnik: time_prob=0.05,
+# feature_prob=0.0). Stage 4 raises these to add regularization.
+mask_time_prob: null      # probability a time step gets masked
+mask_time_length: null    # span length of each time mask
+mask_feature_prob: null   # probability each feature dim gets masked
+mask_feature_length: null # span length of each feature mask

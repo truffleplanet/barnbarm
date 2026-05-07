@@ -1,0 +1,5 @@
+# No volume normalization. Ablation control — verifies whether peak/rms
+# actually moves PER, vs. wav2vec2's per-utterance feature normalization
+# already absorbing the volume spread.
+name: none
+mode: none
