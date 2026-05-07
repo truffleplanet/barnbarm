@@ -145,6 +145,13 @@ async def save_next_question(session_id: int, next_question: str) -> None:
     )
 
 
+async def expire_conversation_session(session_id: int) -> bool:
+    """세션을 즉시 만료한다. 세션이 존재하면 True 반환."""
+    redis = get_redis()
+    deleted = await redis.delete(f"{_SESSION_KEY_PREFIX}{session_id}")
+    return deleted > 0
+
+
 async def _append_session_messages(session_id: int, user_text: str) -> None:
     redis = get_redis()
     raw = await redis.get(f"{_SESSION_KEY_PREFIX}{session_id}")

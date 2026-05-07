@@ -11,6 +11,7 @@ from app.models.conversation import ConversationAnalyzeResult, ConversationSessi
 from app.services.conversation_service import (
     create_analyze_job,
     create_conversation_session,
+    expire_conversation_session,
     get_analyze_result,
     get_conversation_session,
     save_next_question,
@@ -128,3 +129,15 @@ async def get_next_question(
 ) -> SuccessResponse[NextQuestionResult]:
     await save_next_question(body.sessionId, body.nextQuestion)
     return ApiResponse.ok(NextQuestionResult(sessionId=body.sessionId, question=body.nextQuestion))
+
+
+@conversation_router.delete(
+    "/{session_id}",
+    summary="회화 세션 만료",
+    description="세션 ID에 해당하는 Redis 세션 데이터를 즉시 삭제합니다.",
+)
+async def expire_conversation(session_id: int) -> SuccessResponse[None]:
+    found = await expire_conversation_session(session_id)
+    if not found:
+        raise AppException(code="SESSION_NOT_FOUND", message="회화 세션을 찾을 수 없습니다.", status_code=404)
+    return ApiResponse.ok(None)
