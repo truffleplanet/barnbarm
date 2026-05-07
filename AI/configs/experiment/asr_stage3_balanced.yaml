@@ -1,0 +1,35 @@
+# @package _global_
+# Stage 3 (data ablation) — combined train with zeroth oversampled 2× to
+# rebalance the natural 65/35 split into ~48/52 (seoul still slightly
+# under). Eval on full combined val.
+#
+# Replication is integer per source (see _replicate_by_source). Total
+# train ≈ 78,519 utts (37,951 seoul + 40,568 zeroth dup); ~35% more steps
+# than Stage 2 baseline → wall ~4 hr at bs=8.
+#
+# Usage:
+#   uv run python scripts/train.py module=asr experiment=asr_stage3_balanced
+
+dataset:
+  train_source_weights:
+    seoul: 1
+    zeroth_korean: 2
+
+trainer:
+  num_train_epochs: 5
+  max_steps: -1
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 1.0e-4
+  warmup_ratio: 0.1
+  eval_strategy: epoch
+  save_strategy: epoch
+  save_total_limit: 1
+  load_best_model_at_end: true
+  metric_for_best_model: per
+  greater_is_better: false
+  logging_steps: 50
+  dataloader_num_workers: 4
+  report_to: wandb
+  run_name: stage3_balanced

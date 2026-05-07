@@ -5,18 +5,18 @@
 defaults:
   - _self_
   - module: ???        # required: g2p | tts | asr | scoring | feedback
-  - model: null
   - data: null
-  - dataset: null      # evaluation/test suites (see configs/dataset/)
   - backend: null      # TTS backend (see configs/backend/)
   - experiment: null
+  # Each module config introduces its own dataset/model/trainer/preprocessing
+  # groups via its `defaults:` list (see module/asr.yaml, module/tts.yaml).
 
 seed: 42
 
 tracking:
   backend: wandb       # "wandb" | "null"
-  project: bareun-ai
-  entity: null         # set to team W&B entity when provisioned
+  project: barnbarm
+  entity: kangseunghun9927-sw-
   tags: []
 
 hydra:

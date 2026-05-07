@@ -1,0 +1,16 @@
+# @package _global_
+# Top-level ASR module config.
+# Pulls in concrete model/dataset/trainer/preprocessing groups at the root
+# package, so `module=asr` alone is enough to run *and* CLI overrides like
+# `preprocessing=rms` or `trainer.learning_rate=3e-5` apply directly without
+# nested key paths.
+defaults:
+  - /model: wav2vec2_xlsr
+  - /dataset: combined
+  - /trainer: v100_single
+  - /preprocessing: peak
+
+# Dispatch tag for scripts/train.py — kept under cfg.module so it survives
+# the _global_ promotion of the rest of this file.
+module:
+  name: asr

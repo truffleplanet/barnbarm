@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>Conversation STT prototype</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         max-width: 860px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  button { padding: 8px 16px; font-size: 14px; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px;
+          background: #ddd; color: #333; }
+  .pill.on  { background: #2ea043; color: #fff; }
+  .pill.off { background: #cf222e; color: #fff; }
+  .panel { border: 1px solid #888; border-radius: 6px; padding: 12px; margin: 8px 0;
+           min-height: 60px; }
+  .final  { white-space: pre-wrap; }
+  .partial { white-space: pre-wrap; opacity: 0.55; font-style: italic; }
+  .meta { font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.7; }
+  .log { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.7;
+         max-height: 140px; overflow-y: auto; border: 1px dashed #888;
+         padding: 8px; border-radius: 4px; }
+  label { font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Conversation STT prototype</h1>
+
+<div class="row">
+  <button id="start">Start</button>
+  <button id="stop" disabled>Stop</button>
+  <span id="ws"  class="pill off">WS</span>
+  <span id="mic" class="pill off">mic</span>
+  <span id="vad" class="pill">silent</span>
+  <label>mode:
+    <select id="mode">
+      <option value="B" selected>B — sliding partials</option>
+      <option value="A">A — VAD endpoint only</option>
+    </select>
+  </label>
+  <span class="meta" id="model"></span>
+</div>
+
+<div class="meta" id="stats"></div>
+
+<div class="panel">
+  <div class="final"   id="final"></div>
+  <div class="partial" id="partial"></div>
+</div>
+
+<details>
+  <summary>log</summary>
+  <div class="log" id="log"></div>
+</details>
+
+<script>
+const TARGET_RATE = 16000;
+const $ = (id) => document.getElementById(id);
+const setPill = (el, on, txt) => { el.className = "pill " + (on ? "on" : "off"); if (txt) el.textContent = txt; };
+const log = (m) => { const d = $("log"); d.textContent += m + "\n"; d.scrollTop = d.scrollHeight; };
+
+let ws = null, ctx = null, src = null, proc = null, stream = null;
+let speechStartTs = null, lastPartialMs = null;
+
+function downsampleTo16k(input, srcRate) {
+  if (srcRate === TARGET_RATE) return input;
+  const ratio = srcRate / TARGET_RATE;
+  const outLen = Math.floor(input.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const idx = i * ratio;
+    const i0 = Math.floor(idx);
+    const frac = idx - i0;
+    out[i] = input[i0] * (1 - frac) + (input[i0 + 1] || 0) * frac;
+  }
+  return out;
+}
+
+async function start() {
+  $("start").disabled = true;
+  $("stop").disabled = false;
+  $("final").textContent = "";
+  $("partial").textContent = "";
+  speechStartTs = null;
+
+  const mode = $("mode").value;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws?mode=${mode}`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen    = () => { setPill($("ws"), true, "WS"); log("[ws] open"); };
+  ws.onclose   = () => { setPill($("ws"), false, "WS"); log("[ws] close"); stop(); };
+  ws.onerror   = (e) => log("[ws] error");
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "ready") {
+      $("model").textContent = `model: ${msg.model}  mode: ${msg.mode}`;
+    } else if (msg.type === "vad_start") {
+      setPill($("vad"), true, "speech"); $("vad").className = "pill on";
+      speechStartTs = performance.now();
+    } else if (msg.type === "vad_end") {
+      $("vad").className = "pill"; $("vad").textContent = "silent";
+      $("partial").textContent = "";
+    } else if (msg.type === "partial") {
+      $("partial").textContent = msg.text;
+      lastPartialMs = msg.infer_ms;
+      updateStats();
+    } else if (msg.type === "final") {
+      const e2e = speechStartTs ? Math.round(performance.now() - speechStartTs) : null;
+      $("final").textContent += (msg.text + " ");
+      $("partial").textContent = "";
+      log(`[final] (${msg.infer_ms} ms${msg.forced ? ", forced" : ""}, e2e ${e2e} ms) ${msg.text}`);
+      speechStartTs = null;
+      updateStats(msg.infer_ms, e2e);
+    }
+  };
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    });
+  } catch (err) {
+    alert("mic access denied: " + err.message);
+    stop(); return;
+  }
+  setPill($("mic"), true, "mic");
+
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = (e) => {
+    if (!ws || ws.readyState !== 1) return;
+    const input = e.inputBuffer.getChannelData(0);
+    const pcm16k = downsampleTo16k(input, ctx.sampleRate);
+    ws.send(pcm16k.buffer);
+  };
+  src.connect(proc);
+  proc.connect(ctx.destination);
+  log(`[mic] ctx.sampleRate=${ctx.sampleRate} -> 16000`);
+}
+
+function stop() {
+  $("start").disabled = false;
+  $("stop").disabled = true;
+  setPill($("mic"), false, "mic");
+  $("vad").className = "pill"; $("vad").textContent = "silent";
+  if (proc) proc.disconnect();
+  if (src) src.disconnect();
+  if (ctx) ctx.close();
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (ws && ws.readyState === 1) ws.close();
+  ctx = src = proc = stream = ws = null;
+}
+
+function updateStats(finalMs, e2eMs) {
+  const parts = [];
+  if (lastPartialMs != null) parts.push(`partial infer ${lastPartialMs} ms`);
+  if (finalMs != null) parts.push(`final infer ${finalMs} ms`);
+  if (e2eMs != null) parts.push(`speech-start → final ${e2eMs} ms`);
+  $("stats").textContent = parts.join("   ·   ");
+}
+
+$("start").onclick = start;
+$("stop").onclick = stop;
+</script>
+</body>
+</html>

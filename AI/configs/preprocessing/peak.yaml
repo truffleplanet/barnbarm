@@ -1,0 +1,5 @@
+# Peak-normalize all audio to -3 dBFS before feature extraction.
+# Cheap and lossless; addresses the 24 dB volume spread in val
+# (asr-stage1.5-preprocessing.md). Default for Stage 2.
+name: peak
+mode: peak
