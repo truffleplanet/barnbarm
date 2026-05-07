@@ -25,7 +25,7 @@ pipeline {
                 beforeAgent true
             }
             steps {
-                withCredentials([file(credentialsId: 'deploy_env', variable: 'ENV_FILE')]) {
+                withCredentials([file(credentialsId: 'deploy_env_main_api', variable: 'ENV_FILE')]) {
                     sh '''
                         cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
                         rm -f Infra/main_api/.env
@@ -56,7 +56,7 @@ pipeline {
                     agent { label 'ec2-agent' }
                     steps {
                         withCredentials([
-                            file(credentialsId: 'deploy_env', variable: 'ENV_FILE'),
+                            file(credentialsId: 'deploy_env_main_api', variable: 'ENV_FILE'),
                             file(credentialsId: 'nginx_htpasswd', variable: 'HTPASSWD_FILE'),
                             string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
                         ]) {
@@ -87,7 +87,7 @@ pipeline {
                     agent { label 'gcp-kafka-agent' }
                     steps {
                         withCredentials([
-                            file(credentialsId: 'deploy_env', variable: 'ENV_FILE'),
+                            file(credentialsId: 'deploy_env_kafka', variable: 'ENV_FILE'),
                             string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
                         ]) {
                             sh '''
@@ -112,15 +112,23 @@ pipeline {
                     agent { label 'gcp-monitoring-agent' }
                     steps {
                         withCredentials([
+                            file(credentialsId: 'deploy_env_monitoring', variable: 'ENV_FILE'),
                             string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
                         ]) {
                             sh '''
                                 cd /home/monitoring/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
                                 git pull origin develop
+                                rm -f Infra/monitoring/.env
+                                cp $ENV_FILE Infra/monitoring/.env
                                 cd Infra/monitoring
                                 docker compose up -d --force-recreate
                             '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh 'rm -f /home/monitoring/S14P31A302/Infra/monitoring/.env'
                         }
                     }
                 }
