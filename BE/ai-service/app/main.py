@@ -10,6 +10,7 @@ from app.api.routes.router import api_router
 from app.common.exception_handlers import register_exception_handlers
 from app.kafka.consumer import consume_conversation_responses, consume_speech_responses
 from app.kafka.producer import stop_producer
+from app.services.whisper_service import _get_whisper_model
 
 
 @asynccontextmanager
@@ -18,6 +19,7 @@ async def lifespan(_: FastAPI):
         raise RuntimeError(
             "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
         )
+    await asyncio.to_thread(_get_whisper_model)
     speech_consumer_task = asyncio.create_task(consume_speech_responses())
     conversation_consumer_task = asyncio.create_task(consume_conversation_responses())
     try:
