@@ -1,11 +1,6 @@
 from pydantic import BaseModel
 
 
-class ConversationSessionResult(BaseModel):
-    sessionId: int
-    question: str
-
-
 class ConversationAnalyzeResult(BaseModel):
     jobId: str
 

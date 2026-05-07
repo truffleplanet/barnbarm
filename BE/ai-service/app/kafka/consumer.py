@@ -60,16 +60,17 @@ async def _handle_speech_message(data: dict[str, Any]) -> None:
     if job_id is None:
         return
 
-    result = data.get("result")
-    if result is not None:
-        is_conversation_job = await apply_speech_result(job_id, result)
-        if not is_conversation_job:
-            await set_job_result(job_id, result)
+    # "result" 키(실제 음성 서비스) 또는 "pronunciationEvaluation" 키(mock) 모두 지원
+    speech_result = data.get("result") or data.get("pronunciationEvaluation")
+    if speech_result is None:
+        speech_result = {key: value for key, value in data.items() if key != "jobId"}
+
+    if not speech_result:
         return
 
-    payload = {key: value for key, value in data.items() if key != "jobId"}
-    if payload:
-        await set_job_result(job_id, payload)
+    is_conversation_job = await apply_speech_result(job_id, speech_result)
+    if not is_conversation_job:
+        await set_job_result(job_id, speech_result)
 
 
 async def _handle_conversation_message(data: dict[str, Any]) -> None:

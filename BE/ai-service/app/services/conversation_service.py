@@ -2,38 +2,16 @@ import json
 import uuid
 
 from app.common.exceptions import AppException
-from app.models.conversation import ConversationSessionResult
 from app.services.redis_service import get_redis
 
 _SESSION_TTL_SECONDS = 3600
 _SESSION_KEY_PREFIX = "conversation:session:"
-_SESSION_COUNTER_KEY = "conversation:session:counter"
 _JOB_KEY_PREFIX = "conversation:job:"
 _JOB_PENDING_TTL = 60
 _JOB_DONE_TTL = 3600
-_DUMMY_QUESTION = "{category} 상황입니다. 어떻게 말해야 할까요?"
 
 _STATUS_PENDING = "PENDING"
 _STATUS_COMPLETED = "COMPLETED"
-
-
-async def create_conversation_session(category: str) -> ConversationSessionResult:
-    redis = get_redis()
-    session_id = await redis.incr(_SESSION_COUNTER_KEY)
-    question = _DUMMY_QUESTION.format(category=category)
-    session_data = {
-        "sessionId": session_id,
-        "category": category,
-        "messages": [
-            {"role": "assistant", "content": question},
-        ],
-    }
-    await redis.set(
-        f"{_SESSION_KEY_PREFIX}{session_id}",
-        json.dumps(session_data, ensure_ascii=False),
-        ex=_SESSION_TTL_SECONDS,
-    )
-    return ConversationSessionResult(sessionId=session_id, question=question)
 
 
 async def get_conversation_session(session_id: int) -> dict | None:
@@ -143,6 +121,13 @@ async def save_next_question(session_id: int, next_question: str) -> None:
         json.dumps(session, ensure_ascii=False),
         ex=_SESSION_TTL_SECONDS,
     )
+
+
+async def expire_conversation_session(session_id: int) -> bool:
+    """세션을 즉시 만료한다. 세션이 존재하면 True 반환."""
+    redis = get_redis()
+    deleted = await redis.delete(f"{_SESSION_KEY_PREFIX}{session_id}")
+    return deleted > 0
 
 
 async def _append_session_messages(session_id: int, user_text: str) -> None:
