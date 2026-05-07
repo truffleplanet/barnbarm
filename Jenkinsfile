@@ -35,7 +35,7 @@ pipeline {
                         cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline
                         rm -f Infra/main_api/.env
                         cp $ENV_FILE Infra/main_api/.env
-                        sed -i 's/\\r$//' Infra/main_api/.env
+                        sed -i 's/\r$//' Infra/main_api/.env
                         cd Infra/main_api
                         docker compose build
                     '''
@@ -72,7 +72,11 @@ pipeline {
                                 git pull origin develop
                                 rm -f Infra/main_api/.env
                                 cp $ENV_FILE Infra/main_api/.env
-                                sed -i 's/\\r$//' Infra/main_api/.env
+                                echo "=== .env before sed (cat -A) ==="
+                                head -5 Infra/main_api/.env | cat -A
+                                sed -i 's/\r$//' Infra/main_api/.env
+                                echo "=== .env after sed (cat -A) ==="
+                                head -5 Infra/main_api/.env | cat -A
                                 rm -f Infra/main_api/nginx/.htpasswd
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
                                 chmod 644 Infra/main_api/nginx/.htpasswd
@@ -103,7 +107,7 @@ pipeline {
                                 git pull origin develop
                                 rm -f Infra/kafka/.env
                                 cp $ENV_FILE Infra/kafka/.env
-                                sed -i 's/\\r$//' Infra/kafka/.env
+                                sed -i 's/\r$//' Infra/kafka/.env
                                 cd Infra/kafka
                                 docker compose up -d --build --force-recreate
                             '''
@@ -129,7 +133,7 @@ pipeline {
                                 git pull origin develop
                                 rm -f Infra/monitoring/.env
                                 cp $ENV_FILE Infra/monitoring/.env
-                                sed -i 's/\\r$//' Infra/monitoring/.env
+                                sed -i 's/\r$//' Infra/monitoring/.env
                                 cd Infra/monitoring
                                 docker compose up -d --force-recreate
                             '''
