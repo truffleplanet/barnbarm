@@ -1,11 +1,16 @@
 pipeline {
     agent none
 
+    options {
+        gitLabConnection('gitlab')
+    }
+
     stages {
 
         stage('Debug') {
                     agent { label 'ec2-agent' }
                     steps {
+                        updateGitlabCommitStatus name: 'jenkins', state: 'pending'
                         sh '''
                             echo "GIT_BRANCH=$GIT_BRANCH"
                             echo "gitlabSourceBranch=$gitlabSourceBranch"
@@ -138,10 +143,15 @@ pipeline {
 
     post {
         success {
+            updateGitlabCommitStatus name: 'jenkins', state: 'success'
             echo '✅ 성공'
         }
         failure {
+            updateGitlabCommitStatus name: 'jenkins', state: 'failed'
             echo '❌ 실패'
+        }
+        aborted {
+            updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
         }
     }
 }
