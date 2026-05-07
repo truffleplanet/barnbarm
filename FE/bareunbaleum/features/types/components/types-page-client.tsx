@@ -82,7 +82,7 @@ export default function TypesPageClient() {
         setPracticeLoadError("");
 
         try {
-            const items = await getPracticeItems(selectedType.label);
+            const items = await getPracticeItems(selectedType.id);
 
             if (items.length === 0) {
                 setPracticeLoadError("연습할 데이터가 아직 없어요.");
