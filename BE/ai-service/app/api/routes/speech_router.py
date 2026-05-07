@@ -95,7 +95,7 @@ async def create_record(
     job_id = str(uuid.uuid4())
 
     await publish(
-        settings.kafka_speech_request_topic,
+        settings.kafka_topics.speech_request,
         {
             "jobId": job_id,
             "inputText": inputText,
