@@ -6,8 +6,11 @@ requires-python = ">=3.11,<3.12"
 dependencies = [
     "bareun-common",
     "bareun-g2p",
+    # ASR pulled in with [training] so the workspace install lands the HF
+    # Trainer / datasets / jiwer / W&B stack required by `scripts/train.py`.
+    # BE/ai-service installs plain `bareun-asr` for the inference path only.
+    "bareun-asr[training]",
     "bareun-tts",
-    "bareun-asr",
     "bareun-scoring",
     "bareun-feedback",
     "bareun-conversation",
@@ -15,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 tts-pilot = ["bareun-tts[api-google,oss-mms,eval,frontend]"]
+asr-demo = ["bareun-asr[demo]"]
 
 [tool.uv]
 package = false

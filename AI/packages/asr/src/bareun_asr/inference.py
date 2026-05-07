@@ -1,0 +1,277 @@
+"""Stateless inference wrapper around a fine-tuned wav2vec2 phoneme checkpoint.
+
+Public entry point for downstream consumers (BE/ai-service, demo server,
+batch eval scripts). Owns the load-once / call-many lifecycle and emits
+the canonical :class:`bareun_common.schemas.ASRResult` so service code
+never has to reach into transformers internals.
+
+Usage::
+
+    from bareun_asr import PhonemeRecognizer
+
+    rec = PhonemeRecognizer.from_checkpoint(
+        checkpoint_dir="outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+        vocab_path="data/dataset_build/artifacts/combined/vocab.json",
+        device="cpu",
+    )
+    result = rec.transcribe_path("some.wav")
+    print(result.phoneme_tokens)         # ['c0', 'vv', 'nn', 'xx', ...]
+    print(result.timestamps[0].start)    # 0.04 (seconds)
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from transformers import (
+    Wav2Vec2CTCTokenizer,
+    Wav2Vec2FeatureExtractor,
+    Wav2Vec2ForCTC,
+    Wav2Vec2Processor,
+)
+
+from bareun_common.audio import (
+    TARGET_SR,
+    NormalizeMode,
+    load_wav,
+    normalize,
+)
+from bareun_common.schemas import ASRResult, PhonemeTimestamp
+
+from bareun_asr.decoding import (
+    SPECIAL_TOKENS,
+    ctc_greedy_decode_with_frames,
+)
+
+
+@dataclass(frozen=True)
+class TranscribeOptions:
+    """Per-call options that aren't part of recognizer construction."""
+
+    # Where to dump the (T, V) logits as a numpy file. None → skip; the
+    # ASRResult.logits_path will be empty. Scoring downstream needs them
+    # so callers in that path should set this.
+    save_logits_to: Path | None = None
+
+
+class PhonemeRecognizer:
+    """Wav2vec2 + CTC phoneme inference, kept thread-safely stateless.
+
+    Construction loads the model + tokenizer + feature extractor once;
+    :meth:`transcribe` only does the forward pass + CTC decode and is
+    safe to call from multiple coroutines provided no one mutates the
+    underlying tensors. (Pytorch's eager forward pass is not formally
+    thread-safe, so callers needing concurrency should serialize via a
+    lock or use ``torch.set_num_threads(1)`` and a process pool.)
+    """
+
+    # wav2vec2-large stride: 320 input samples per output frame at 16 kHz
+    # → 0.02 s/frame. Override via constructor if a different backbone
+    # changes the stride.
+    DEFAULT_FRAME_STRIDE_SAMPLES = 320
+
+    def __init__(
+        self,
+        model: Wav2Vec2ForCTC,
+        processor: Wav2Vec2Processor,
+        vocab: dict[str, int],
+        *,
+        device: str = "cpu",
+        normalize_mode: NormalizeMode = "peak",
+        sample_rate: int = TARGET_SR,
+        frame_stride_samples: int = DEFAULT_FRAME_STRIDE_SAMPLES,
+        vocab_version: str | None = None,
+        model_id: str | None = None,
+    ) -> None:
+        self.model = model.to(device).eval()
+        self.processor = processor
+        self.vocab = vocab
+        self.id2tok = {i: t for t, i in vocab.items()}
+        self.blank_id = vocab["<pad>"]
+        self.device = device
+        self.normalize_mode = normalize_mode
+        self.sample_rate = sample_rate
+        self.frame_stride_samples = frame_stride_samples
+        self.frame_stride_sec = frame_stride_samples / sample_rate
+        # vocab_version goes into ASRResult so callers can fence on schema drift.
+        self.vocab_version = vocab_version or f"k_sampa_{len(vocab)}"
+        self.model_id = model_id
+
+    # ------------------------------------------------------------------
+    # Construction
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def from_checkpoint(
+        cls,
+        checkpoint_dir: str | Path,
+        vocab_path: str | Path,
+        *,
+        device: str = "cpu",
+        normalize_mode: NormalizeMode = "peak",
+        sample_rate: int = TARGET_SR,
+        model_id: str | None = None,
+    ) -> "PhonemeRecognizer":
+        """Load a trained checkpoint + the canonical vocab.
+
+        ``checkpoint_dir`` must contain ``config.json`` + weights
+        (``model.safetensors`` or ``pytorch_model.bin``) +
+        ``preprocessor_config.json``. The tokenizer is built from the
+        external ``vocab_path`` (we don't ship vocab.json with checkpoints
+        — see CLAUDE.md "ASR Dataset" + asr-handoff.md gotcha #2).
+        """
+        checkpoint_dir = Path(checkpoint_dir)
+        vocab_path = Path(vocab_path)
+
+        with vocab_path.open() as f:
+            vocab: dict[str, int] = json.load(f)
+
+        feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(str(checkpoint_dir))
+        tokenizer = Wav2Vec2CTCTokenizer(
+            str(vocab_path),
+            unk_token="<unk>",
+            pad_token="<pad>",
+            word_delimiter_token="|",
+        )
+        processor = Wav2Vec2Processor(feature_extractor=feature_extractor, tokenizer=tokenizer)
+        model = Wav2Vec2ForCTC.from_pretrained(str(checkpoint_dir))
+
+        return cls(
+            model=model,
+            processor=processor,
+            vocab=vocab,
+            device=device,
+            normalize_mode=normalize_mode,
+            sample_rate=sample_rate,
+            model_id=model_id,
+        )
+
+    # ------------------------------------------------------------------
+    # Inference
+    # ------------------------------------------------------------------
+
+    def transcribe(
+        self,
+        audio: np.ndarray,
+        *,
+        sample_rate: int | None = None,
+        options: TranscribeOptions | None = None,
+    ) -> ASRResult:
+        """Run a single waveform through the model.
+
+        ``audio`` must already be mono float32. ``sample_rate`` defaults
+        to ``self.sample_rate``; mismatched SR raises rather than
+        silently resamples (we want the caller to be explicit about
+        format conversions, matching training).
+        """
+        sr = sample_rate if sample_rate is not None else self.sample_rate
+        if sr != self.sample_rate:
+            raise ValueError(
+                f"audio sample rate {sr} != recognizer's {self.sample_rate}; "
+                "resample on the caller side"
+            )
+        if audio.ndim != 1:
+            raise ValueError(f"expected 1D mono waveform, got shape {audio.shape}")
+
+        opts = options or TranscribeOptions()
+        audio_norm = normalize(audio, self.normalize_mode)
+
+        inputs = self.processor(
+            audio_norm,
+            sampling_rate=self.sample_rate,
+            return_tensors="pt",
+            padding=True,
+        )
+        input_values = inputs.input_values.to(self.device)
+
+        t0 = time.time()
+        with torch.no_grad():
+            logits = self.model(input_values).logits
+        inference_ms = int((time.time() - t0) * 1000)
+
+        # logits: (1, T, V)
+        logits_np = logits[0].detach().cpu().float().numpy()
+        pred_ids = logits_np.argmax(axis=-1)
+        ((token_ids, frames),) = ctc_greedy_decode_with_frames(
+            [pred_ids], blank_id=self.blank_id
+        )
+
+        timestamps = self._frames_to_timestamps(token_ids, frames, audio_len=len(audio_norm))
+
+        logits_path_str = ""
+        if opts.save_logits_to is not None:
+            opts.save_logits_to.parent.mkdir(parents=True, exist_ok=True)
+            np.save(opts.save_logits_to, logits_np)
+            logits_path_str = str(opts.save_logits_to)
+
+        return ASRResult(
+            phoneme_tokens=[
+                self.id2tok[int(i)]
+                for i in token_ids
+                if self.id2tok[int(i)] not in SPECIAL_TOKENS
+            ],
+            logits_path=logits_path_str,
+            timestamps=timestamps,
+            vocab_version=self.vocab_version,
+        )
+
+    def transcribe_path(
+        self,
+        path: str | Path,
+        *,
+        options: TranscribeOptions | None = None,
+    ) -> ASRResult:
+        """Convenience: load a wav off disk + run transcribe()."""
+        audio, sr = load_wav(path, target_sr=self.sample_rate)
+        return self.transcribe(audio, sample_rate=sr, options=options)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _frames_to_timestamps(
+        self,
+        token_ids: list[int],
+        frames: list[int],
+        audio_len: int,
+    ) -> list[PhonemeTimestamp]:
+        """Greedy alignment: each emission's start = frame_index * stride;
+        end = next emission's start (or end-of-audio for the last one).
+
+        This is *not* a Viterbi forced alignment — it just labels the
+        frame at which the argmax first picked up the new token. Good
+        enough for UI highlighting; scoring should re-align via the
+        saved logits if it needs frame-accurate boundaries.
+        """
+        out: list[PhonemeTimestamp] = []
+        end_sec = audio_len / self.sample_rate
+        for i, (tok_id, frame_idx) in enumerate(zip(token_ids, frames, strict=True)):
+            tok = self.id2tok[int(tok_id)]
+            if tok in SPECIAL_TOKENS:
+                continue
+            start = float(frame_idx * self.frame_stride_sec)
+            if i + 1 < len(frames):
+                end = float(frames[i + 1] * self.frame_stride_sec)
+            else:
+                end = float(end_sec)
+            out.append(PhonemeTimestamp(phoneme=tok, start=start, end=end))
+        return out
+
+    # Convenience: how many ms a forward pass took, for callers that
+    # don't have a wallclock at hand. Currently we surface it via the
+    # CLI / demo-server only; ASRResult schema doesn't carry latency.
+    def warmup(self, n_samples: int = 16_000) -> int:
+        """Run one dummy forward to JIT-compile + load weights into the
+        device, returning the wall-time in milliseconds. Useful in
+        service startup so the first real request doesn't pay the cost.
+        """
+        dummy = np.zeros(n_samples, dtype=np.float32)
+        t0 = time.time()
+        self.transcribe(dummy)
+        return int((time.time() - t0) * 1000)

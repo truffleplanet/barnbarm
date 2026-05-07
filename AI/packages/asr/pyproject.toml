@@ -4,8 +4,31 @@ version = "0.0.0"
 description = "Phoneme-level ASR built on wav2vec2 XLS-R — emits tokens, CTC logits, and timestamps."
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    # Base deps cover the inference path only (PhonemeRecognizer + decoding).
+    # BE/ai-service installs `bareun-asr` (no extras) and gets a slim install.
+    "bareun-common",
+    "torch>=2.2,<2.6",
+    "torchaudio>=2.2,<2.6",
+    "transformers>=4.40,<5",
+]
+
+[project.optional-dependencies]
+# Training-only dependencies (HF Trainer + datasets + PER metrics + W&B).
+# Pull in via `bareun-asr[training]` from the AI workspace; service code
+# never needs these.
+training = [
     "bareun-common[tracking]",
-    # torch / transformers / datasets added when implementation starts.
+    "datasets>=2.18",
+    "accelerate>=0.27",
+    "jiwer>=3.0",
+]
+
+# Browser-based model comparison demo (scripts/asr_demo_server.py).
+# CPU inference by default — co-exists with GPU training without contention.
+demo = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
 ]
 
 [build-system]

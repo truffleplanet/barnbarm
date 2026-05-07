@@ -1,4 +1,9 @@
-name: tts
+# @package _global_
 # Placeholder — concrete training/inference configuration will be populated
-# when the TTS pipeline implementation lands. For now this only exists so that
-# `module=tts dataset=tts_eval` resolves for the evaluation-suite smoke test.
+# when the TTS pipeline implementation lands. For now this only ties the
+# tts_eval suite into `module=tts` so the evaluation-suite smoke test resolves.
+defaults:
+  - /dataset: tts_eval
+
+module:
+  name: tts
