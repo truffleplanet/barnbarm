@@ -28,12 +28,7 @@ export interface SpeechRecordPendingResult {
 }
 
 export interface SpeechRecordCompletedResult {
-    original: string;
-    standardPronunciation: string;
-    userPronunciation: string;
-    isCorrect: boolean;
-    type?: string;
-    content?: string;
+    result: PronunciationResultItem[];
 }
 
 export type SpeechRecordResult = SpeechRecordPendingResult | SpeechRecordCompletedResult | string;

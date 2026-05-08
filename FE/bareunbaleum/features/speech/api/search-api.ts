@@ -30,7 +30,7 @@ export async function getSpeechRecord(jobId: string) {
 }
 
 function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult {
-    return typeof result === "object" && result !== null && "standardPronunciation" in result && "userPronunciation" in result && "isCorrect" in result;
+    return typeof result === "object" && result !== null && "result" in result && Array.isArray(result.result);
 }
 
 function isPendingStatus(result: SpeechRecordResult): boolean {
@@ -62,7 +62,7 @@ export async function pollSpeechRecord(
         }
 
         if (!isPendingStatus(result)) {
-            throw new Error("발음 평가 결과 형식을 확인할 수 없습니다.");
+            throw new Error("발음 분석 결과 형식을 확인할 수 없어요.");
         }
 
         const status = typeof result === "string" ? result : result.status;
@@ -71,5 +71,5 @@ export async function pollSpeechRecord(
         await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
     }
 
-    throw new Error("발음 평가 결과를 가져오는 시간이 초과되었습니다.");
+    throw new Error("발음 분석 결과를 기다리는 시간이 초과됐어요.");
 }

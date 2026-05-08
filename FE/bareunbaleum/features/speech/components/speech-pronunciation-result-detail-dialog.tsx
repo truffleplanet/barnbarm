@@ -21,6 +21,13 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange }: Pr
 
                 {item && (
                     <div className="space-y-5">
+                        {item.original && (
+                            <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
+                                <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">원문</p>
+                                <p className="font-pretendard text-2xl font-semibold text-[var(--color-text-primary)]">{item.original}</p>
+                            </div>
+                        )}
+
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-4">
                                 <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">내 발음</p>
