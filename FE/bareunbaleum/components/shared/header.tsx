@@ -22,6 +22,46 @@ const navItems = [
     { href: "/games", label: "발음 게임" },
 ];
 
+let cachedAccessToken: string | null = null;
+let cachedNickname: string | null = null;
+let nicknameRequest: Promise<string | null> | null = null;
+
+async function loadNickname(accessToken: string) {
+    if (cachedAccessToken === accessToken && cachedNickname) {
+        return cachedNickname;
+    }
+
+    if (nicknameRequest) {
+        return nicknameRequest;
+    }
+
+    nicknameRequest = (async () => {
+        try {
+            const response = await getMyInfo();
+            const nextNickname = response.result.nickname;
+
+            cachedAccessToken = accessToken;
+            cachedNickname = nextNickname;
+
+            return nextNickname;
+        } catch {
+            cachedAccessToken = null;
+            cachedNickname = null;
+            return null;
+        } finally {
+            nicknameRequest = null;
+        }
+    })();
+
+    return nicknameRequest;
+}
+
+function resetNicknameCache() {
+    cachedAccessToken = null;
+    cachedNickname = null;
+    nicknameRequest = null;
+}
+
 function NavLinks({ pathname }: { pathname: string }) {
     return (
         <>
@@ -71,26 +111,28 @@ export function Header() {
             const accessToken = getAccessToken();
 
             if (!accessToken) {
+                resetNicknameCache();
                 setNickname(null);
                 return;
             }
 
-            try {
-                const response = await getMyInfo();
-                setNickname(response.result.nickname);
-            } catch {
-                setNickname(null);
-            }
+            const nextNickname = await loadNickname(accessToken);
+            setNickname(nextNickname);
         };
 
         void syncNickname();
 
-        window.addEventListener(AUTH_CHANGE_EVENT, syncNickname);
-        window.addEventListener("storage", syncNickname);
+        const handleAuthChange = () => {
+            resetNicknameCache();
+            void syncNickname();
+        };
+
+        window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+        window.addEventListener("storage", handleAuthChange);
 
         return () => {
-            window.removeEventListener(AUTH_CHANGE_EVENT, syncNickname);
-            window.removeEventListener("storage", syncNickname);
+            window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+            window.removeEventListener("storage", handleAuthChange);
         };
     }, []);
 
@@ -115,6 +157,7 @@ export function Header() {
         }
 
         clearAuthTokens();
+        resetNicknameCache();
         setNickname(null);
         setIsMobileMenuOpen(false);
         router.push("/");
