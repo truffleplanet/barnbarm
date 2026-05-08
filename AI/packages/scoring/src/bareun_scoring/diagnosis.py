@@ -1,0 +1,697 @@
+"""Per-error diagnosis: alignment ops → :class:`DiagnosisTags`.
+
+Combines:
+  - alignment shape (substitute/insert/delete) → :class:`ErrorForm`
+  - phoneme features → :class:`ErrorDomain` + sub-tags
+  - rule_traces from G2P → :class:`PhonologicalProcess` and the
+    `_NONAPPLICATION` flavor of error_domain
+
+This module produces utterance-level diagnoses; L1 signatures (Part II-C)
+are matched separately in :mod:`bareun_feedback.l1_signatures` because
+they need the learner's L1 metadata which `bareun-scoring` shouldn't
+have to know about.
+
+DISTORTION (Part II-A) needs GOP / acoustic scoring and is deliberately
+out of scope for v1 — every form here is one of substitute/insert/delete.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass
+from typing import Literal
+
+from bareun_common.schemas import DiagnosisTags, PhonemeTimestamp, RuleTrace
+from bareun_common.taxonomy import (
+    ConsonantSubdomain,
+    ErrorDomain,
+    ErrorForm,
+    InsertionKind,
+    OmissionPosition,
+    PhonologicalProcess,
+    UtteranceType,
+    VowelSubdomain,
+)
+
+from bareun_scoring.alignment import AlignOp, align_phonemes
+from bareun_scoring.error_events import alignment_to_events
+from bareun_scoring.phoneme_features import (
+    CONSONANTS,
+    DIPHTHONGS,
+    GLIDE_OF,
+    LARYNGEAL_GROUP_OF,
+    LIQUIDS,
+    MONOPHTHONGS,
+    NASALS,
+    SIBILANTS,
+    VOWELS,
+    is_consonant,
+    is_vowel,
+)
+
+
+SyllablePosition = Literal["onset", "nucleus", "coda"]
+
+
+# --- false-positive control thresholds ----------------------------------------
+#
+# Tuned conservatively on the principle that a missed error is recoverable
+# (the learner can re-take), but a wrong diagnosis erodes trust in one shot.
+
+# Below this realized-side posterior, the ASR was visibly uncertain about
+# the token it emitted; any error diagnosed against that emission is more
+# likely to be ASR confusion than learner error. Native FP audit (50
+# zeroth_korean samples) showed posterior=0.5 emissions still produced
+# false positives — bumped from 0.40 to 0.55 to be safer. Calibrate
+# downward when learner data is available.
+DEFAULT_MIN_POSTERIOR: float = 0.55
+
+# Below this canonical count, alignment edit ops are too noisy to trust
+# (a single substitution in a 1-phoneme utterance is 100% PER but says
+# nothing about pronunciation). The whole utterance is skipped.
+MIN_CANONICAL_LEN: int = 3
+
+# If realized length deviates from canonical length by more than this
+# fraction, the utterance is structurally suspect — likely a reading
+# performance issue (cut off, mumbled, restarted) rather than per-phoneme
+# pronunciation errors. Better to surface no diagnosis than wrong ones.
+MAX_LEN_DEVIATION: float = 0.5
+
+# GOP ratio (canonical_posterior / realized_posterior) above which we
+# suppress a substitution diagnosis: ASR was nearly indifferent between
+# canonical and realized, so a categorical "you said X instead of Y" is
+# misleading. Bumped from 0.60 → 0.75 after the native FP audit — a lot
+# of native variation lives in the 0.6-0.75 ratio band where the
+# categorical diff isn't a real pronunciation error. Raise toward 1.0
+# to suppress more aggressively, lower to keep more diagnoses.
+DEFAULT_MAX_GOP_RATIO_SUPPRESS: float = 0.75
+
+# If post-confidence-gate diagnoses cover more than this fraction of the
+# canonical phonemes, ASR alignment is structurally broken (or the audio
+# is far enough off-script that per-phoneme feedback is meaningless).
+# The whole utterance is skipped with a reason. Empirically, native
+# read speech rarely exceeds 10-15% — 0.30 is well above that and
+# below the threshold where every error becomes noise.
+MAX_ERROR_RATE: float = 0.30
+
+
+@dataclass(frozen=True)
+class DiagnosedError:
+    """Tags for a single error op, plus enough context to render feedback."""
+
+    op: AlignOp
+    tags: DiagnosisTags
+    # Position within the canonical syllable (1-indexed initial/medial/coda
+    # or None for inserts that don't sit on a canonical position). Useful
+    # for downstream highlighting; kept here rather than baked into tags
+    # so DiagnosisTags stays the schema documented in Part III.
+    canonical_syllable_index: int | None = None
+    # onset/nucleus/coda for the canonical phoneme at this op (None for
+    # inserts). L1 matchers depend on this — e.g. VI_CODA_LIQUID_LOSS
+    # only fires on coda ll, not onset ll.
+    canonical_syllable_position: SyllablePosition | None = None
+    # ASR posterior at the realized phoneme's emission frame, when
+    # available. Higher = more confident the learner produced the
+    # token we're diagnosing. None for deletions (no realized phoneme).
+    asr_posterior: float | None = None
+    # Canonical phoneme's posterior at the same emission frame
+    # (substitutions only). When close to ``asr_posterior``, the model
+    # was nearly indifferent — the "error" is more likely a phonetic
+    # nuance than a categorical swap. None when GOP wasn't computed.
+    canonical_posterior: float | None = None
+
+
+@dataclass(frozen=True)
+class UtteranceDiagnosis:
+    """Container for one utterance's diagnosis output."""
+
+    events: list  # list[PronErrorEvent]
+    errors: list[DiagnosedError]
+    alignment: list[AlignOp]
+    # When non-None the whole utterance was rejected by a guard before
+    # per-error diagnosis ran. ``errors`` and ``events`` are empty in
+    # that case; callers should surface a message about re-recording
+    # rather than per-phoneme feedback.
+    skipped_reason: str | None = None
+
+
+# --- main entry ---------------------------------------------------------------
+
+
+def diagnose_utterance(
+    *,
+    canonical_phonemes: list[str],
+    realized_phonemes: list[str],
+    realized_timestamps: list[PhonemeTimestamp],
+    canonical_pronunciation: str,
+    rule_traces: list[RuleTrace],
+    realized_posteriors: list[float] | None = None,
+    logits: "np.ndarray | None" = None,
+    emission_frames: list[int] | None = None,
+    vocab: dict[str, int] | None = None,
+    min_posterior: float = DEFAULT_MIN_POSTERIOR,
+    min_canonical_len: int = MIN_CANONICAL_LEN,
+    max_len_deviation: float = MAX_LEN_DEVIATION,
+    max_gop_ratio_suppress: float = DEFAULT_MAX_GOP_RATIO_SUPPRESS,
+    max_error_rate: float = MAX_ERROR_RATE,
+) -> UtteranceDiagnosis:
+    """Run the full Part II-A/II-B tagging pipeline on a single utterance.
+
+    Parameters
+    ----------
+    canonical_phonemes:
+        Target K-SAMPA sequence — the surface form after G2P, not the
+        underlying orthographic form.
+    realized_phonemes:
+        ASR-decoded K-SAMPA sequence the learner produced.
+    realized_timestamps:
+        Per-phoneme timestamps for the realized side; used to anchor
+        ``PronErrorEvent.time``. Must be the same length as
+        ``realized_phonemes`` (and ASR is the source of both).
+    canonical_pronunciation:
+        Surface 한글 string (G2P pronunciation). Used to map RuleTrace
+        ``char_span`` (which is in 한글 character coordinates) to ranges
+        on ``canonical_phonemes``.
+    rule_traces:
+        Phonological rule applications G2P recorded; their ``char_span``
+        identifies which canonical syllables were transformed by each rule.
+    realized_posteriors:
+        ASR posterior of each realized phoneme at its emission frame
+        (length must equal ``realized_phonemes``). Substitutions or
+        insertions whose ASR posterior is below ``min_posterior`` are
+        suppressed — those errors are far more likely to be ASR
+        confusion than learner error. Pass ``None`` to disable the
+        confidence gate (legacy callers).
+    logits, emission_frames, vocab:
+        All three together enable GOP-based suppression: at the
+        emission frame of each substitution, look up the canonical
+        phoneme's posterior; if the ratio canon/realized exceeds
+        ``max_gop_ratio_suppress``, ASR was indifferent and the
+        diagnosis is likely a fine-articulation distortion rather than
+        a categorical error — suppress. Pass any of them as None to
+        skip GOP computation.
+    min_posterior, min_canonical_len, max_len_deviation,
+    max_gop_ratio_suppress:
+        False-positive controls; see the module-level constants for
+        the defaults' rationale. Caller can override per-utterance.
+
+    Returns
+    -------
+    UtteranceDiagnosis with the full ``alignment`` (for callers that
+    want to inspect equal ops too) plus the error stream and per-error
+    diagnosis tags. If a utterance-level guard rejects the input,
+    ``skipped_reason`` is set and the error/event lists are empty.
+    """
+    if len(realized_timestamps) != len(realized_phonemes):
+        raise ValueError(
+            f"realized_phonemes ({len(realized_phonemes)}) and "
+            f"realized_timestamps ({len(realized_timestamps)}) must match"
+        )
+    if realized_posteriors is not None and len(realized_posteriors) != len(
+        realized_phonemes
+    ):
+        raise ValueError(
+            f"realized_posteriors ({len(realized_posteriors)}) and "
+            f"realized_phonemes ({len(realized_phonemes)}) must match"
+        )
+
+    # Utterance-level guards: cheaper to reject the whole thing than to
+    # emit per-phoneme garbage. Empty error/event lists with a reason.
+    skipped = _utterance_guard(
+        canonical_phonemes,
+        realized_phonemes,
+        min_canonical_len=min_canonical_len,
+        max_len_deviation=max_len_deviation,
+    )
+    if skipped is not None:
+        return UtteranceDiagnosis(
+            events=[], errors=[], alignment=[], skipped_reason=skipped
+        )
+
+    ops = align_phonemes(canonical_phonemes, realized_phonemes)
+    events = alignment_to_events(ops, realized_timestamps)
+
+    # Optional GOP-based suppression. Done once per utterance against
+    # the alignment we just produced. Skipped silently if any input is
+    # missing — the per-op gate below treats absent GOP as "no gate".
+    gop_by_align_idx = {}
+    if logits is not None and emission_frames is not None and vocab is not None:
+        from bareun_scoring.confidence import compute_substitution_gop
+
+        gop_by_align_idx = compute_substitution_gop(
+            logits=logits,
+            emission_frames=emission_frames,
+            alignment=ops,
+            vocab=vocab,
+        )
+
+    char_to_phon_range = _build_char_to_phoneme_ranges(canonical_pronunciation)
+    phoneme_to_process = _phoneme_index_to_process(
+        rule_traces, char_to_phon_range, len(canonical_phonemes)
+    )
+    syllable_index_of = _phoneme_index_to_syllable_index(canonical_pronunciation)
+    syllable_position_of = _phoneme_index_to_syllable_position(canonical_pronunciation)
+
+    errors: list[DiagnosedError] = []
+    for ai, op in enumerate(ops):
+        if op.op == "equal":
+            continue
+
+        # ASR confidence at this op's realized side (None for deletions).
+        asr_post = (
+            realized_posteriors[op.real_idx]
+            if (
+                realized_posteriors is not None
+                and op.real_idx is not None
+                and op.real_idx < len(realized_posteriors)
+            )
+            else None
+        )
+
+        # Confidence gate: low-posterior substitutions/insertions are far
+        # more likely ASR confusion than learner error. Suppress them.
+        # Deletions skip this gate — there's no realized phoneme to score,
+        # and a missing-coda diagnosis doesn't depend on ASR's confidence
+        # in a token it didn't emit.
+        if (
+            asr_post is not None
+            and asr_post < min_posterior
+            and op.op in ("substitute", "insert")
+        ):
+            continue
+
+        # GOP gate: when the canonical phoneme's posterior is close to
+        # the realized phoneme's, ASR was indifferent — the categorical
+        # diff is likely articulation drift, not a categorical error.
+        # Only fires for substitutions (insertion has no canonical
+        # counterpart at the same frame; deletion has no emission frame).
+        gop = gop_by_align_idx.get(ai)
+        canon_post: float | None = None
+        if gop is not None:
+            canon_post = gop.canonical_posterior
+            if op.op == "substitute" and gop.ratio >= max_gop_ratio_suppress:
+                continue
+
+        syl = (
+            syllable_index_of[op.canon_idx]
+            if op.canon_idx is not None and op.canon_idx < len(syllable_index_of)
+            else None
+        )
+        pos = (
+            syllable_position_of[op.canon_idx]
+            if op.canon_idx is not None and op.canon_idx < len(syllable_position_of)
+            else None
+        )
+        tags = _diagnose_op(op, phoneme_to_process, pos)
+        errors.append(
+            DiagnosedError(
+                op=op,
+                tags=tags,
+                canonical_syllable_index=syl,
+                canonical_syllable_position=pos,
+                asr_posterior=asr_post,
+                canonical_posterior=canon_post,
+            )
+        )
+
+    # Final guard: too many surviving errors → ASR alignment is broken
+    # (or audio off-script). Empirically a native speaker on a known
+    # script rarely produces more than ~15% per-phoneme error events;
+    # crossing 30% AND ≥3 errors almost always means we should bail
+    # rather than emit garbage. The min-count clause prevents short
+    # utterances (where a single error trivially exceeds 30%) from
+    # being thrown out — those single-error cases are exactly what we
+    # want to surface.
+    if (
+        canonical_phonemes
+        and len(errors) >= 3
+        and len(errors) / len(canonical_phonemes) > max_error_rate
+    ):
+        return UtteranceDiagnosis(
+            events=[],
+            errors=[],
+            alignment=ops,
+            skipped_reason=(
+                f"high error rate ({len(errors)}/{len(canonical_phonemes)} "
+                f"= {len(errors)/len(canonical_phonemes):.0%}) — likely "
+                "ASR misalignment or audio off-script"
+            ),
+        )
+
+    # Filter events to mirror the kept errors. ``events`` and the non-equal
+    # ops are 1:1 in order; we keep an event iff its op survived the gate.
+    kept_keys = {(e.op.canon_idx, e.op.real_idx, e.op.op) for e in errors}
+    filtered_events = [
+        ev
+        for op, ev in zip(
+            (o for o in ops if o.op != "equal"), events, strict=True
+        )
+        if (op.canon_idx, op.real_idx, op.op) in kept_keys
+    ]
+
+    return UtteranceDiagnosis(
+        events=filtered_events, errors=errors, alignment=ops, skipped_reason=None
+    )
+
+
+def _utterance_guard(
+    canonical: list[str],
+    realized: list[str],
+    *,
+    min_canonical_len: int,
+    max_len_deviation: float,
+) -> str | None:
+    """Cheap rejection rules. Returns a reason string when rejected."""
+    if len(canonical) < min_canonical_len:
+        return f"canonical too short ({len(canonical)} phonemes)"
+    if not realized:
+        return "realized empty (no audio?)"
+    longest = max(len(canonical), len(realized))
+    diff = abs(len(canonical) - len(realized)) / longest
+    if diff > max_len_deviation:
+        return (
+            f"length deviation {diff:.0%} (canonical={len(canonical)}, "
+            f"realized={len(realized)}); likely reading-performance issue"
+        )
+    return None
+
+
+# --- per-op diagnosis ---------------------------------------------------------
+
+
+def _diagnose_op(
+    op: AlignOp,
+    phoneme_to_process: list[PhonologicalProcess | None],
+    syllable_position: SyllablePosition | None = None,
+) -> DiagnosisTags:
+    form = _form_of(op)
+
+    process = (
+        phoneme_to_process[op.canon_idx]
+        if op.canon_idx is not None and op.canon_idx < len(phoneme_to_process)
+        else None
+    )
+
+    domain, cons_sub, vowel_sub, omit_pos, ins_kind = _domain_of(
+        op, process, syllable_position
+    )
+
+    return DiagnosisTags(
+        utterance_type=UtteranceType.VALID_ATTEMPT,
+        reading_performance=None,
+        phonological_process=process,
+        error_form=form,
+        error_domain=domain,
+        l1_signature=None,  # filled in by bareun-feedback's L1 matcher
+        omission_position=omit_pos,
+        insertion_kind=ins_kind,
+        consonant_subdomain=cons_sub,
+        vowel_subdomain=vowel_sub,
+    )
+
+
+def _form_of(op: AlignOp) -> ErrorForm:
+    return {
+        "substitute": ErrorForm.SUBSTITUTION,
+        "insert": ErrorForm.INSERTION,
+        "delete": ErrorForm.OMISSION,
+    }[op.op]
+
+
+def _domain_of(
+    op: AlignOp,
+    process: PhonologicalProcess | None,
+    syllable_position: SyllablePosition | None = None,
+) -> tuple[
+    ErrorDomain,
+    ConsonantSubdomain | None,
+    VowelSubdomain | None,
+    OmissionPosition | None,
+    InsertionKind | None,
+]:
+    """Decide error_domain + sub-tags. ``process`` (if non-None) tilts
+    the diagnosis toward `_NONAPPLICATION` — when G2P said a rule should
+    have applied at this canonical position and the learner's surface
+    didn't reflect it, that's the dominant story.
+    """
+    if process is not None:
+        # The rule was *supposed* to apply here and the learner's output
+        # disagrees. Tag as nonapplication regardless of segmental shape.
+        return (ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION, None, None, None, None)
+
+    if op.op == "substitute":
+        return _domain_for_substitute(op)
+    if op.op == "delete":
+        return _domain_for_delete(op, syllable_position)
+    if op.op == "insert":
+        return _domain_for_insert(op)
+    raise AssertionError(f"unhandled op: {op.op}")  # pragma: no cover
+
+
+def _domain_for_substitute(
+    op: AlignOp,
+) -> tuple[
+    ErrorDomain,
+    ConsonantSubdomain | None,
+    VowelSubdomain | None,
+    OmissionPosition | None,
+    InsertionKind | None,
+]:
+    canon, real = op.canon, op.realized
+    assert canon is not None and real is not None
+
+    canon_c, canon_v = is_consonant(canon), is_vowel(canon)
+    real_c, real_v = is_consonant(real), is_vowel(real)
+
+    if canon_c and real_c:
+        return (ErrorDomain.SEGMENTAL_CONSONANT, _consonant_subdomain(canon, real),
+                None, None, None)
+    if canon_v and real_v:
+        return (ErrorDomain.SEGMENTAL_VOWEL, None, _vowel_subdomain(canon, real),
+                None, None)
+    # C↔V swap is a rare edit-distance artifact (or a true CV-syllable
+    # restructuring in heavy L1 interference). Tag as syllable structure.
+    return (ErrorDomain.SUPRASEGMENTAL_SYLLABLE_STRUCTURE, None, None, None, None)
+
+
+def _consonant_subdomain(canon: str, real: str) -> ConsonantSubdomain | None:
+    if canon in LARYNGEAL_GROUP_OF and real in LARYNGEAL_GROUP_OF:
+        # Same triplet (e.g. k0↔kk↔kh) — canonical 3-way confusion.
+        if LARYNGEAL_GROUP_OF[canon] == LARYNGEAL_GROUP_OF[real]:
+            return ConsonantSubdomain.LARYNGEAL_3WAY
+    if canon in SIBILANTS and real in SIBILANTS:
+        return ConsonantSubdomain.SIBILANT
+    if canon in LIQUIDS or real in LIQUIDS:
+        return ConsonantSubdomain.LIQUID_VARIANT
+    return None
+
+
+def _vowel_subdomain(canon: str, real: str) -> VowelSubdomain | None:
+    if canon in MONOPHTHONGS and real in MONOPHTHONGS:
+        return VowelSubdomain.MONOPHTHONG
+    if canon in DIPHTHONGS or real in DIPHTHONGS:
+        return VowelSubdomain.DIPHTHONG_GLIDE
+    return VowelSubdomain.VOWEL_QUALITY
+
+
+def _domain_for_delete(
+    op: AlignOp,
+    syllable_position: SyllablePosition | None = None,
+) -> tuple[
+    ErrorDomain,
+    ConsonantSubdomain | None,
+    VowelSubdomain | None,
+    OmissionPosition | None,
+    InsertionKind | None,
+]:
+    assert op.canon is not None
+    if is_consonant(op.canon):
+        omit = (
+            OmissionPosition.INITIAL_OMISSION
+            if syllable_position == "onset"
+            else OmissionPosition.CODA_OMISSION
+            if syllable_position == "coda"
+            else OmissionPosition.CODA_OMISSION
+        )
+        return (ErrorDomain.SEGMENTAL_CONSONANT, None, None, omit, None)
+    return (ErrorDomain.SEGMENTAL_VOWEL, None, None,
+            OmissionPosition.MEDIAL_OMISSION, None)
+
+
+def _domain_for_insert(
+    op: AlignOp,
+) -> tuple[
+    ErrorDomain,
+    ConsonantSubdomain | None,
+    VowelSubdomain | None,
+    OmissionPosition | None,
+    InsertionKind | None,
+]:
+    assert op.realized is not None
+    if is_vowel(op.realized):
+        # Vowel epenthesis: Japanese-style open-syllable repair — the
+        # poster-child for SUPRASEGMENTAL_SYLLABLE_STRUCTURE.
+        kind = (
+            InsertionKind.GLIDE_INSERTION
+            if op.realized in GLIDE_OF
+            else InsertionKind.VOWEL_EPENTHESIS
+        )
+        return (ErrorDomain.SUPRASEGMENTAL_SYLLABLE_STRUCTURE, None, None, None, kind)
+    return (ErrorDomain.SEGMENTAL_CONSONANT, None, None, None,
+            InsertionKind.CONSONANT_INSERTION)
+
+
+# --- char_span ↔ phoneme index mapping ---------------------------------------
+
+
+def _build_char_to_phoneme_ranges(pronunciation: str) -> list[tuple[int, int]]:
+    """For each character in ``pronunciation``, return ``(phon_start, phon_end)``.
+
+    Hangul syllables decompose to 2 (initial+medial) or 3 (with coda)
+    K-SAMPA phonemes, except initial ㅇ which is silent (no onset
+    phoneme emitted). Non-Hangul characters get an empty range.
+
+    The returned list aligns 1:1 with ``pronunciation`` (string index)
+    so a RuleTrace's ``char_span = (s, e)`` half-open range translates
+    to ``(ranges[s][0], ranges[e-1][1])`` on the phoneme axis.
+    """
+    nfd = unicodedata.normalize("NFD", pronunciation)
+
+    # Walk the NFD string, accumulating phoneme count per source character.
+    # The original (composed) string may differ in length from NFD, so we
+    # rebuild iteratively by counting NFD codepoints belonging to each
+    # composed character.
+    out: list[tuple[int, int]] = []
+    cursor = 0  # phoneme cursor
+    nfd_idx = 0
+    for ch in pronunciation:
+        cp = ord(ch)
+        if 0xAC00 <= cp <= 0xD7A3:
+            # Composed Hangul syllable. NFD splits it into 2 or 3 codepoints.
+            n_jamo = 3 if (cp - 0xAC00) % 28 != 0 else 2
+            phons = 0
+            for _ in range(n_jamo):
+                if nfd_idx >= len(nfd):
+                    break
+                jc = nfd[nfd_idx]
+                jcp = ord(jc)
+                nfd_idx += 1
+                # Initial ㅇ is silent; nuclei always count; codas always count.
+                if 0x1100 <= jcp <= 0x1112:
+                    if jc != "ᄋ":
+                        phons += 1
+                elif 0x1161 <= jcp <= 0x1175:
+                    phons += 1
+                elif 0x11A8 <= jcp <= 0x11C2:
+                    phons += 1
+            out.append((cursor, cursor + phons))
+            cursor += phons
+        else:
+            # Non-Hangul (space, punctuation, latin). Skip in NFD too.
+            # Most decompose to themselves so nfd_idx and the source char
+            # advance together.
+            if nfd_idx < len(nfd) and nfd[nfd_idx] == ch:
+                nfd_idx += 1
+            out.append((cursor, cursor))
+    return out
+
+
+def _phoneme_index_to_process(
+    rule_traces: list[RuleTrace],
+    char_to_phon: list[tuple[int, int]],
+    n_phonemes: int,
+) -> list[PhonologicalProcess | None]:
+    """Project every RuleTrace's char_span onto the phoneme axis.
+
+    Later traces win for overlapping ranges (matches g2pk2's "last rule
+    applied is the most recent surface change" intuition). Phonemes not
+    covered by any trace stay None.
+    """
+    out: list[PhonologicalProcess | None] = [None] * n_phonemes
+    for trace in rule_traces:
+        # Forward map RuleTrace.rule_id (which holds PhonologicalProcess.value)
+        # to the enum.
+        try:
+            proc = PhonologicalProcess(trace.rule_id)
+        except ValueError:
+            continue
+        cs, ce = trace.char_span
+        if cs >= ce or cs >= len(char_to_phon):
+            continue
+        ce = min(ce, len(char_to_phon))
+        phon_s = char_to_phon[cs][0]
+        phon_e = char_to_phon[ce - 1][1]
+        for pi in range(phon_s, min(phon_e, n_phonemes)):
+            out[pi] = proc
+    return out
+
+
+def _phoneme_index_to_syllable_index(pronunciation: str) -> list[int]:
+    """For each canonical phoneme index, the 0-based Hangul syllable it belongs to.
+
+    Used by feedback to render highlight spans and choose example words.
+    Non-Hangul characters don't contribute phonemes and don't advance the
+    syllable counter.
+    """
+    char_to_phon = _build_char_to_phoneme_ranges(pronunciation)
+    if not char_to_phon:
+        return []
+    total_phons = char_to_phon[-1][1] if char_to_phon else 0
+    out = [0] * total_phons
+    syl_idx = 0
+    for ch, (s, e) in zip(pronunciation, char_to_phon, strict=True):
+        if e == s:
+            continue
+        for pi in range(s, e):
+            out[pi] = syl_idx
+        cp = ord(ch)
+        if 0xAC00 <= cp <= 0xD7A3:
+            syl_idx += 1
+    return out
+
+
+def _phoneme_index_to_syllable_position(pronunciation: str) -> list[SyllablePosition]:
+    """For each canonical phoneme index, label it onset / nucleus / coda.
+
+    Walks the NFD decomposition: initial ㅇ contributes no phoneme, so a
+    bare CV syllable yields ['onset', 'nucleus'] of length 2 even though
+    the source had three NFD codepoints. CVC syllables yield three.
+    """
+    nfd = unicodedata.normalize("NFD", pronunciation)
+    out: list[SyllablePosition] = []
+    nfd_idx = 0
+    for ch in pronunciation:
+        cp = ord(ch)
+        if not (0xAC00 <= cp <= 0xD7A3):
+            # Non-Hangul: NFD char usually decomposes to itself; skip.
+            if nfd_idx < len(nfd) and nfd[nfd_idx] == ch:
+                nfd_idx += 1
+            continue
+        n_jamo = 3 if (cp - 0xAC00) % 28 != 0 else 2
+        for slot in range(n_jamo):
+            if nfd_idx >= len(nfd):
+                break
+            jc = nfd[nfd_idx]
+            jcp = ord(jc)
+            nfd_idx += 1
+            if 0x1100 <= jcp <= 0x1112:
+                if jc != "ᄋ":
+                    out.append("onset")
+            elif 0x1161 <= jcp <= 0x1175:
+                out.append("nucleus")
+            elif 0x11A8 <= jcp <= 0x11C2:
+                out.append("coda")
+            _ = slot  # silence unused-loop-var
+    return out
+
+
+# Suppress unused-import lint: NASALS / VOWELS exported for downstream
+# consumers (feedback module's L1 matchers); referenced via module attr.
+_ = (NASALS, VOWELS, CONSONANTS)
+
+
+__all__ = [
+    "DiagnosedError",
+    "UtteranceDiagnosis",
+    "diagnose_utterance",
+]
