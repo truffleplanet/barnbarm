@@ -70,7 +70,7 @@ deviations show up as silent PER regressions, not exceptions:
 
 Browser-recorded audio (MediaRecorder webm/opus) must be decoded +
 resampled to 16 kHz mono WAV before reaching `transcribe()`. The demo
-page (`scripts/asr_demo_static/index.html`) does this client-side via
+page (`scripts/demo_static/index.html`) does this client-side via
 `OfflineAudioContext` — the same pattern can be lifted for the production
 upload flow.
 
@@ -184,7 +184,7 @@ team before importing.
 
 - **Empty `phoneme_tokens` despite audible speech** — most often
   blank-collapse on a model that didn't finish training. Verify via the
-  demo server (`scripts/asr_demo_server.py`) that the same checkpoint
+  demo server (`scripts/ai_demo_server.py`) that the same checkpoint
   produces a full sequence on the val set; if it does there but not in
   service, inspect the audio path (sample rate, dtype, normalization).
 - **Garbled tokens that don't match the audio** — most often wrong
@@ -202,4 +202,4 @@ team before importing.
 - `AI/packages/common/src/bareun_common/schemas.py` — `ASRResult`
 - `AI/packages/common/src/bareun_common/audio.py` — `load_wav`,
   `normalize`
-- `AI/scripts/asr_demo_server.py` — reference HTTP wrapper
+- `AI/scripts/ai_demo_server.py` — reference HTTP wrapper (Phase 0+, Bareun AI 종합 데모)
