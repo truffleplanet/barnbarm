@@ -30,7 +30,7 @@ export async function getSpeechRecord(jobId: string) {
 }
 
 function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult {
-    return typeof result === "object" && result !== null && "result" in result && Array.isArray(result.result);
+    return Array.isArray(result);
 }
 
 function isPendingStatus(result: SpeechRecordResult): boolean {

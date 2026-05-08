@@ -200,7 +200,7 @@ export default function SpeechPageClient() {
                 },
             });
 
-            setPronunciationResults(finalResult.result);
+            setPronunciationResults(finalResult);
             setEvaluationStatusText("발음 분석이 완료됐어요.");
             handleConfirmRecording();
         } catch (error) {

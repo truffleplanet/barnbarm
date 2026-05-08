@@ -27,8 +27,6 @@ export interface SpeechRecordPendingResult {
     status: SpeechRecordProcessingStatus;
 }
 
-export interface SpeechRecordCompletedResult {
-    result: PronunciationResultItem[];
-}
+export type SpeechRecordCompletedResult = PronunciationResultItem[];
 
 export type SpeechRecordResult = SpeechRecordPendingResult | SpeechRecordCompletedResult | string;
