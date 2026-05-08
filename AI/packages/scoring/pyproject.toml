@@ -5,7 +5,8 @@ description = "CTC forced alignment + GOP-AF scoring — per-phoneme scores and 
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "bareun-common[tracking]",
-    # torch / torchaudio added when implementation starts.
+    "jiwer>=3.0",  # phoneme-level edit-distance alignment (Part II diagnosis)
+    # torch / torchaudio added when GOP scoring lands.
 ]
 
 [build-system]

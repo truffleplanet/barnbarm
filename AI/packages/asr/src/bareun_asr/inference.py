@@ -47,6 +47,7 @@ from bareun_common.schemas import ASRResult, PhonemeTimestamp
 from bareun_asr.decoding import (
     SPECIAL_TOKENS,
     ctc_greedy_decode_with_frames,
+    emission_posteriors,
 )
 
 
@@ -58,6 +59,28 @@ class TranscribeOptions:
     # ASRResult.logits_path will be empty. Scoring downstream needs them
     # so callers in that path should set this.
     save_logits_to: Path | None = None
+
+
+@dataclass(frozen=True)
+class TranscribeOutput:
+    """Full per-call output for callers that need the raw model state.
+
+    Returned by :meth:`PhonemeRecognizer.transcribe_full`. ``result`` is
+    the same :class:`ASRResult` that ``transcribe()`` returns;
+    ``logits`` and ``emission_frames`` give scoring code enough to
+    compute GOP-style confidence on the canonical phoneme without going
+    through disk. They're surfaced separately from ASRResult on purpose:
+    ASRResult is a serializable Pydantic shape consumed by BE/FE and
+    must stay JSON-friendly; ndarrays don't fit that contract.
+    """
+
+    result: "ASRResult"
+    # Raw (T, V) CTC logits — pre-softmax. Scoring computes posteriors
+    # itself so the diagnosis stays in lock-step with the model snapshot.
+    logits: "np.ndarray"
+    # Frame index of each non-special emission in `result.phoneme_tokens`.
+    # Same length as `result.phoneme_tokens` and `result.phoneme_posteriors`.
+    emission_frames: list[int]
 
 
 class PhonemeRecognizer:
@@ -156,6 +179,27 @@ class PhonemeRecognizer:
     # Inference
     # ------------------------------------------------------------------
 
+    def transcribe_full(
+        self,
+        audio: np.ndarray,
+        *,
+        sample_rate: int | None = None,
+        options: TranscribeOptions | None = None,
+    ) -> TranscribeOutput:
+        """Run :meth:`transcribe` but also return raw logits + emission frames.
+
+        Use when you need to compute scoring (GOP-style canonical
+        posterior at the same frame an emission landed on). The caller
+        gets the same :class:`ASRResult` plus the (T, V) logit matrix
+        and the frame index for each retained phoneme token.
+        """
+        result, logits_np, kept_frames = self._transcribe_impl(
+            audio, sample_rate=sample_rate, options=options
+        )
+        return TranscribeOutput(
+            result=result, logits=logits_np, emission_frames=kept_frames
+        )
+
     def transcribe(
         self,
         audio: np.ndarray,
@@ -169,6 +213,24 @@ class PhonemeRecognizer:
         to ``self.sample_rate``; mismatched SR raises rather than
         silently resamples (we want the caller to be explicit about
         format conversions, matching training).
+        """
+        result, _logits, _frames = self._transcribe_impl(
+            audio, sample_rate=sample_rate, options=options
+        )
+        return result
+
+    def _transcribe_impl(
+        self,
+        audio: np.ndarray,
+        *,
+        sample_rate: int | None = None,
+        options: TranscribeOptions | None = None,
+    ) -> tuple[ASRResult, np.ndarray, list[int]]:
+        """Shared body for :meth:`transcribe` and :meth:`transcribe_full`.
+
+        Returns ``(result, logits_np, kept_frames)`` where ``kept_frames``
+        is the per-token emission frame list, filtered to non-special
+        tokens in lock-step with ``result.phoneme_tokens``.
         """
         sr = sample_rate if sample_rate is not None else self.sample_rate
         if sr != self.sample_rate:
@@ -190,10 +252,8 @@ class PhonemeRecognizer:
         )
         input_values = inputs.input_values.to(self.device)
 
-        t0 = time.time()
         with torch.no_grad():
             logits = self.model(input_values).logits
-        inference_ms = int((time.time() - t0) * 1000)
 
         # logits: (1, T, V)
         logits_np = logits[0].detach().cpu().float().numpy()
@@ -204,22 +264,37 @@ class PhonemeRecognizer:
 
         timestamps = self._frames_to_timestamps(token_ids, frames, audio_len=len(audio_norm))
 
+        # Posteriors are computed against ALL emissions (including specials),
+        # then filtered down in the same pass that builds phoneme_tokens so
+        # the lists stay length-aligned.
+        all_posteriors = emission_posteriors(logits_np, token_ids, frames)
+        kept_tokens: list[str] = []
+        kept_posteriors: list[float] = []
+        kept_frames: list[int] = []
+        for tok_id, frame_idx, post in zip(
+            token_ids, frames, all_posteriors, strict=True
+        ):
+            tok = self.id2tok[int(tok_id)]
+            if tok in SPECIAL_TOKENS:
+                continue
+            kept_tokens.append(tok)
+            kept_posteriors.append(post)
+            kept_frames.append(int(frame_idx))
+
         logits_path_str = ""
         if opts.save_logits_to is not None:
             opts.save_logits_to.parent.mkdir(parents=True, exist_ok=True)
             np.save(opts.save_logits_to, logits_np)
             logits_path_str = str(opts.save_logits_to)
 
-        return ASRResult(
-            phoneme_tokens=[
-                self.id2tok[int(i)]
-                for i in token_ids
-                if self.id2tok[int(i)] not in SPECIAL_TOKENS
-            ],
+        result = ASRResult(
+            phoneme_tokens=kept_tokens,
             logits_path=logits_path_str,
             timestamps=timestamps,
             vocab_version=self.vocab_version,
+            phoneme_posteriors=kept_posteriors,
         )
+        return result, logits_np, kept_frames
 
     def transcribe_path(
         self,

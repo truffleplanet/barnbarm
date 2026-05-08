@@ -1,0 +1,169 @@
+"""End-to-end builder tests: diagnosis → FeedbackResult."""
+
+from __future__ import annotations
+
+from bareun_common.schemas import PhonemeTimestamp
+from bareun_common.taxonomy import L1, L1Signature, PhonologicalProcess
+from bareun_scoring.diagnosis import diagnose_utterance
+
+from bareun_feedback import attach_l1_signatures, build_feedback
+
+
+def _ts(seq: list[str]) -> list[PhonemeTimestamp]:
+    return [
+        PhonemeTimestamp(phoneme=p, start=i * 0.05, end=(i + 1) * 0.05)
+        for i, p in enumerate(seq)
+    ]
+
+
+def test_l1_signature_message_picks_targeted_template():
+    diag = diagnose_utterance(
+        canonical_phonemes=["t0", "aa", "ll", "k0", "ii"],
+        realized_phonemes=["t0", "aa", "k0", "ii"],
+        realized_timestamps=_ts(["t0", "aa", "k0", "ii"]),
+        canonical_pronunciation="달기",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달기")
+    assert len(fb.messages) == 1
+    msg = fb.messages[0]
+    # Should reference the targeted Vietnamese ㄹ feedback, not the generic.
+    assert "ㄹ" in msg.text
+    assert "베트남어" in msg.text or "종성" in msg.text
+    # OMISSION → warn (re-take prompted).
+    assert msg.severity == "warn"
+
+
+def test_highlight_indexes_input_text():
+    diag = diagnose_utterance(
+        canonical_phonemes=["t0", "aa", "ll", "k0", "ii"],
+        realized_phonemes=["t0", "aa", "k0", "ii"],
+        realized_timestamps=_ts(["t0", "aa", "k0", "ii"]),
+        canonical_pronunciation="달기",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달기")
+    assert len(fb.highlights) == 1
+    hl = fb.highlights[0]
+    # ㄹ omission landed on syllable 0 ("달") of input "달기".
+    assert hl.char_start == 0
+    assert hl.char_end == 1
+    assert hl.kind == "missing"
+
+
+def test_drill_returned_with_canonical_realized_pair():
+    diag = diagnose_utterance(
+        canonical_phonemes=["t0", "aa", "ll", "k0", "ii"],
+        realized_phonemes=["t0", "aa", "k0", "ii"],
+        realized_timestamps=_ts(["t0", "aa", "k0", "ii"]),
+        canonical_pronunciation="달기",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달기")
+    assert len(fb.drills) == 1
+    drill = fb.drills[0]
+    assert drill.canonical == "ㄹ"
+    assert drill.realized == "(없음)"
+    assert "달" in drill.example_words
+
+
+def test_phonological_process_template_when_l1_misses():
+    """Process-level template fires when no L1 signature matched."""
+    # Plain process diagnosis (not a known L1 signature pattern).
+    from bareun_common.schemas import RuleTrace
+
+    canon = ["k0", "uu", "ng", "mm", "uu", "ll"]
+    real = ["k0", "uu", "k0", "mm", "uu", "ll"]  # 비음화 미적용
+    rule_traces = [
+        RuleTrace(
+            rule_id=PhonologicalProcess.NASALIZATION.value,
+            name="비음화",
+            before="국물",
+            after="궁물",
+            char_span=(0, 1),
+        )
+    ]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="궁물",
+        rule_traces=rule_traces,
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)  # no VI sig fires here
+    fb = build_feedback(errors=enriched, input_text="국물")
+    assert len(fb.messages) == 1
+    assert "비음화" in fb.messages[0].text
+    assert fb.highlights[0].kind == "rule_applied"
+
+
+def test_generic_fallback_when_neither_l1_nor_process_matches():
+    """ㅎ → ㅋ in onset is neither a known L1 sig (no triplet for hh) nor
+    a phonological process — generic SEGMENTAL_CONSONANT/SUBSTITUTION fires."""
+    canon = ["hh", "aa", "nn", "uu", "ll"]
+    real = ["k0", "aa", "nn", "uu", "ll"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="하늘",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.ZH)  # no match
+    fb = build_feedback(errors=enriched, input_text="하늘")
+    assert len(fb.messages) == 1
+    assert "ㅎ" in fb.messages[0].text
+    assert "ㄱ" in fb.messages[0].text
+
+
+def test_drill_dedupe_within_utterance():
+    """Same L1 signature firing twice → one drill, not two."""
+    canon = ["t0", "aa", "ll", "mm", "uu", "ll"]  # 달물
+    real = ["t0", "aa", "mm", "uu"]  # 두 번 ㄹ 탈락
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="달물",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달물")
+    # Two errors → two messages + two highlights, but a single drill entry
+    # for the dominant VI_CODA_LIQUID_LOSS pattern.
+    assert len(fb.messages) >= 1
+    assert len(fb.drills) == 1
+
+
+def test_no_errors_returns_empty_feedback():
+    diag = diagnose_utterance(
+        canonical_phonemes=["k0", "uu", "ng", "mm", "uu", "ll"],
+        realized_phonemes=["k0", "uu", "ng", "mm", "uu", "ll"],
+        realized_timestamps=_ts(["k0", "uu", "ng", "mm", "uu", "ll"]),
+        canonical_pronunciation="궁물",
+        rule_traces=[],
+    )
+    fb = build_feedback(errors=diag.errors, input_text="국물")
+    assert fb.messages == []
+    assert fb.highlights == []
+    assert fb.drills == []
+
+
+def test_severity_high_confidence_substitution_is_warn():
+    canon = ["k0", "uu", "ll", "mm", "ii"]
+    real = ["kh", "uu", "ll", "mm", "ii"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="굴미",
+        rule_traces=[],
+        realized_posteriors=[0.95, 0.95, 0.95, 0.95, 0.95],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.JA)
+    fb = build_feedback(errors=enriched, input_text="굴미")
+    assert len(fb.messages) == 1
+    assert fb.messages[0].severity == "warn"

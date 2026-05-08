@@ -197,6 +197,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ai-demo = [
+    { name = "bareun-asr", extra = ["demo"] },
+    { name = "bareun-g2p", extra = ["frontend"] },
+    { name = "faster-whisper" },
+]
 asr-demo = [
     { name = "bareun-asr", extra = ["demo"] },
 ]
@@ -214,17 +219,20 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "bareun-asr", extras = ["demo"], marker = "extra == 'ai-demo'", editable = "packages/asr" },
     { name = "bareun-asr", extras = ["demo"], marker = "extra == 'asr-demo'", editable = "packages/asr" },
     { name = "bareun-asr", extras = ["training"], editable = "packages/asr" },
     { name = "bareun-common", editable = "packages/common" },
     { name = "bareun-conversation", editable = "packages/conversation" },
     { name = "bareun-feedback", editable = "packages/feedback" },
     { name = "bareun-g2p", editable = "packages/g2p" },
+    { name = "bareun-g2p", extras = ["frontend"], marker = "extra == 'ai-demo'", editable = "packages/g2p" },
     { name = "bareun-scoring", editable = "packages/scoring" },
     { name = "bareun-tts", editable = "packages/tts" },
     { name = "bareun-tts", extras = ["api-google", "oss-mms", "eval", "frontend"], marker = "extra == 'tts-pilot'", editable = "packages/tts" },
+    { name = "faster-whisper", marker = "extra == 'ai-demo'", specifier = ">=1.0" },
 ]
-provides-extras = ["tts-pilot", "asr-demo"]
+provides-extras = ["tts-pilot", "asr-demo", "ai-demo"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -323,10 +331,14 @@ version = "0.0.0"
 source = { editable = "packages/feedback" }
 dependencies = [
     { name = "bareun-common", extra = ["tracking"] },
+    { name = "bareun-scoring" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "bareun-common", extras = ["tracking"], editable = "packages/common" }]
+requires-dist = [
+    { name = "bareun-common", extras = ["tracking"], editable = "packages/common" },
+    { name = "bareun-scoring", editable = "packages/scoring" },
+]
 
 [[package]]
 name = "bareun-g2p"
@@ -336,8 +348,19 @@ dependencies = [
     { name = "bareun-common", extra = ["tracking"] },
 ]
 
+[package.optional-dependencies]
+frontend = [
+    { name = "g2pk2" },
+    { name = "python-mecab-ko" },
+]
+
 [package.metadata]
-requires-dist = [{ name = "bareun-common", extras = ["tracking"], editable = "packages/common" }]
+requires-dist = [
+    { name = "bareun-common", extras = ["tracking"], editable = "packages/common" },
+    { name = "g2pk2", marker = "extra == 'frontend'", specifier = ">=0.0.3" },
+    { name = "python-mecab-ko", marker = "extra == 'frontend'", specifier = ">=1.3" },
+]
+provides-extras = ["frontend"]
 
 [[package]]
 name = "bareun-scoring"
@@ -345,10 +368,14 @@ version = "0.0.0"
 source = { editable = "packages/scoring" }
 dependencies = [
     { name = "bareun-common", extra = ["tracking"] },
+    { name = "jiwer" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "bareun-common", extras = ["tracking"], editable = "packages/common" }]
+requires-dist = [
+    { name = "bareun-common", extras = ["tracking"], editable = "packages/common" },
+    { name = "jiwer", specifier = ">=3.0" },
+]
 
 [[package]]
 name = "bareun-tts"
@@ -356,6 +383,7 @@ version = "0.0.0"
 source = { editable = "packages/tts" }
 dependencies = [
     { name = "bareun-common", extra = ["tracking"] },
+    { name = "bareun-g2p" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
 ]
@@ -373,8 +401,7 @@ eval = [
     { name = "jiwer" },
 ]
 frontend = [
-    { name = "g2pk2" },
-    { name = "python-mecab-ko" },
+    { name = "bareun-g2p", extra = ["frontend"] },
 ]
 oss-mms = [
     { name = "scipy" },
@@ -393,12 +420,11 @@ oss-supertonic = [
     { name = "supertonic" },
 ]
 pilot = [
+    { name = "bareun-g2p", extra = ["frontend"] },
     { name = "faster-whisper" },
-    { name = "g2pk2" },
     { name = "google-cloud-texttospeech" },
     { name = "jiwer" },
     { name = "numpy" },
-    { name = "python-mecab-ko" },
     { name = "soundfile" },
     { name = "supertonic" },
 ]
@@ -406,15 +432,15 @@ pilot = [
 [package.metadata]
 requires-dist = [
     { name = "bareun-common", extras = ["tracking"], editable = "packages/common" },
+    { name = "bareun-g2p", editable = "packages/g2p" },
+    { name = "bareun-g2p", extras = ["frontend"], marker = "extra == 'frontend'", editable = "packages/g2p" },
     { name = "bareun-tts", extras = ["api-google", "oss-supertonic", "eval", "frontend"], marker = "extra == 'pilot'", editable = "packages/tts" },
     { name = "dashscope", marker = "extra == 'api-qwen'", specifier = ">=1.20" },
     { name = "faster-whisper", marker = "extra == 'eval'", specifier = ">=1.0" },
-    { name = "g2pk2", marker = "extra == 'frontend'", specifier = ">=0.0.3" },
     { name = "google-cloud-texttospeech", marker = "extra == 'api-google'", specifier = ">=2.16" },
     { name = "jiwer", marker = "extra == 'eval'", specifier = ">=3.0" },
     { name = "numpy", marker = "extra == 'oss-supertonic'", specifier = ">=1.26" },
     { name = "pydantic-settings", specifier = ">=2.1" },
-    { name = "python-mecab-ko", marker = "extra == 'frontend'", specifier = ">=1.3" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "qwen-tts", marker = "extra == 'oss-qwen'", specifier = ">=0.1" },
     { name = "requests", marker = "extra == 'api-qwen'", specifier = ">=2.31" },

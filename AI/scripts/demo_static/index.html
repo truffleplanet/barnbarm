@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>바른발음 · AI 종합 데모</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      max-width: 1100px;
+      margin: 2em auto;
+      padding: 0 1em 4em;
+      color: #1f2328;
+    }
+    h1 { margin: 0 0 .2em; }
+    .subtitle { color: #57606a; margin: 0 0 1.2em; font-size: 14px; }
+    label { font-size: 13px; color: #57606a; }
+    select, button, input[type="text"] {
+      font: inherit;
+      padding: 8px 10px;
+      border: 1px solid #d1d9e0;
+      border-radius: 6px;
+      background: #fff;
+    }
+    button { cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    button.recording { background: #c53030; border-color: #c53030; color: #fff; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+    .row > select, .row > input[type="text"] { flex: 1 1 240px; min-width: 200px; }
+    .pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, "Menlo", monospace;
+      background: #ddf4ff;
+      color: #0969da;
+      vertical-align: middle;
+      margin-left: 4px;
+    }
+    .pill.muted { background: #eaeef2; color: #57606a; }
+    .common {
+      background: #fff;
+      border: 1px solid #d1d9e0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 6px;
+    }
+    .common h2 { font-size: 14px; margin: 0 0 8px; color: #57606a; text-transform: uppercase; letter-spacing: .04em; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    @media (min-width: 880px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+    .card {
+      background: #f6f8fa;
+      border: 1px solid #d1d9e0;
+      border-radius: 8px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 180px;
+    }
+    .card h2 {
+      margin: 0 0 .25em;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card .desc { color: #57606a; font-size: 12px; margin-bottom: 10px; }
+    .card.placeholder { opacity: .55; }
+    .card.placeholder .body { font-style: italic; color: #8b949e; font-size: 13px; }
+    .phoneme {
+      font-family: ui-monospace, SFMono-Regular, "Menlo", monospace;
+      font-size: 16px;
+      word-break: break-word;
+      line-height: 1.5;
+      margin: 4px 0;
+    }
+    .phoneme .label { color: #57606a; font-weight: 600; margin-right: 6px; }
+    .metrics {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 2px 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #d1d9e0;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, "Menlo", monospace;
+    }
+    .metrics .k { color: #8b949e; }
+    .metrics .v { color: #1f2328; }
+    .empty { color: #8b949e; font-style: italic; }
+    .status { color: #57606a; font-size: 13px; min-height: 18px; }
+    .footer-info {
+      color: #8b949e;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, "Menlo", monospace;
+      margin-top: 14px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <h1>바른발음 · AI 종합 데모</h1>
+  <p class="subtitle">
+    Korean pronunciation pipeline — Phoneme ASR / G2P / TTS / STT 한 페이지에서 비교.
+    16 kHz 모노 + peak −3 dBFS 정규화.
+    <span id="serverDevice" class="pill">device …</span>
+    <span id="serverMem" class="pill muted">RSS …</span>
+  </p>
+
+  <div class="common">
+    <h2>입력</h2>
+    <div class="row">
+      <button id="recordBtn" class="primary">🎙 녹음 시작</button>
+      <button id="playBtn" disabled>▶ 재생</button>
+      <span id="status" class="status"></span>
+    </div>
+    <div class="row">
+      <label for="textInput" style="min-width: 50px;">텍스트</label>
+      <input id="textInput" type="text" placeholder="예: 국민, 안녕하세요, 한국어 음운 변화" />
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ASR card (Phase 0 — live) -->
+    <div class="card" id="asrCard">
+      <h2>Phoneme ASR <span class="pill">live</span></h2>
+      <div class="desc">wav2vec2 한국어 음소(K-SAMPA). 학습 중인 체크포인트를 골라 같은 녹음에 비교 가능.</div>
+
+      <div class="row">
+        <label for="asrModel" style="min-width: 50px;">모델</label>
+        <select id="asrModel"></select>
+      </div>
+
+      <div class="row">
+        <button id="asrReuseBtn" disabled>↻ 같은 녹음 다시 추론</button>
+      </div>
+
+      <div class="row">
+        <label for="asrRef" style="min-width: 50px;">참조</label>
+        <input id="asrRef" type="text" placeholder="예: aa nn nn yv ng ha ss e yo (선택)" />
+      </div>
+
+      <div id="asrResult" class="body"></div>
+    </div>
+
+    <!-- G2P card (Phase 1 — live) -->
+    <div class="card" id="g2pCard">
+      <h2>G2P <span class="pill">live</span></h2>
+      <div class="desc">한글 텍스트 → g2pk2 발음형 + 자모 분해. 첫 호출은 mecab 사전 로드 1회성.</div>
+      <div class="row">
+        <button id="g2pBtn" class="primary">↻ 변환</button>
+        <span id="g2pStatus" class="status"></span>
+      </div>
+      <div id="g2pResult" class="body"></div>
+    </div>
+
+    <div class="card placeholder">
+      <h2>TTS <span class="pill muted">Phase 2</span></h2>
+      <div class="desc">한글 텍스트 → 합성 음성 (레퍼런스).</div>
+      <div class="body">텍스트 + 엔진 선택 → 재생 / 다운로드.</div>
+    </div>
+
+    <!-- STT card (Phase 3 — live) -->
+    <div class="card" id="sttCard">
+      <h2>일반 STT (Whisper) <span class="pill">live</span></h2>
+      <div class="desc">faster-whisper 한국어. 단어/문장 단위 인식. 녹음하면 Phoneme ASR과 동시 실행.</div>
+
+      <div class="row">
+        <label for="sttModel" style="min-width: 50px;">모델</label>
+        <select id="sttModel"></select>
+      </div>
+
+      <div class="row">
+        <button id="sttReuseBtn" disabled>↻ 같은 녹음 다시 STT</button>
+      </div>
+
+      <div id="sttResult" class="body"></div>
+    </div>
+
+  </div>
+
+  <div class="footer-info" id="footerInfo"></div>
+
+  <script>
+    const $asrModel = document.getElementById('asrModel');
+    const $rec = document.getElementById('recordBtn');
+    const $play = document.getElementById('playBtn');
+    const $reuse = document.getElementById('asrReuseBtn');
+    const $status = document.getElementById('status');
+    const $asrResult = document.getElementById('asrResult');
+    const $asrRef = document.getElementById('asrRef');
+    const $serverDevice = document.getElementById('serverDevice');
+    const $serverMem = document.getElementById('serverMem');
+    const $footer = document.getElementById('footerInfo');
+    const $textInput = document.getElementById('textInput');
+    const $g2pBtn = document.getElementById('g2pBtn');
+    const $g2pStatus = document.getElementById('g2pStatus');
+    const $g2pResult = document.getElementById('g2pResult');
+    const $sttModel = document.getElementById('sttModel');
+    const $sttReuse = document.getElementById('sttReuseBtn');
+    const $sttResult = document.getElementById('sttResult');
+    let g2pFirstCall = true;
+    let sttFirstCall = true;
+
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let audioCtx = null;
+    let lastWavBlob = null;
+    let lastDecodedBuf = null;
+
+    async function refreshInfo() {
+      try {
+        const info = await (await fetch('/api/info')).json();
+        $serverDevice.textContent = `device ${info.device}`;
+        const gpu = info.gpu_allocated_mb;
+        $serverMem.textContent = gpu != null
+          ? `RSS ${info.process_rss_mb} MB · GPU ${gpu.toFixed(0)} MB`
+          : `RSS ${info.process_rss_mb} MB`;
+        const asr = info.modules.asr;
+        const g2p = info.modules.g2p;
+        const stt = info.modules.stt;
+        const parts = [`ASR ckpts ${asr.n_loaded}${asr.loaded_ids.length ? ' [' + asr.loaded_ids.join(', ') + ']' : ''}`];
+        if (g2p.loaded) parts.push(`g2pk2 +${g2p.model_mem_mb} MB · ${g2p.n_calls} calls`);
+        else parts.push('g2pk2 (not loaded)');
+        if (stt.n_loaded > 0) parts.push(`STT ${stt.n_loaded} [${stt.loaded_ids.join(', ')}]`);
+        else parts.push('STT (not loaded)');
+        $footer.textContent = parts.join(' · ');
+      } catch (_) { /* server not ready */ }
+    }
+
+    async function loadModels() {
+      const list = await (await fetch('/api/asr/models')).json();
+      $asrModel.innerHTML = list.map(m => {
+        const tag = m.available
+          ? (m.loaded ? ` · loaded ${m.stats?.model_mem_mb ?? '?'}MB` : '')
+          : ' · ❌ 체크포인트 없음';
+        return `<option value="${m.id}" ${!m.available ? 'disabled' : ''}>${m.label}${tag}</option>`;
+      }).join('');
+    }
+
+    async function loadSttModels() {
+      const list = await (await fetch('/api/stt/models')).json();
+      $sttModel.innerHTML = list.map(m => {
+        const tag = m.loaded
+          ? ` · loaded ${m.stats?.model_mem_mb ?? '?'}MB (${m.stats?.compute_type ?? '?'})`
+          : '';
+        return `<option value="${m.id}">${m.label}${tag}</option>`;
+      }).join('');
+    }
+    refreshInfo();
+    loadModels();
+    loadSttModels();
+
+    $rec.onclick = async () => {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaRecorder = new MediaRecorder(stream);
+          audioChunks = [];
+          mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+          mediaRecorder.onstop = () => stopRecording(stream);
+          mediaRecorder.start();
+          $rec.textContent = '⏹ 정지';
+          $rec.classList.add('recording');
+          $rec.classList.remove('primary');
+          $status.textContent = '녹음 중…';
+        } catch (e) {
+          $status.textContent = '마이크 권한 필요: ' + e.message;
+        }
+      } else {
+        mediaRecorder.stop();
+        $rec.textContent = '🎙 녹음 시작';
+        $rec.classList.remove('recording');
+        $rec.classList.add('primary');
+      }
+    };
+
+    async function stopRecording(stream) {
+      stream.getTracks().forEach(t => t.stop());
+      const mime = mediaRecorder.mimeType || 'audio/webm';
+      const blob = new Blob(audioChunks, { type: mime });
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      try {
+        const buf = await audioCtx.decodeAudioData(await blob.arrayBuffer());
+        lastDecodedBuf = buf;
+        // Resample to 16 kHz mono via OfflineAudioContext (matches training).
+        const off = new OfflineAudioContext(1, Math.ceil(buf.duration * 16000), 16000);
+        const src = off.createBufferSource();
+        src.buffer = buf;
+        src.connect(off.destination);
+        src.start();
+        const rendered = await off.startRendering();
+        lastWavBlob = encodeWav(rendered.getChannelData(0), 16000);
+        $play.disabled = false;
+        $reuse.disabled = false;
+        $sttReuse.disabled = false;
+        $status.textContent = `녹음 완료 (${buf.duration.toFixed(2)}s · ${buf.sampleRate} Hz → 16000 Hz)`;
+        // Fan out the same waveform to ASR (phoneme) and STT (text) in parallel.
+        predictAsr();
+        transcribeStt();
+      } catch (e) {
+        $status.textContent = '오디오 디코드 실패: ' + e.message;
+      }
+    }
+
+    $play.onclick = () => {
+      if (!lastDecodedBuf) return;
+      const src = audioCtx.createBufferSource();
+      src.buffer = lastDecodedBuf;
+      src.connect(audioCtx.destination);
+      src.start();
+    };
+
+    $reuse.onclick = () => predictAsr();
+    $asrModel.onchange = () => { if (lastWavBlob) predictAsr(); };
+    $sttReuse.onclick = () => transcribeStt();
+    $sttModel.onchange = () => { if (lastWavBlob) transcribeStt(); };
+    $g2pBtn.onclick = () => convertG2p();
+    $textInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); convertG2p(); }
+    });
+
+    async function convertG2p() {
+      const text = $textInput.value.trim();
+      if (!text) {
+        $g2pStatus.textContent = '텍스트를 입력하세요';
+        return;
+      }
+      $g2pStatus.textContent = g2pFirstCall
+        ? 'G2P 변환 중… (첫 호출은 mecab 사전 로드로 ~2-5초)'
+        : 'G2P 변환 중…';
+      const t0 = performance.now();
+      let res;
+      try {
+        res = await fetch('/api/g2p/convert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+      } catch (e) {
+        $g2pStatus.textContent = '서버 도달 실패: ' + e.message;
+        return;
+      }
+      const elapsed = Math.round(performance.now() - t0);
+      $g2pStatus.textContent = '';
+      if (!res.ok) {
+        const err = await res.text();
+        $g2pResult.innerHTML = `<div class="phoneme"><b>오류 ${res.status}:</b> ${escapeHtml(err)}</div>`;
+        return;
+      }
+      const data = await res.json();
+      g2pFirstCall = false;
+      const m = data.metrics;
+      const ruleHtml = data.rule_traces.length > 0
+        ? `<div class="phoneme"><span class="label">규칙</span>${data.rule_traces.map(r => escapeHtml(r.name)).join(', ')}</div>`
+        : '';
+      $g2pResult.innerHTML = `
+        <div class="phoneme"><span class="label">표기</span>${escapeHtml(data.text)}</div>
+        <div class="phoneme"><span class="label">발음</span>${escapeHtml(data.pronunciation)}</div>
+        <div class="phoneme"><span class="label">음소</span>${data.k_sampa_seq
+          ? escapeHtml(data.k_sampa_seq)
+          : '<span class="empty">(empty)</span>'}</div>
+        <div class="phoneme"><span class="label">자모</span>${escapeHtml(data.phoneme_seq)}</div>
+        ${ruleHtml}
+        <div class="metrics">
+          <span class="k">변환</span><span class="v">${m.inference_ms} ms (avg ${m.avg_inference_ms} · n=${m.n_calls})</span>
+          <span class="k">왕복</span><span class="v">${elapsed} ms</span>
+          <span class="k">로딩 (1회)</span><span class="v">${m.load_ms ?? '?'} ms</span>
+          <span class="k">모델 메모리</span><span class="v">${m.model_mem_mb ?? '?'} MB</span>
+          <span class="k">음소 개수</span><span class="v">${data.n_phonemes}</span>
+        </div>`;
+      refreshInfo();
+    }
+
+    async function transcribeStt() {
+      if (!lastWavBlob) return;
+      const modelLabel = $sttModel.options[$sttModel.selectedIndex]?.text || '';
+      $sttResult.innerHTML = `<div class="empty">${sttFirstCall
+        ? 'STT 추론 중… (첫 호출은 모델 다운로드/로드로 길어질 수 있음, ~10s+)'
+        : 'STT 추론 중…'}</div>`;
+      const fd = new FormData();
+      fd.append('model_id', $sttModel.value);
+      fd.append('audio', lastWavBlob, 'rec.wav');
+      const t0 = performance.now();
+      let res;
+      try {
+        res = await fetch('/api/stt/transcribe', { method: 'POST', body: fd });
+      } catch (e) {
+        $sttResult.innerHTML = `<div class="phoneme"><b>서버 도달 실패:</b> ${escapeHtml(e.message)}</div>`;
+        return;
+      }
+      const elapsed = Math.round(performance.now() - t0);
+      if (!res.ok) {
+        const err = await res.text();
+        $sttResult.innerHTML = `<div class="phoneme"><b>오류 ${res.status}:</b> ${escapeHtml(err)}</div>`;
+        return;
+      }
+      const data = await res.json();
+      sttFirstCall = false;
+      const m = data.metrics;
+      const hallucinatedNote = data.hallucinated
+        ? `<div class="phoneme"><span class="label">RAW</span><span class="empty">(할루시네이션 감지 → 빈 출력으로 대체) ${escapeHtml(data.raw_text)}</span></div>`
+        : '';
+      $sttResult.innerHTML = `
+        <div class="phoneme"><span class="label">TEXT</span>${data.text
+          ? escapeHtml(data.text)
+          : '<span class="empty">(empty)</span>'}</div>
+        ${hallucinatedNote}
+        <div class="metrics">
+          <span class="k">추론</span><span class="v">${m.inference_ms} ms (avg ${m.avg_inference_ms} · n=${m.n_calls})</span>
+          <span class="k">왕복</span><span class="v">${elapsed} ms</span>
+          <span class="k">RTF</span><span class="v">${m.rtf ?? '?'}</span>
+          <span class="k">로딩 (1회)</span><span class="v">${m.load_ms} ms</span>
+          <span class="k">모델 메모리</span><span class="v">${m.model_mem_mb} MB · ${escapeHtml(m.compute_type)}</span>
+          <span class="k">디바이스</span><span class="v">${escapeHtml(data.device)}</span>
+          <span class="k">오디오</span><span class="v">${data.duration_sec.toFixed(2)}s</span>
+        </div>`;
+      loadSttModels();
+      refreshInfo();
+    }
+
+    async function predictAsr() {
+      if (!lastWavBlob) return;
+      $status.textContent = 'ASR 추론 중…';
+      const fd = new FormData();
+      fd.append('model_id', $asrModel.value);
+      fd.append('audio', lastWavBlob, 'rec.wav');
+      const t0 = performance.now();
+      let res;
+      try {
+        res = await fetch('/api/asr/predict', { method: 'POST', body: fd });
+      } catch (e) {
+        $status.textContent = '서버 도달 실패: ' + e.message;
+        return;
+      }
+      const elapsed = Math.round(performance.now() - t0);
+      $status.textContent = '';
+      if (!res.ok) {
+        const err = await res.text();
+        $asrResult.innerHTML = `<div class="phoneme"><b>오류 ${res.status}:</b> ${escapeHtml(err)}</div>`;
+        return;
+      }
+      const data = await res.json();
+      const ref = $asrRef.value.trim();
+      const m = data.metrics;
+      const peakLine = data.device.startsWith('cuda')
+        ? `+${m.peak_mem_mb} MB (GPU peak)`
+        : `+${m.peak_mem_mb} MB (RSS Δ, 근사)`;
+      $asrResult.innerHTML = `
+        <div class="phoneme"><span class="label">HYP</span>${data.phonemes
+          ? escapeHtml(data.phonemes)
+          : '<span class="empty">(empty — blank-collapse 또는 무음)</span>'}</div>
+        ${ref ? `<div class="phoneme"><span class="label">REF</span>${escapeHtml(ref)}</div>` : ''}
+        <div class="metrics">
+          <span class="k">추론</span><span class="v">${m.inference_ms} ms (avg ${m.avg_inference_ms} · n=${m.n_calls})</span>
+          <span class="k">왕복</span><span class="v">${elapsed} ms</span>
+          <span class="k">로딩 (1회)</span><span class="v">${m.load_ms} ms</span>
+          <span class="k">모델 메모리</span><span class="v">${m.model_mem_mb} MB</span>
+          <span class="k">추론 피크</span><span class="v">${peakLine}</span>
+          <span class="k">디바이스</span><span class="v">${escapeHtml(data.device)}</span>
+          <span class="k">오디오</span><span class="v">${data.duration_sec.toFixed(2)}s · 음소 ${data.n_phonemes}개</span>
+        </div>`;
+      // Refresh model list and server info to reflect new loaded state.
+      loadModels();
+      refreshInfo();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[c]));
+    }
+
+    function encodeWav(samples, sampleRate) {
+      const buf = new ArrayBuffer(44 + samples.length * 2);
+      const v = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE');
+      w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+      v.setUint16(22, 1, true); v.setUint32(24, sampleRate, true);
+      v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true);
+      v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+      let o = 44;
+      for (let i = 0; i < samples.length; i++, o += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return new Blob([buf], { type: 'audio/wav' });
+    }
+  </script>
+</body>
+</html>

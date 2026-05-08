@@ -72,3 +72,34 @@ def ids_to_phoneme_str(
 ) -> str:
     """Space-joined phoneme tokens, special tokens dropped."""
     return " ".join(id2tok[int(i)] for i in ids if id2tok[int(i)] not in skip)
+
+
+def emission_posteriors(
+    logits: Any, token_ids: Sequence[int], frames: Sequence[int]
+) -> list[float]:
+    """Per-emission softmax probability of the argmax token at its frame.
+
+    For each ``(token_id, frame)`` pair, computes
+    ``softmax(logits[frame])[token_id]`` — the model's confidence in
+    that emission. Used downstream to gate diagnoses: a low posterior
+    means the ASR itself was uncertain, so any phoneme-level error
+    we'd diagnose against this output is suspect.
+
+    ``logits`` is expected to be a 2-D numpy array ``(T, V)``; we use
+    a numerically-stable softmax (subtract per-frame max) to avoid
+    overflow on large vocab logits without dragging in scipy.
+    """
+    import numpy as np
+
+    arr = np.asarray(logits)
+    if arr.ndim != 2:
+        raise ValueError(f"expected (T, V) logits, got shape {arr.shape}")
+
+    out: list[float] = []
+    for tok, frame in zip(token_ids, frames, strict=True):
+        row = arr[frame]
+        m = row.max()
+        e = np.exp(row - m)
+        post = float(e[int(tok)] / e.sum())
+        out.append(post)
+    return out

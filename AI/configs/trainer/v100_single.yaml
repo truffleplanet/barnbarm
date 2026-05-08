@@ -17,6 +17,8 @@ max_steps: -1                # -1 → use num_train_epochs
 
 learning_rate: 1.0e-4
 warmup_ratio: 0.1
+# null → HF default 'linear'. Stage 5 ablates 'cosine' / 'inverse_sqrt'.
+lr_scheduler_type: null
 fp16: true                   # NEVER bf16 on Volta
 dataloader_num_workers: 2
 
