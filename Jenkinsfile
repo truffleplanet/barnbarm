@@ -152,17 +152,21 @@ pipeline {
 
     post {
         success {
-            updateGitlabCommitStatus name: 'jenkins', state: 'success'
-            addGitLabMRComment message: '✅ 빌드 성공!'
-            echo '✅ 빌드 성공!'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'success'
+                echo '✅ 빌드 성공!'
+            }
         }
         failure {
-            updateGitlabCommitStatus name: 'jenkins', state: 'failed'
-            addGitLabMRComment message: '❌ 빌드 실패'
-            echo '❌ 빌드 실패'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'failed'
+                echo '❌ 빌드 실패'
+            }
         }
         aborted {
-            updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
+            }
         }
     }
 }
