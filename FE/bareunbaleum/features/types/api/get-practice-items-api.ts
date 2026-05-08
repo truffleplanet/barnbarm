@@ -15,9 +15,9 @@ type PracticeItemsResponse = ApiResponse<PracticeItemResponse[]>;
 export async function getPracticeItems(category: string): Promise<PracticeItem[]> {
     const response = await api.get<PracticeItemsResponse>(PRACTICE_ENDPOINTS.pronunciation, {
         params: {
-            category,
+            pronunciationType: category,
         },
-        auth: false,
+        auth: true,
     });
 
     return response.result.map((item, index) => ({
