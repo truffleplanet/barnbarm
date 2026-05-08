@@ -100,6 +100,25 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  mock-ai-worker:
+    build:
+      context: ../../BE/mock-ai-worker
+      dockerfile: Dockerfile
+    container_name: barnbarm-mock-ai-worker
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${DEV_KAFKA_BOOTSTRAP_SERVERS}
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
 
   api-gateway:
     build:

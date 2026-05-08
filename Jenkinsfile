@@ -72,11 +72,7 @@ pipeline {
                                 git pull origin develop
                                 rm -f Infra/main_api/.env
                                 cp $ENV_FILE Infra/main_api/.env
-                                echo "=== .env before sed (cat -A) ==="
-                                head -5 Infra/main_api/.env | cat -A
                                 sed -i 's/\\r$//' Infra/main_api/.env
-                                echo "=== .env after sed (cat -A) ==="
-                                head -5 Infra/main_api/.env | cat -A
                                 rm -f Infra/main_api/nginx/.htpasswd
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
                                 chmod 644 Infra/main_api/nginx/.htpasswd
@@ -151,15 +147,21 @@ pipeline {
 
     post {
         success {
-            updateGitlabCommitStatus name: 'jenkins', state: 'success'
-            echo '✅ 성공'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'success'
+                echo '✅ 빌드 성공!'
+            }
         }
         failure {
-            updateGitlabCommitStatus name: 'jenkins', state: 'failed'
-            echo '❌ 실패'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'failed'
+                echo '❌ 빌드 실패'
+            }
         }
         aborted {
-            updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
+            node('ec2-agent') {
+                updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
+            }
         }
     }
 }
