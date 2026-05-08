@@ -10,37 +10,36 @@ from app.kafka.producer import publish
 
 logger = logging.getLogger(__name__)
 
-_PRONUNCIATION_FEEDBACKS = [
-    "전반적으로 발음이 매우 정확합니다.",
-    "전반적으로 발음이 정확합니다. '김밥을'의 받침 연음 처리를 조금 더 신경써보세요.",
-    "받침 연음에 주의하면 더 자연스럽게 들립니다.",
-    "경음화 규칙에 유의하여 다시 연습해보세요.",
-    "비음화 규칙을 다시 확인하고 발음을 점검해보세요.",
+_FEEDBACK_POOL = [
+    {"type": "연음 법칙", "content": "받침이 다음 음절 초성으로 이어지도록 발음하세요."},
+    {"type": "경음화", "content": "앞 음절 받침 영향으로 된소리로 발음해야 합니다."},
+    {"type": "비음화", "content": "비음 앞에서 비음으로 바뀌는 규칙을 적용하세요."},
+    {"type": "격음화", "content": "ㅎ과 결합하여 거센소리로 발음해야 합니다."},
+    {"type": "구개음화", "content": "'ㄷ', 'ㅌ'이 'ㅣ' 앞에서 'ㅈ', 'ㅊ'으로 바뀝니다."},
 ]
 
 
-def _grade_for(score: int) -> str:
-    if score >= 90:
-        return "우수"
-    if score >= 70:
-        return "좋음"
-    if score >= 50:
-        return "중간"
-    return "나쁨"
+def _generate_word_results(input_text: str) -> list[dict]:
+    words = input_text.split()
+    results = []
+    for word in words:
+        is_correct = random.random() > 0.4
+        results.append({
+            "original": word,
+            "standardPronunciation": word,
+            "userPronunciation": word if is_correct else word[:-1] if len(word) > 1 else word,
+            "isCorrect": is_correct,
+            "feedback": [] if is_correct else [random.choice(_FEEDBACK_POOL)],
+        })
+    return results
 
 
 def _generate_mock_response(message: dict) -> dict:
     job_id = message.get("jobId", "")
-
-    score = random.randint(40, 95)
-
+    input_text = message.get("inputText", "")
     return {
         "jobId": job_id,
-        "pronunciationEvaluation": {
-            "score": score,
-            "grade": _grade_for(score),
-            "feedback": random.choice(_PRONUNCIATION_FEEDBACKS),
-        },
+        "wordResults": _generate_word_results(input_text),
     }
 
 
