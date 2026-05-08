@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, FileAudio, Pause, Play } from "lucide-react";
+import { FileAudio, Pause, Play } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
@@ -47,6 +47,7 @@ export function SpeechRecordingPanel({
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [playbackProgress, setPlaybackProgress] = useState(0);
+    const hasPronunciationResults = pronunciationResults.length > 0;
 
     const formattedDuration = useMemo(() => {
         const totalSeconds = Math.max(1, Math.round(recordedDurationMs / 1000));
@@ -129,13 +130,14 @@ export function SpeechRecordingPanel({
         >
             <div className="mb-4 flex h-12 items-center justify-between">
                 <span className="text-sm font-medium text-[var(--color-text-secondary)]">발음 분석 결과</span>
-                {hasRecorded && <span className="rounded-full bg-[var(--color-success)] px-3 py-1 text-xs font-medium text-white">분석 완료</span>}
-                {!hasRecorded && isEvaluating && <span className="rounded-full bg-[var(--color-brown-300)] px-3 py-1 text-xs font-medium text-white">분석 중</span>}
+                {hasPronunciationResults && <span className="rounded-full bg-[var(--color-success)] px-3 py-1 text-xs font-medium text-white">분석 완료</span>}
+                {!hasPronunciationResults && isEvaluating && <span className="rounded-full bg-[var(--color-brown-300)] px-3 py-1 text-xs font-medium text-white">분석 중</span>}
             </div>
 
-            {!hasRecorded ? (
+            {!hasPronunciationResults ? (
                 <div className="flex flex-col items-center justify-center gap-6 pb-8">
-                    {recordingState !== "review" && <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음을 시작하세요</p>}
+                    {recordingState !== "review" && <p className="text-[var(--color-text-secondary)]">버튼을 눌러 녹음을 시작해보세요.</p>}
+
                     {recordingState === "review" ? (
                         <div className="w-full max-w-sm rounded-2xl border border-[var(--color-border)] bg-white/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
                             <div className="mb-4 flex items-center justify-between gap-3">
@@ -145,10 +147,11 @@ export function SpeechRecordingPanel({
                                     </div>
                                     <div>
                                         <p className="text-sm font-semibold text-[var(--color-text-primary)]">녹음 파일이 준비됐어요</p>
-                                        <p className="text-xs text-[var(--color-text-secondary)]">방금 녹음한 내용을 다시 확인할 수 있어요</p>
+                                        <p className="text-xs text-[var(--color-text-secondary)]">방금 녹음한 내용을 다시 확인할 수 있어요.</p>
                                     </div>
                                 </div>
                             </div>
+
                             <div className="flex items-center gap-3 rounded-xl border border-[rgba(122,85,53,0.12)] bg-[#fffaf0] px-3 py-3">
                                 <button
                                     type="button"
@@ -158,6 +161,7 @@ export function SpeechRecordingPanel({
                                 >
                                     {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
                                 </button>
+
                                 <div className="flex-1">
                                     <div className="mb-2 h-2 overflow-hidden rounded-full bg-[rgba(122,85,53,0.12)]">
                                         <div className="h-full rounded-full bg-[var(--color-brown-300)] transition-[width]" style={{ width: `${Math.max(playbackProgress, 8)}%` }} />
@@ -168,6 +172,7 @@ export function SpeechRecordingPanel({
                                     </div>
                                 </div>
                             </div>
+
                             <audio ref={audioRef} src={recordedAudioUrl ?? undefined} preload="metadata" className="hidden" />
                         </div>
                     ) : (
@@ -180,11 +185,13 @@ export function SpeechRecordingPanel({
                             )}
                         </div>
                     )}
+
                     {recordingState !== "review" && (
                         <div className="mt-8">
                             <RecordButton state={recordingState} onClick={onRecord} size="lg" />
                         </div>
                     )}
+
                     {recordingState === "review" ? (
                         <div className="mt-8 flex flex-col items-center gap-3">
                             <p className="text-sm text-[var(--color-text-secondary)]">이 녹음 파일로 발음 평가를 진행할까요?</p>
@@ -203,7 +210,7 @@ export function SpeechRecordingPanel({
                         </div>
                     ) : (
                         <p className="mt-8 text-sm text-[var(--color-text-secondary)]">
-                            {recordingState === "recording" ? "녹음 중..." : evaluationError || recordingError || (isEvaluating ? evaluationStatusText : "마이크 버튼을 눌러 시작하세요")}
+                            {recordingState === "recording" ? "녹음 중..." : evaluationError || recordingError || (isEvaluating ? evaluationStatusText : "마이크 버튼을 눌러 시작해보세요.")}
                         </p>
                     )}
                 </div>

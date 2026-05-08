@@ -1,4 +1,4 @@
-import { USER_ENDPOINTS } from "./endpoints";
+﻿import { USER_ENDPOINTS } from "./endpoints";
 import type { ApiErrorPayload, ApiResponse, NormalizedApiError } from "./types";
 import { clearAuthTokens, getAccessToken, getRefreshToken, setAuthTokens } from "@/lib/auth/token-store";
 
@@ -90,12 +90,7 @@ function normalizeError(status: number, data: ApiErrorPayload | null): Normalize
 }
 
 function isNormalizedApiError(error: unknown): error is NormalizedApiError {
-    return (
-        typeof error === "object" &&
-        error !== null &&
-        typeof (error as { status?: unknown }).status === "number" &&
-        typeof (error as { message?: unknown }).message === "string"
-    );
+    return typeof error === "object" && error !== null && typeof (error as { status?: unknown }).status === "number" && typeof (error as { message?: unknown }).message === "string";
 }
 
 function toApiErrorPayload(value: unknown): ApiErrorPayload | null {
@@ -155,7 +150,7 @@ async function refreshAccessToken(timeoutMs: number): Promise<string> {
                             ...DEFAULT_HEADERS,
                             Authorization: `Bearer ${refreshToken}`,
                         },
-                        credentials: "omit",
+                        credentials: "include",
                     },
                     timeoutMs,
                 );

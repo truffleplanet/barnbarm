@@ -130,7 +130,8 @@ export default function SpeechPageClient() {
             });
 
             resetRecorder();
-            setCurrentText(response.result.processed);
+            setCurrentText(trimmedText);
+            setPronunciationResults(response.result);
             setDragSelectedText("");
             setIsDragApplied(true);
         } catch (error) {
