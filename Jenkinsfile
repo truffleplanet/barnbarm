@@ -37,8 +37,7 @@ pipeline {
                         cp $ENV_FILE Infra/main_api/.env
                         sed -i 's/\\r$//' Infra/main_api/.env
                         cd Infra/main_api
-                        docker compose build core-service api-gateway
-                        docker compose build --no-cache ai-service
+                        docker compose build
                     '''
                 }
             }
@@ -73,11 +72,7 @@ pipeline {
                                 git pull origin develop
                                 rm -f Infra/main_api/.env
                                 cp $ENV_FILE Infra/main_api/.env
-                                echo "=== .env before sed (cat -A) ==="
-                                head -5 Infra/main_api/.env | cat -A
                                 sed -i 's/\\r$//' Infra/main_api/.env
-                                echo "=== .env after sed (cat -A) ==="
-                                head -5 Infra/main_api/.env | cat -A
                                 rm -f Infra/main_api/nginx/.htpasswd
                                 cp $HTPASSWD_FILE Infra/main_api/nginx/.htpasswd
                                 chmod 644 Infra/main_api/nginx/.htpasswd
