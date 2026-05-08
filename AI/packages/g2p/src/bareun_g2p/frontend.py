@@ -1,0 +1,237 @@
+"""Korean grapheme-to-phoneme conversion (g2pk2 + jamo decomposition).
+
+This module owns the actual G2P work for the monorepo. Other packages
+that need 한글→발음형 / jamo decomposition import from here:
+
+- ``bareun_tts.g2p_frontend`` re-exports these for TTS input prep and
+  keeps the TTS-specific ``prepare_input`` (which switches on
+  ``InputMode``) close to the TTS code.
+- The serving demo (``AI/scripts/ai_demo_server.py``) calls
+  :func:`to_g2p_result` to produce a :class:`G2PResult` payload for the
+  frontend card.
+
+g2pk2 (the maintained fork of g2pK) is loaded lazily so callers that
+only need ``pronunciation_to_jamo`` don't pay the import + mecab
+dictionary load cost.
+
+Rule traces are extracted via :mod:`bareun_g2p.engine`, which monkey-
+patches g2pk2's internal ``gloss`` reporter. The patches install on
+first call to a function that needs them, so callers that just want the
+surface form (``g2pk_pronunciation``) still pay nothing extra.
+"""
+
+from __future__ import annotations
+
+import re
+
+from bareun_common.schemas import G2PResult, RuleTrace
+from bareun_common.taxonomy import PhonologicalProcess
+
+_MORPH_TAG_RE = re.compile(r"/[EJPB]")
+
+_HANGUL_START = 0xAC00
+_HANGUL_END = 0xD7A3
+
+_CHOSEONG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"  # 19
+_JUNGSEONG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"  # 21
+_JONGSEONG = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"  # 28; index 0 = no final
+
+_g2pk_instance = None
+
+
+def _g2pk():
+    global _g2pk_instance
+    if _g2pk_instance is None:
+        try:
+            from g2pk2 import G2p
+
+            from bareun_g2p.engine import install_patches
+        except ImportError as e:  # pragma: no cover — exercised at runtime
+            raise ImportError(
+                "g2pk2 is required for g2p_pron/jamo conversion. "
+                "Install with: uv sync --extra ai-demo  (or bareun-g2p[frontend])"
+            ) from e
+        # Patches must be installed before G2p() is constructed — the
+        # constructor calls get_rule_id2text() and caches the dict on
+        # self.rule2text. Idempotent.
+        install_patches()
+        _g2pk_instance = G2p()
+    return _g2pk_instance
+
+
+def _decompose_syllable(char: str) -> str:
+    """Turn a precomposed Hangul syllable into its compatibility-jamo pieces.
+
+    Non-Hangul characters pass through unchanged. Used only as a building
+    block for :func:`pronunciation_to_jamo`.
+    """
+    code = ord(char)
+    if not (_HANGUL_START <= code <= _HANGUL_END):
+        return char
+    index = code - _HANGUL_START
+    cho = index // (21 * 28)
+    jung = (index % (21 * 28)) // 28
+    jong = index % 28
+    pieces = _CHOSEONG[cho] + _JUNGSEONG[jung]
+    if jong != 0:
+        pieces += _JONGSEONG[jong]
+    return pieces
+
+
+def pronunciation_to_jamo(pronunciation: str) -> str:
+    """Decompose a 한글 surface string into space-separated syllable jamo groups.
+
+    '국민' → 'ㄱㅜㄱ ㅁㅣㄴ'; '궁민' → 'ㄱㅜㅇ ㅁㅣㄴ'.
+
+    Non-Hangul characters are preserved verbatim and join the surrounding
+    syllable boundary by existing whitespace only. Spaces in the input act
+    as explicit syllable-group separators.
+    """
+    groups: list[str] = []
+    buf: list[str] = []
+    for ch in pronunciation:
+        if ch.isspace():
+            if buf:
+                groups.append("".join(buf))
+                buf = []
+            continue
+        code = ord(ch)
+        if _HANGUL_START <= code <= _HANGUL_END:
+            # Each Hangul syllable becomes its own space-separated group.
+            if buf:
+                groups.append("".join(buf))
+                buf = []
+            groups.append(_decompose_syllable(ch))
+        else:
+            buf.append(ch)
+    if buf:
+        groups.append("".join(buf))
+    return " ".join(groups)
+
+
+def g2pk_pronunciation(text: str) -> str:
+    """Run g2pk2 on ``text`` and return its 한글 surface output."""
+    return _g2pk()(text)
+
+
+def g2pk_phoneme_seq(text: str) -> str:
+    """Return g2pk2's 발음형 decomposed into compatibility jamo."""
+    return pronunciation_to_jamo(g2pk_pronunciation(text))
+
+
+def reset_g2pk_cache() -> None:
+    """Clear the cached g2pk2 instance. Useful between tests or after config changes."""
+    global _g2pk_instance
+    _g2pk_instance = None
+
+
+def _diff_char_span(before: str, after: str) -> tuple[int, int]:
+    """Coarse char-range hint for which characters this step rewrote.
+
+    Strips morphological tags (/E /J /P /B) g2pk2 leaves embedded, then
+    finds the first and last differing characters. Returns ``(0, 0)``
+    when the strings are equal post-strip (a noop step we shouldn't
+    have collected, but be robust).
+
+    Returned span is on the ``before`` side. For most Korean phonological
+    rewrites the syllable count is preserved, so this span also lines up
+    with the original ``text`` — but composite steps that change syllable
+    boundaries (very rare) may be off by one. v2 should track jamo→char
+    indices through the pipeline for exact spans.
+    """
+    b = _MORPH_TAG_RE.sub("", before)
+    a = _MORPH_TAG_RE.sub("", after)
+    if b == a:
+        return (0, 0)
+    n = min(len(b), len(a))
+    start = 0
+    while start < n and b[start] == a[start]:
+        start += 1
+    eb = len(b)
+    ea = len(a)
+    while eb > start and ea > start and b[eb - 1] == a[ea - 1]:
+        eb -= 1
+        ea -= 1
+    return (start, eb)
+
+
+def _trace_step_to_rule_traces(step) -> list[RuleTrace]:
+    """Convert one g2pk2 :class:`TraceStep` to one-or-more :class:`RuleTrace`.
+
+    A step may map to N processes (table.csv composites) or 0 (rules
+    g2pk2 emits but our 14-process taxonomy doesn't cover, e.g. 5항).
+    Untagged steps are dropped so consumers see only diagnosable rules.
+    """
+    from bareun_g2p.taxonomy_map import map_rule_ids
+
+    processes = map_rule_ids(step.rule_ids)
+    if not processes:
+        return []
+    span = _diff_char_span(step.before, step.after)
+    before_clean = _MORPH_TAG_RE.sub("", step.before)
+    after_clean = _MORPH_TAG_RE.sub("", step.after)
+    return [
+        RuleTrace(
+            rule_id=proc.value,
+            name=_PROCESS_KO_NAME.get(proc, proc.value),
+            before=before_clean,
+            after=after_clean,
+            char_span=span,
+        )
+        for proc in processes
+    ]
+
+
+# Korean labels for the 14 processes — used in RuleTrace.name so UI/feedback
+# can render "비음화" instead of "NASALIZATION". Keep in sync with
+# bareun_common.taxonomy.PhonologicalProcess.
+_PROCESS_KO_NAME: dict[PhonologicalProcess, str] = {
+    PhonologicalProcess.CODA_NEUTRALIZATION: "음절끝소리 중화",
+    PhonologicalProcess.NASALIZATION: "비음화",
+    PhonologicalProcess.LATERALIZATION: "유음화",
+    PhonologicalProcess.PALATALIZATION: "구개음화",
+    PhonologicalProcess.ASPIRATION: "격음화",
+    PhonologicalProcess.TENSIFICATION_OBSTRUENT: "경음화 (장애음 뒤)",
+    PhonologicalProcess.TENSIFICATION_NASAL_STEM: "경음화 (용언 어간말)",
+    PhonologicalProcess.TENSIFICATION_SINOKOREAN_L: "경음화 (한자어 ㄹ)",
+    PhonologicalProcess.TENSIFICATION_PROSPECTIVE_L: "경음화 (관형사형 -ㄹ)",
+    PhonologicalProcess.TENSIFICATION_COMPOUND: "경음화 (사이시옷)",
+    PhonologicalProcess.H_DELETION: "ㅎ 탈락",
+    PhonologicalProcess.RESYLLABIFICATION: "연음",
+    PhonologicalProcess.CLUSTER_SIMPLIFICATION: "겹받침 단순화",
+    PhonologicalProcess.N_INSERTION: "ㄴ 첨가",
+}
+
+
+def to_g2p_result(text: str) -> G2PResult:
+    """Build a :class:`G2PResult` for ``text`` — the demo + serving payload.
+
+    Runs g2pk2 inside the trace context so each phonological rewrite
+    g2pk2 performs becomes a :class:`RuleTrace` entry. Steps whose
+    rule_ids don't map to any of the 14 processes in our taxonomy
+    (mostly 5항 모음 변동 / 16항 자모 명칭) are dropped — they're
+    diagnostically uninteresting.
+    """
+    from bareun_g2p.engine import trace_g2p
+
+    g2p = _g2pk()
+    pronunciation, steps = trace_g2p(g2p, text)
+    phoneme_seq = pronunciation_to_jamo(pronunciation)
+    rule_traces: list[RuleTrace] = []
+    for step in steps:
+        rule_traces.extend(_trace_step_to_rule_traces(step))
+    return G2PResult(
+        text=text,
+        pronunciation=pronunciation,
+        phoneme_seq=phoneme_seq,
+        rule_traces=rule_traces,
+    )
+
+
+__all__ = [
+    "g2pk_phoneme_seq",
+    "g2pk_pronunciation",
+    "pronunciation_to_jamo",
+    "reset_g2pk_cache",
+    "to_g2p_result",
+]
