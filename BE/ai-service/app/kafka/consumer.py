@@ -73,7 +73,8 @@ async def _handle_speech_message(data: dict[str, Any]) -> None:
         existing = await get_job_result(job_id)
         if existing and existing.get("status") == "DONE":
             return
-        await set_job_result(job_id, speech_result)
+        word_results = speech_result.get("wordResults", [])
+        await set_job_result(job_id, {"status": "DONE", "wordResults": word_results})
 
 
 async def _handle_conversation_message(data: dict[str, Any]) -> None:
