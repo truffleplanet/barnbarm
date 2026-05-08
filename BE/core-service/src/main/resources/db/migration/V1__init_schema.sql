@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     national_code        VARCHAR      NULL,
     attendance_streak    INT          NOT NULL DEFAULT 0,
     created_at           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    role                 VARCHAR      NULL,
+    role                 VARCHAR      NOT NULL DEFAULT 'USER',
     is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
     CONSTRAINT PK_USERS PRIMARY KEY (id)
 );

@@ -8,6 +8,9 @@ spring:
     name: core-service
   flyway:
     locations: classpath:db/migration,classpath:db/seed/dev
+  jpa:
+    hibernate:
+      ddl-auto: none
   datasource:
     url: jdbc:postgresql://${DEV_POSTGRES_HOST}:${DEV_POSTGRES_PORT}/${DEV_POSTGRES_DB}
     username: ${DEV_POSTGRES_USER}

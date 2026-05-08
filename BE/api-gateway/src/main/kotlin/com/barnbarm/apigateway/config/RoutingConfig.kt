@@ -62,9 +62,24 @@ class RoutingConfig(private val service: ServiceProperties) {
             .build()
 
     @Bean
-    fun practiceRoutes(): RouterFunction<ServerResponse> =
+    @Order(1)
+    fun pronunciationCategoryRoutes(): RouterFunction<ServerResponse> =
+        GatewayRouterFunctions.route("pronunciation-category-service")
+            .route(
+                RequestPredicates.GET("/api/v1/pronunciations"),
+                HandlerFunctions.http(URI.create(service.coreUrl))
+            )
+            .before(injectUserHeaders())
+            .build()
+
+    @Bean
+    @Order(2)
+    fun pronunciationRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("pronunciation-service")
-            .route(RequestPredicates.path("/api/v1/pronunciations/**"), HandlerFunctions.http(URI.create(service.practiceUrl)))
+            .route(
+                RequestPredicates.path("/api/v1/pronunciations/**"),
+                HandlerFunctions.http(URI.create(service.pronunciationUrl))
+            )
             .before(injectUserHeaders())
             .build()
 
