@@ -45,4 +45,12 @@ class SpeechService(
     @Transactional(readOnly = true)
     fun getBookmarks(userId: Long): List<BookmarkResponse> =
         userPracticeRepository.findAllByUserId(userId).map { BookmarkResponse.from(it) }
+
+    @Transactional
+    fun deleteBookmark(userId: Long, bookmarkId: Long) {
+        val practice = userPracticeRepository.findById(bookmarkId)
+            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        if (practice.user.id != userId) throw BusinessException(ErrorCode.FORBIDDEN)
+        userPracticeRepository.delete(practice)
+    }
 }
