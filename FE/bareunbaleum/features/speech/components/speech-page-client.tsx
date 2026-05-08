@@ -11,6 +11,8 @@ import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 
 type ViewState = "search" | "result" | "recording";
 
+const FEEDBACK_TRANSITION_DELAY_MS = 2200;
+
 export default function SpeechPageClient() {
     const [view, setView] = useState<ViewState>("search");
     const [currentText, setCurrentText] = useState("");
@@ -19,6 +21,7 @@ export default function SpeechPageClient() {
     const [isSearching, setIsSearching] = useState(false);
     const [searchError, setSearchError] = useState("");
     const [isEvaluating, setIsEvaluating] = useState(false);
+    const [isShowingEvaluationComplete, setIsShowingEvaluationComplete] = useState(false);
     const [evaluationStatusText, setEvaluationStatusText] = useState("");
     const [evaluationError, setEvaluationError] = useState("");
     const [pronunciationResults, setPronunciationResults] = useState<PronunciationResultItem[]>([]);
@@ -54,13 +57,18 @@ export default function SpeechPageClient() {
         return () => clearTimeout(timer);
     }, [isDragApplied]);
 
-    const handleSearch = async (text: string) => {
-        setIsSearching(true);
-        setSearchError("");
+    const resetEvaluationState = () => {
         setEvaluationError("");
         setEvaluationStatusText("");
         setPronunciationResults([]);
         setIsEvaluating(false);
+        setIsShowingEvaluationComplete(false);
+    };
+
+    const handleSearch = async (text: string) => {
+        setIsSearching(true);
+        setSearchError("");
+        resetEvaluationState();
 
         try {
             const response = await correctSpeechScript({
@@ -85,10 +93,7 @@ export default function SpeechPageClient() {
         setDragSelectedText("");
         setIsDragApplied(false);
         setSearchError("");
-        setIsEvaluating(false);
-        setEvaluationStatusText("");
-        setEvaluationError("");
-        setPronunciationResults([]);
+        resetEvaluationState();
     };
 
     const searchToDrag = async (text: string) => {
@@ -98,10 +103,7 @@ export default function SpeechPageClient() {
 
         setIsSearching(true);
         setSearchError("");
-        setEvaluationError("");
-        setEvaluationStatusText("");
-        setPronunciationResults([]);
-        setIsEvaluating(false);
+        resetEvaluationState();
 
         try {
             const response = await analyzeSpeech({
@@ -153,10 +155,7 @@ export default function SpeechPageClient() {
 
     const handleRetryAndResetEvaluation = () => {
         handleRetryRecording();
-        setEvaluationError("");
-        setEvaluationStatusText("");
-        setPronunciationResults([]);
-        setIsEvaluating(false);
+        resetEvaluationState();
     };
 
     const handleGuideListen = () => {
@@ -186,6 +185,7 @@ export default function SpeechPageClient() {
         }
 
         setIsEvaluating(true);
+        setIsShowingEvaluationComplete(false);
         setEvaluationError("");
         setEvaluationStatusText("발음 분석을 요청하고 있어요.");
         setPronunciationResults([]);
@@ -200,12 +200,17 @@ export default function SpeechPageClient() {
                 },
             });
 
-            setPronunciationResults(finalResult);
-            setEvaluationStatusText("발음 분석이 완료됐어요.");
+            setEvaluationStatusText("분석이 완료되었습니다.");
+            setIsShowingEvaluationComplete(true);
+            await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
+
             handleConfirmRecording();
+            setPronunciationResults(finalResult);
+            setIsShowingEvaluationComplete(false);
         } catch (error) {
             const normalizedError = error as { message?: string };
             setEvaluationError(normalizedError.message ?? "발음 분석 중 오류가 발생했어요.");
+            setIsShowingEvaluationComplete(false);
         } finally {
             setIsEvaluating(false);
         }
@@ -225,6 +230,7 @@ export default function SpeechPageClient() {
                         hasRecorded={hasRecorded}
                         isDragApplied={isDragApplied}
                         isEvaluating={isEvaluating}
+                        isShowingEvaluationComplete={isShowingEvaluationComplete}
                         evaluationStatusText={evaluationStatusText}
                         evaluationError={evaluationError}
                         pronunciationResults={pronunciationResults}
