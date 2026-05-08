@@ -7,13 +7,23 @@ import { Button } from "@/components/ui/button";
 import { SpeechGuidePanel } from "@/features/speech/components/speech-guide-panel";
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import { SpeechSelectionPanel } from "@/features/speech/components/speech-selection-panel";
+import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface SpeechResultViewProps {
     currentText: string;
     dragSelectedText: string;
     hasRecorded: boolean;
     isDragApplied: boolean;
-    recordingState: "idle" | "recording" | "complete";
+    isEvaluating: boolean;
+    evaluationStatusText: string;
+    evaluationError: string;
+    pronunciationResults: PronunciationResultItem[];
+    recordingState: "idle" | "recording" | "review" | "complete";
+    recordedAudioUrl: string | null;
+    recordedDurationMs: number;
+    recordedFileLabel: string;
+    recordingElapsedMs: number;
+    recordingError: string;
     searchTextRef: RefObject<HTMLParagraphElement | null>;
     onBack: () => void;
     onTextSelect: () => void;
@@ -21,6 +31,8 @@ interface SpeechResultViewProps {
     onAnalyzeSelectedText: () => void;
     onGuideListen: () => void;
     onRecord: () => void;
+    onConfirmRecording: () => void;
+    onRetryRecording: () => void;
 }
 
 export function SpeechResultView({
@@ -28,7 +40,16 @@ export function SpeechResultView({
     dragSelectedText,
     hasRecorded,
     isDragApplied,
+    isEvaluating,
+    evaluationStatusText,
+    evaluationError,
+    pronunciationResults,
     recordingState,
+    recordedAudioUrl,
+    recordedDurationMs,
+    recordedFileLabel,
+    recordingElapsedMs,
+    recordingError,
     searchTextRef,
     onBack,
     onTextSelect,
@@ -36,6 +57,8 @@ export function SpeechResultView({
     onAnalyzeSelectedText,
     onGuideListen,
     onRecord,
+    onConfirmRecording,
+    onRetryRecording,
 }: SpeechResultViewProps) {
     return (
         <div className="space-y-6">
@@ -57,7 +80,23 @@ export function SpeechResultView({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <SpeechGuidePanel currentText={currentText} isDragApplied={isDragApplied} onListen={onGuideListen} />
-                <SpeechRecordingPanel hasRecorded={hasRecorded} recordingState={recordingState} isDragApplied={isDragApplied} onRecord={onRecord} />
+                <SpeechRecordingPanel
+                    hasRecorded={hasRecorded}
+                    isEvaluating={isEvaluating}
+                    recordingState={recordingState}
+                    isDragApplied={isDragApplied}
+                    evaluationStatusText={evaluationStatusText}
+                    evaluationError={evaluationError}
+                    pronunciationResults={pronunciationResults}
+                    recordedAudioUrl={recordedAudioUrl}
+                    recordedDurationMs={recordedDurationMs}
+                    recordedFileLabel={recordedFileLabel}
+                    recordingElapsedMs={recordingElapsedMs}
+                    recordingError={recordingError}
+                    onRecord={onRecord}
+                    onConfirmRecording={onConfirmRecording}
+                    onRetryRecording={onRetryRecording}
+                />
             </div>
         </div>
     );
