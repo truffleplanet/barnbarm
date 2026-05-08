@@ -37,7 +37,8 @@ pipeline {
                         cp $ENV_FILE Infra/main_api/.env
                         sed -i 's/\\r$//' Infra/main_api/.env
                         cd Infra/main_api
-                        docker compose build
+                        docker compose build core-service api-gateway
+                        docker compose build --no-cache ai-service
                     '''
                 }
             }
@@ -152,11 +153,13 @@ pipeline {
     post {
         success {
             updateGitlabCommitStatus name: 'jenkins', state: 'success'
-            echo '✅ 성공'
+            addGitLabMRComment message: '✅ 빌드 성공!'
+            echo '✅ 빌드 성공!'
         }
         failure {
             updateGitlabCommitStatus name: 'jenkins', state: 'failed'
-            echo '❌ 실패'
+            addGitLabMRComment message: '❌ 빌드 실패'
+            echo '❌ 빌드 실패'
         }
         aborted {
             updateGitlabCommitStatus name: 'jenkins', state: 'canceled'
