@@ -7,7 +7,7 @@ from aiokafka import AIOKafkaConsumer
 
 from app.config.settings import settings
 from app.services.conversation_service import apply_conversation_result, apply_speech_result
-from app.services.redis_service import set_job_result
+from app.services.redis_service import get_job_result, set_job_result
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,9 @@ async def _handle_speech_message(data: dict[str, Any]) -> None:
 
     is_conversation_job = await apply_speech_result(job_id, speech_result)
     if not is_conversation_job:
+        existing = await get_job_result(job_id)
+        if existing and existing.get("status") == "DONE":
+            return
         await set_job_result(job_id, speech_result)
 
 

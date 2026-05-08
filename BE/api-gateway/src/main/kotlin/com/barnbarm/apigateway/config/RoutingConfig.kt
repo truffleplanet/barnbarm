@@ -51,6 +51,7 @@ class RoutingConfig(private val service: ServiceProperties) {
     fun speechBookmarkRoutes(): RouterFunction<ServerResponse> =
         GatewayRouterFunctions.route("speech-bookmark-service")
             .route(RequestPredicates.path("/api/v1/speech/bookmarks"), HandlerFunctions.http(URI.create(service.coreUrl)))
+            .route(RequestPredicates.path("/api/v1/speech/bookmarks/**"), HandlerFunctions.http(URI.create(service.coreUrl)))
             .before(injectUserHeaders())
             .build()
 

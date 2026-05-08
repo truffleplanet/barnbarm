@@ -1,26 +1,37 @@
-from fastapi import APIRouter, File, Form, UploadFile
-
 import base64
 import uuid
 from typing import Annotated, Any
 
+from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
 from app.kafka.producer import publish
-
+from app.models.records import CreateRecordResult, RecordStatusResult
 from app.models.speech import (
     PronunciationRequest,
     PronunciationResult,
     ScriptRefineRequest,
     ScriptRefineResult,
+    WordPronunciationResult,
 )
-from app.models.records import CreateRecordResult, RecordStatusResult
-
-from app.services.speech_service import get_pronunciation, refine_script
-from app.services.redis_service import get_job_result
+from app.services.redis_service import get_job_result, set_job_result
+from app.services.speech_service import evaluate_pronunciation, get_pronunciation, refine_script
 from app.services.vad_service import preprocess_audio
+from app.services.whisper_service import transcribe
 
 speech_router = APIRouter(prefix="/speech", tags=["Speech"])
+
+
+async def _process_speech_record(job_id: str, input_text: str, processed_audio: bytes) -> None:
+    user_text = await transcribe(processed_audio)
+    word_results = await evaluate_pronunciation(input_text, user_text)
+    await set_job_result(job_id, {
+        "status": "DONE",
+        "inputText": input_text,
+        "userText": user_text,
+        "wordResults": [w.model_dump() for w in word_results],
+    })
 
 
 @speech_router.post(
@@ -81,6 +92,7 @@ def get_pronunciation_handler(body: PronunciationRequest) -> SuccessResponse[Pro
     },
 )
 async def create_record(
+    background_tasks: BackgroundTasks,
     inputText: Annotated[str, Form(description="발음 평가 기준 문장")],
     audio: Annotated[
         UploadFile,
@@ -93,6 +105,9 @@ async def create_record(
     audio_bytes = await audio.read()
     processed_audio = preprocess_audio(audio_bytes)
     job_id = str(uuid.uuid4())
+
+    await set_job_result(job_id, {"status": "PENDING"})
+    background_tasks.add_task(_process_speech_record, job_id, inputText, processed_audio)
 
     await publish(
         settings.kafka_topics.speech_request,
@@ -112,7 +127,8 @@ async def create_record(
     description="jobId로 발음 평가 결과를 조회합니다. 처리 중이면 PENDING 상태를 반환합니다.",
 )
 async def get_record(job_id: str) -> SuccessResponse[Any]:
-    result = await get_job_result(job_id)
-    if result is None:
+    job = await get_job_result(job_id)
+    if job is None or job.get("status") == "PENDING":
         return ApiResponse.ok(RecordStatusResult(status="PENDING"))
-    return ApiResponse.ok(result)
+    word_results = [WordPronunciationResult(**w) for w in job.get("wordResults", [])]
+    return ApiResponse.ok(word_results)

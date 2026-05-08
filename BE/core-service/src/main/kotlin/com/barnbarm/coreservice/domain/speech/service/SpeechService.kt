@@ -1,8 +1,9 @@
 package com.barnbarm.coreservice.domain.speech.service
 
-import com.barnbarm.coreservice.domain.common.PronunciationType
 import com.barnbarm.coreservice.domain.speech.dto.request.SaveBookmarkRequest
+import com.barnbarm.coreservice.domain.speech.dto.response.BookmarkResponse
 import com.barnbarm.coreservice.domain.user.entity.UserPractice
+import com.barnbarm.coreservice.domain.user.entity.UserPracticeFeedback
 import com.barnbarm.coreservice.domain.user.repository.UserPracticeRepository
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
@@ -21,15 +22,35 @@ class SpeechService(
         val user = userRepository.findById(userId)
             .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
 
-        userPracticeRepository.save(
-            UserPractice(
-                user = user,
-                pronunciationType = PronunciationType.from(request.type),
-                originalText = request.original,
-                standardPronunciation = request.standardPronunciation,
-                userPronunciation = request.userPronunciation,
-                content = request.content,
-            )
+        val practice = UserPractice(
+            user = user,
+            originalText = request.original,
+            standardPronunciation = request.standardPronunciation,
+            userPronunciation = request.userPronunciation,
         )
+
+        request.feedback.forEach { item ->
+            practice.feedbacks.add(
+                UserPracticeFeedback(
+                    practice = practice,
+                    pronunciationType = item.type,
+                    content = item.content,
+                )
+            )
+        }
+
+        userPracticeRepository.save(practice)
+    }
+
+    @Transactional(readOnly = true)
+    fun getBookmarks(userId: Long): List<BookmarkResponse> =
+        userPracticeRepository.findAllByUserId(userId).map { BookmarkResponse.from(it) }
+
+    @Transactional
+    fun deleteBookmark(userId: Long, bookmarkId: Long) {
+        val practice = userPracticeRepository.findById(bookmarkId)
+            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        if (practice.user.id != userId) throw BusinessException(ErrorCode.FORBIDDEN)
+        userPracticeRepository.delete(practice)
     }
 }
