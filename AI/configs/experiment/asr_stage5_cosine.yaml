@@ -1,0 +1,40 @@
+# @package _global_
+# Stage 5 (optim) — cosine LR scheduler on top of Stage 3 winner.
+# Other dimensions of Stage 5 (effective batch, warmup) deferred to follow-up
+# runs unless this single change moves PER.
+#
+# Hypothesis: linear-decay LR schedule pushes LR ≈ 0 by the last epoch,
+# starving the model of signal during a phase that's still showing
+# per-epoch gains. Cosine holds higher LR longer in the back half and is
+# the de-facto recommended scheduler for wav2vec2 fine-tunes.
+#
+# Holds constant from Stage 3 balanced: lr=1e-4, frozen encoder, peak
+# normalize, balanced source weights {seoul:1, zeroth:2}, 5 epochs, bs=8.
+#
+# Usage:
+#   uv run python scripts/train.py module=asr experiment=asr_stage5_cosine
+
+dataset:
+  train_source_weights:
+    seoul: 1
+    zeroth_korean: 2
+
+trainer:
+  num_train_epochs: 5
+  max_steps: -1
+  per_device_train_batch_size: 8
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 1.0e-4
+  warmup_ratio: 0.1
+  lr_scheduler_type: cosine
+  eval_strategy: epoch
+  save_strategy: epoch
+  save_total_limit: 1
+  load_best_model_at_end: true
+  metric_for_best_model: per
+  greater_is_better: false
+  logging_steps: 50
+  dataloader_num_workers: 4
+  report_to: wandb
+  run_name: stage5_cosine

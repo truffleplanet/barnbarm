@@ -69,6 +69,10 @@ class ASRResult(BaseModel):
     logits_path: str  # saved (T, V) CTC logits on disk — avoid carrying ndarray in response
     timestamps: list[PhonemeTimestamp]
     vocab_version: str
+    # Per-emission softmax probability of each token at its emission frame
+    # (length == len(phoneme_tokens)). Used by scoring to gate low-confidence
+    # diagnoses; empty list means the recognizer didn't compute it.
+    phoneme_posteriors: list[float] = Field(default_factory=list)
 
 
 # ---------- Alignment + Scoring ----------

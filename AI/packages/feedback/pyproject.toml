@@ -5,6 +5,7 @@ description = "L1-aware rule-based feedback engine — generates messages, highl
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "bareun-common[tracking]",
+    "bareun-scoring",  # consumes DiagnosedError + UtteranceDiagnosis
     # Pure-Python rule tables; no heavy ML deps expected.
 ]
 
@@ -17,3 +18,4 @@ packages = ["src/bareun_feedback"]
 
 [tool.uv.sources]
 bareun-common = { workspace = true }
+bareun-scoring = { workspace = true }

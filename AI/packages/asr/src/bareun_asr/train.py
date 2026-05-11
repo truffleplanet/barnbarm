@@ -386,7 +386,7 @@ def train_entrypoint(cfg: DictConfig) -> None:
     )
     if tr_cfg.eval_steps is not None:
         args_kwargs["eval_steps"] = tr_cfg.eval_steps
-    for opt in ("save_total_limit", "metric_for_best_model", "run_name"):
+    for opt in ("save_total_limit", "metric_for_best_model", "run_name", "lr_scheduler_type"):
         val = tr_cfg.get(opt) if hasattr(tr_cfg, "get") else getattr(tr_cfg, opt, None)
         if val is not None:
             args_kwargs[opt] = val

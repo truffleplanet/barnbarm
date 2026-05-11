@@ -72,7 +72,7 @@ unclassified:
         ignoreCertificateErrors: false
         name: "gitlab"
         readTimeout: 10
-        url: "https://gitlab.com"
+        url: "https://lab.ssafy.com"
 
   # slackNotifier:
   #   teamDomain: "${SLACK_TEAM_DOMAIN}"

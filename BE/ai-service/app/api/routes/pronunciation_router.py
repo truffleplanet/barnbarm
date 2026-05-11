@@ -4,6 +4,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 
 from app.common.responses import ApiResponse, SuccessResponse
 from app.models.records import CreateRecordResult, RecordStatusResult
+from app.models.speech import WordPronunciationResult
 from app.services.pronunciation_service import get_pronunciation_result, submit_pronunciation_job
 from app.services.vad_service import preprocess_audio
 
@@ -66,7 +67,8 @@ async def create_pronunciation_record(
     description="jobId로 발음 평가 결과를 조회합니다. 처리 중이면 PENDING 상태를 반환합니다.",
 )
 async def get_pronunciation_record(job_id: str) -> SuccessResponse[Any]:
-    result = await get_pronunciation_result(job_id)
-    if result is None:
+    job = await get_pronunciation_result(job_id)
+    if job is None:
         return ApiResponse.ok(RecordStatusResult(status="PENDING"))
-    return ApiResponse.ok(result)
+    word_results = [WordPronunciationResult(**w) for w in job.get("wordResults", [])]
+    return ApiResponse.ok(word_results)

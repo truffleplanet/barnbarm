@@ -1,0 +1,222 @@
+"""Korean feedback message templates + drill word banks.
+
+Templates are keyed by, in priority order:
+  1. :class:`L1Signature` — most specific, references both the L1 and the
+     phonemic shape, so we can give a targeted hint.
+  2. :class:`PhonologicalProcess` — when an L1 signature didn't match but
+     the error sits on a Korean phonological rule the learner missed.
+  3. :class:`ErrorDomain` × :class:`ErrorForm` — generic fallback.
+
+Slots in templates:
+  ``{canonical}`` — canonical phoneme rendered in 한글 자모 (e.g. "ㄹ")
+  ``{realized}``  — same, for what the learner produced
+  ``{syllable}``  — the Hangul syllable on which the error landed (input text)
+
+Drill banks are indexed the same way; entries are short, concrete word
+lists the learner can re-attempt right away. Keep them small (≤5 each)
+so the UI doesn't drown the user.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from bareun_common.taxonomy import (
+    ErrorDomain,
+    ErrorForm,
+    L1Signature,
+    PhonologicalProcess,
+)
+
+# ---------- K-SAMPA → display 한글 자모 ----------
+
+# Used to render {canonical} / {realized} slots in human-readable form.
+# Falls back to the K-SAMPA token verbatim if not in the table — better
+# to be obviously technical than to invent a wrong character.
+KSAMPA_TO_JAMO: Final[dict[str, str]] = {
+    # Onset / coda consonants.
+    "k0": "ㄱ", "kk": "ㄲ", "kh": "ㅋ",
+    "t0": "ㄷ", "tt": "ㄸ", "th": "ㅌ",
+    "p0": "ㅂ", "pp": "ㅃ", "ph": "ㅍ",
+    "c0": "ㅈ", "cc": "ㅉ", "ch": "ㅊ",
+    "s0": "ㅅ", "ss": "ㅆ", "hh": "ㅎ",
+    "nn": "ㄴ", "mm": "ㅁ", "ng": "ㅇ", "ll": "ㄹ",
+    # Vowels.
+    "aa": "ㅏ", "ee": "ㅔ", "ii": "ㅣ", "oo": "ㅗ",
+    "uu": "ㅜ", "vv": "ㅓ", "xx": "ㅡ",
+    "ya": "ㅑ", "ye": "ㅖ", "yo": "ㅛ", "yu": "ㅠ", "yv": "ㅕ",
+    "wa": "ㅘ", "we": "ㅞ", "wi": "ㅟ", "wv": "ㅝ",
+    "xi": "ㅢ",
+}  # fmt: skip
+
+
+def render_phoneme(p: str | None) -> str:
+    """Show a phoneme in human-readable form for feedback messages."""
+    if p is None:
+        return "(없음)"
+    return KSAMPA_TO_JAMO.get(p, p)
+
+
+# ---------- L1 signature messages (highest priority) ----------
+
+L1_MESSAGES: Final[dict[L1Signature, str]] = {
+    # ZH
+    L1Signature.ZH_LARYNGEAL_3WAY_CONFUSION:
+        "한국어는 평음·경음·격음 3중 대립이 있어요. "
+        "{syllable}의 [{canonical}] 자리를 [{realized}]가 아닌 [{canonical}]으로 분명히 발음하세요.",
+    L1Signature.ZH_CODA_OBSTRUENT_LOSS:
+        "한국어 종성 [{canonical}]은 짧고 막히는 소리예요. {syllable}에서 받침을 끝까지 닫아 주세요.",
+    L1Signature.ZH_CODA_NASAL_CONFUSION:
+        "{syllable}의 종성 [{canonical}]을 [{realized}]로 발음하셨어요. "
+        "혀의 위치(앞/뒤)를 다르게 두고 [{canonical}]을 정확히 내세요.",
+    L1Signature.ZH_LIQUID_RETROFLEX:
+        "한국어 ㄹ은 권설음(中文 r)이 아니에요. "
+        "{syllable}에서 혀끝을 윗잇몸에 가볍게 닿게 두고 [{canonical}]로 발음하세요.",
+    L1Signature.ZH_VOWEL_EO_O_MERGER:
+        "{syllable}의 [ㅓ]를 [ㅗ]로 발음하셨어요. 입술을 둥글리지 말고 평평하게 펴 보세요.",
+    L1Signature.ZH_VOWEL_EU_U_MERGER:
+        "{syllable}의 [ㅡ]는 입술을 펴고 입을 살짝 옆으로 벌려 발음해요. "
+        "[ㅜ]처럼 둥글리지 마세요.",
+    # JA
+    L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE:
+        "한국어는 받침을 그대로 닫고 끝낼 수 있어요. "
+        "{syllable} 뒤에 [{realized}] 모음을 덧붙이지 말고 받침으로 끊어 주세요.",
+    L1Signature.JA_LARYNGEAL_3WAY_CONFUSION:
+        "한국어 평음·경음·격음은 일본어 청·탁 2분과 달라요. "
+        "{syllable}의 [{canonical}]을 [{realized}]가 아닌 정확한 슬롯으로 내 보세요.",
+    L1Signature.JA_LIQUID_LATERAL:
+        "한국어 ㄹ은 일본어 ら행과 위치가 비슷하지만 혀의 움직임이 가벼워요. "
+        "{syllable}에서 [{canonical}]을 짧게 한 번 두드리듯 발음하세요.",
+    L1Signature.JA_SIBILANT_TENSE_CONFUSION:
+        "{syllable}의 [{canonical}]은 [{realized}]보다 더 강하고 긴장된 소리예요. "
+        "공기를 세게 내보내 보세요.",
+    L1Signature.JA_VOWEL_EO_O_MERGER:
+        "{syllable}의 [ㅓ]를 [ㅗ]로 발음하셨어요. 입술을 둥글리지 말고 입을 살짝 더 벌려 주세요.",
+    L1Signature.JA_VOWEL_EU_U_MERGER:
+        "{syllable}의 [ㅡ]를 [ㅜ]에 가깝게 발음하셨어요. 입술을 둥글리지 마세요.",
+    L1Signature.JA_GLIDE_DROP:
+        "{syllable}의 [{canonical}]은 활음(j/w)이 들어가는 이중모음이에요. "
+        "[{realized}]만 발음하지 말고 활음을 짧게 더해 주세요.",
+    # VI
+    L1Signature.VI_INITIAL_PLAIN_VOICED:
+        "한국어 어두 평음은 무성음이에요. "
+        "{syllable}의 [{canonical}]을 베트남어 유성음처럼 울리지 말고 짧게 끊어 주세요.",
+    L1Signature.VI_TENSE_CONSONANT_FAILURE:
+        "{syllable}의 [{canonical}]은 베트남어에 없는 경음이에요. "
+        "후두를 긴장시키고 짧게 터뜨려 보세요.",
+    L1Signature.VI_CODA_LIQUID_LOSS:
+        "한국어 종성 ㄹ은 베트남어에 없어요. "
+        "{syllable}에서 혀끝을 윗잇몸에 닿은 채로 끊어 [{canonical}]로 발음하세요.",
+    L1Signature.VI_NORTHERN_R_FRICATIVE:
+        "한국어 어두 ㄹ은 마찰음이 아니에요. "
+        "{syllable}의 [{canonical}]을 짧게 한 번 두드리듯 발음하세요.",
+    L1Signature.VI_CODA_NASAL_MERGER:
+        "{syllable}의 종성 [{canonical}]을 [{realized}]로 발음하셨어요. "
+        "혀의 위치를 다르게 두고 [{canonical}]을 정확히 내세요.",
+    L1Signature.VI_VOWEL_BACK_MERGER:
+        "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. "
+        "한국어 ㅓ·ㅡ·ㅗ는 서로 다른 입 모양이에요.",
+    L1Signature.VI_DIPHTHONG_UI_FAILURE:
+        "한국어 ㅢ는 [ㅡ] + [ㅣ]를 빠르게 이어 발음해요. "
+        "{syllable}에서 [{realized}] 한 모음으로만 내지 마세요.",
+}
+
+
+# ---------- Phonological process messages (mid priority) ----------
+
+PROCESS_MESSAGES: Final[dict[PhonologicalProcess, str]] = {
+    PhonologicalProcess.NASALIZATION:
+        "{syllable}에 비음화가 있어요: 받침 [ㄱ/ㄷ/ㅂ] 뒤 [ㄴ/ㅁ]이 오면 받침을 [ㅇ/ㄴ/ㅁ]으로 발음해요.",
+    PhonologicalProcess.LATERALIZATION:
+        "{syllable}에서 ㄴ과 ㄹ이 만나면 둘 다 [ㄹ]로 발음해요.",
+    PhonologicalProcess.PALATALIZATION:
+        "{syllable}의 받침 [ㄷ/ㅌ]이 [ㅣ] 앞에서 [ㅈ/ㅊ]으로 발음돼요.",
+    PhonologicalProcess.ASPIRATION:
+        "{syllable}에서 받침과 ㅎ이 만나 격음 [ㅋ/ㅌ/ㅍ/ㅊ]으로 합쳐져요.",
+    PhonologicalProcess.TENSIFICATION_OBSTRUENT:
+        "{syllable}의 받침 [ㄱ/ㄷ/ㅂ] 뒤 자음이 경음 [ㄲ/ㄸ/ㅃ/ㅆ/ㅉ]으로 바뀌어요.",
+    PhonologicalProcess.TENSIFICATION_NASAL_STEM:
+        "{syllable}에서 용언 어간 받침 [ㄴ/ㅁ] 뒤 어미 자음이 경음으로 바뀌어요.",
+    PhonologicalProcess.TENSIFICATION_SINOKOREAN_L:
+        "한자어 ㄹ 받침 뒤 [ㄷ/ㅅ/ㅈ]은 경음으로 발음해요. {syllable}이 그 경우예요.",
+    PhonologicalProcess.TENSIFICATION_PROSPECTIVE_L:
+        "관형사형 -(으)ㄹ 뒤 자음이 경음으로 바뀌어요. {syllable} 뒤에 주의하세요.",
+    PhonologicalProcess.TENSIFICATION_COMPOUND:
+        "사이시옷이 들어간 합성어예요. {syllable} 뒷자음을 경음으로 발음하세요.",
+    PhonologicalProcess.H_DELETION:
+        "받침 ㅎ이 모음 앞에서 떨어져요. {syllable}을 ㅎ 없이 발음해 주세요.",
+    PhonologicalProcess.RESYLLABIFICATION:
+        "받침이 다음 음절 ㅇ과 만나 그쪽으로 넘어가요. {syllable}에서 받침을 끌어 발음하세요.",
+    PhonologicalProcess.CLUSTER_SIMPLIFICATION:
+        "겹받침 중 한 자음만 발음해요. {syllable}에서 [{canonical}]만 또박또박 내세요.",
+    PhonologicalProcess.CODA_NEUTRALIZATION:
+        "받침은 [ㄱ/ㄴ/ㄷ/ㄹ/ㅁ/ㅂ/ㅇ] 7개 중 하나로만 발음돼요.",
+    PhonologicalProcess.N_INSERTION:
+        "{syllable} 사이에 ㄴ이 첨가돼요. 살짝 [ㄴ] 소리를 끼워 주세요.",
+}
+
+
+# ---------- Generic fallbacks ----------
+
+GENERIC_MESSAGES: Final[dict[tuple[ErrorDomain, ErrorForm], str]] = {
+    (ErrorDomain.SEGMENTAL_CONSONANT, ErrorForm.SUBSTITUTION):
+        "{syllable}의 [{canonical}]을 [{realized}]로 발음하셨어요. 정확한 자음을 다시 시도해 보세요.",
+    (ErrorDomain.SEGMENTAL_CONSONANT, ErrorForm.OMISSION):
+        "{syllable}의 받침 [{canonical}]을 발음하지 않으셨어요. 받침을 끝까지 내 주세요.",
+    (ErrorDomain.SEGMENTAL_VOWEL, ErrorForm.SUBSTITUTION):
+        "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. 입 모양을 확인해 보세요.",
+    (ErrorDomain.SUPRASEGMENTAL_SYLLABLE_STRUCTURE, ErrorForm.INSERTION):
+        "{syllable} 옆에 [{realized}] 소리가 더 들어갔어요. 받침을 그대로 닫고 끝내 주세요.",
+    (ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION, ErrorForm.SUBSTITUTION):
+        "{syllable}에 적용되어야 할 발음 규칙이 빠졌어요.",
+    (ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION, ErrorForm.OMISSION):
+        "{syllable}에 적용되어야 할 발음 규칙이 빠졌어요.",
+    (ErrorDomain.PHONOLOGICAL_RULE_OVERAPPLICATION, ErrorForm.SUBSTITUTION):
+        "{syllable}에 발음 규칙이 잘못 적용됐어요. 표기 그대로 발음하는 게 맞아요.",
+}
+
+
+# ---------- Drill banks ----------
+
+# Short word lists per signature/process. Kept small + concrete; the UI
+# can mix these with the learner's own utterance for re-take prompts.
+DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
+    # L1 signatures.
+    L1Signature.VI_CODA_LIQUID_LOSS: ["달", "물", "겨울", "하늘", "별"],
+    L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE: ["책", "밥", "컵", "한국", "맛"],
+    L1Signature.ZH_LARYNGEAL_3WAY_CONFUSION: ["가구·카구·까구", "달다·딸다·탈다"],
+    L1Signature.JA_LARYNGEAL_3WAY_CONFUSION: ["가구·카구·까구", "달다·딸다·탈다"],
+    L1Signature.VI_TENSE_CONSONANT_FAILURE: ["빵", "꿀", "딸기", "쌀", "찌개"],
+    L1Signature.JA_SIBILANT_TENSE_CONFUSION: ["사다·싸다", "쓰다·스다"],
+    L1Signature.ZH_VOWEL_EO_O_MERGER: ["어머니·오모니", "거기·고기"],
+    L1Signature.JA_VOWEL_EO_O_MERGER: ["어머니·오모니", "거기·고기"],
+    L1Signature.ZH_VOWEL_EU_U_MERGER: ["그림·구림", "음식·움식"],
+    L1Signature.JA_VOWEL_EU_U_MERGER: ["그림·구림", "음식·움식"],
+    L1Signature.JA_GLIDE_DROP: ["야구", "여자", "요리", "유리"],
+    L1Signature.VI_DIPHTHONG_UI_FAILURE: ["의사", "회의", "민주주의"],
+    L1Signature.VI_VOWEL_BACK_MERGER: ["거리·구리·고리", "어머·오모"],
+    L1Signature.VI_CODA_NASAL_MERGER: ["산·상", "감·강", "한국·항국"],
+    L1Signature.ZH_CODA_NASAL_CONFUSION: ["산·상", "감·강", "한국·항국"],
+    L1Signature.ZH_CODA_OBSTRUENT_LOSS: ["밥", "책", "옷", "꽃"],
+    L1Signature.ZH_LIQUID_RETROFLEX: ["라디오", "사람", "달"],
+    L1Signature.JA_LIQUID_LATERAL: ["라디오", "사람", "달"],
+    # Phonological processes (when no L1 signature fired).
+    PhonologicalProcess.NASALIZATION: ["국물", "받는다", "악마", "십만"],
+    PhonologicalProcess.LATERALIZATION: ["신라", "칼날", "권력"],
+    PhonologicalProcess.PALATALIZATION: ["굳이", "같이", "해돋이"],
+    PhonologicalProcess.ASPIRATION: ["좋고", "놓다", "낙하"],
+    PhonologicalProcess.TENSIFICATION_OBSTRUENT: ["학교", "국밥", "옷고름"],
+    PhonologicalProcess.H_DELETION: ["좋아", "놓아", "낳은"],
+    PhonologicalProcess.RESYLLABIFICATION: ["옷이", "꽃이", "값이"],
+    PhonologicalProcess.CLUSTER_SIMPLIFICATION: ["넓다", "값", "닭"],
+}
+
+
+__all__ = [
+    "DRILL_BANK",
+    "GENERIC_MESSAGES",
+    "KSAMPA_TO_JAMO",
+    "L1_MESSAGES",
+    "PROCESS_MESSAGES",
+    "render_phoneme",
+]

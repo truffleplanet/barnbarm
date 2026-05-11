@@ -23,7 +23,7 @@ training = [
     "jiwer>=3.0",
 ]
 
-# Browser-based model comparison demo (scripts/asr_demo_server.py).
+# Browser-based model comparison demo (scripts/ai_demo_server.py).
 # CPU inference by default — co-exists with GPU training without contention.
 demo = [
     "fastapi>=0.115",

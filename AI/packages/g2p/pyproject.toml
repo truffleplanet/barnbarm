@@ -5,8 +5,12 @@ description = "Grapheme-to-phoneme engine — produces canonical phoneme seq, di
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "bareun-common[tracking]",
-    # Runtime library (g2pk / g2pk2) to be added when implementation starts.
 ]
+
+[project.optional-dependencies]
+# The g2pk2 path needs mecab + a Korean dictionary on first invocation.
+# Callers that only need pure-jamo decomposition can skip this extra.
+frontend = ["g2pk2>=0.0.3", "python-mecab-ko>=1.3"]
 
 [build-system]
 requires = ["hatchling"]
