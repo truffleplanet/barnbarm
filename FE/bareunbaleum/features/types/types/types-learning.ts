@@ -18,4 +18,6 @@ export type PracticeItem = {
 export type PracticeReview = {
     word: string;
     correctPronunciation: string;
+    userPronunciation?: string;
+    resultText?: string;
 };

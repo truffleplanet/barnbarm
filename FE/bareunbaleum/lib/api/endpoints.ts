@@ -31,7 +31,7 @@ export const SPEECH_ENDPOINTS = {
 // 연습 관련 엔드포인트
 export const PRACTICE_ENDPOINTS = {
     pronunciation: v1("/pronunciations"),
-    pronunciationRecords: v1("/pronunciation/records"),
+    pronunciationRecords: v1("/pronunciations/records"),
 } as const;
 
 // 회화 관련 엔드포인트
