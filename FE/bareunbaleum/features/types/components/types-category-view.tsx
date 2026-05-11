@@ -33,7 +33,7 @@ export function TypesCategoryView({ pronunciationTypes, onSelectType }: TypesCat
                                 </div>
                                 <div className="absolute inset-0 rounded-[24px] border border-[var(--color-border)] bg-[var(--color-primary-200)] px-4 py-4 shadow-[0_12px_24px_rgba(91,58,41,0.06)] [backface-visibility:hidden] [transform:rotateY(180deg)]">
                                     <div className="flex h-full flex-col justify-center">
-                                        <p className="text-center text-sm leading-6 text-[var(--color-text-primary)]">{type.available ? type.summary : "준비 중입니다."}</p>
+                                        <p className="font-pretendard font-bold text-center text-sm leading-6 text-[var(--color-text-primary)]">{type.available ? type.summary : "준비 중입니다."}</p>
                                     </div>
                                 </div>
                             </div>
