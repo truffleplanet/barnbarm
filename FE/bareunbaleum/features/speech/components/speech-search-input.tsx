@@ -27,6 +27,7 @@ export function SearchInput({ onSubmit, placeholder = "정확한 발음을 확�
             <div className="relative flex items-center rounded-4xl border-2 border-[var(--color-primary-400)] bg-[var(--color-surface)] shadow-sm">
                 <input
                     type="text"
+                    maxLength={300}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder={placeholder}

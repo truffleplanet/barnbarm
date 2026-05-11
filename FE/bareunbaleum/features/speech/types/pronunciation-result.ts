@@ -3,6 +3,22 @@ export interface PronunciationFeedback {
     content: string;
 }
 
+export interface SpeechBookmarkRequest {
+    original: string;
+    standardPronunciation: string;
+    userPronunciation: string;
+    feedback: PronunciationFeedback[];
+}
+
+export interface SpeechBookmarkItem {
+    id: number;
+    original: string;
+    standardPronunciation: string;
+    userPronunciation: string;
+    feedback: PronunciationFeedback[];
+    createdAt: string;
+}
+
 export interface PronunciationResultItem {
     original?: string;
     standardPronunciation: string;
@@ -27,13 +43,6 @@ export interface SpeechRecordPendingResult {
     status: SpeechRecordProcessingStatus;
 }
 
-export interface SpeechRecordCompletedResult {
-    original: string;
-    standardPronunciation: string;
-    userPronunciation: string;
-    isCorrect: boolean;
-    type?: string;
-    content?: string;
-}
+export type SpeechRecordCompletedResult = PronunciationResultItem[];
 
 export type SpeechRecordResult = SpeechRecordPendingResult | SpeechRecordCompletedResult | string;

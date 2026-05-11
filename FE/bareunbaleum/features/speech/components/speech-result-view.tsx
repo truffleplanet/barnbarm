@@ -15,6 +15,7 @@ interface SpeechResultViewProps {
     hasRecorded: boolean;
     isDragApplied: boolean;
     isEvaluating: boolean;
+    isShowingEvaluationComplete: boolean;
     evaluationStatusText: string;
     evaluationError: string;
     pronunciationResults: PronunciationResultItem[];
@@ -41,6 +42,7 @@ export function SpeechResultView({
     hasRecorded,
     isDragApplied,
     isEvaluating,
+    isShowingEvaluationComplete,
     evaluationStatusText,
     evaluationError,
     pronunciationResults,
@@ -83,6 +85,7 @@ export function SpeechResultView({
                 <SpeechRecordingPanel
                     hasRecorded={hasRecorded}
                     isEvaluating={isEvaluating}
+                    isShowingEvaluationComplete={isShowingEvaluationComplete}
                     recordingState={recordingState}
                     isDragApplied={isDragApplied}
                     evaluationStatusText={evaluationStatusText}

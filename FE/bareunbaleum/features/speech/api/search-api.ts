@@ -3,6 +3,8 @@ import { SPEECH_ENDPOINTS } from "@/lib/api/endpoints";
 import type { ApiResponse } from "@/lib/api/types";
 import type {
     PronunciationAnalysisResponse,
+    SpeechBookmarkItem,
+    SpeechBookmarkRequest,
     SpeechRecordCompletedResult,
     SpeechRecordRequestResult,
     SpeechRecordResult,
@@ -29,8 +31,20 @@ export async function getSpeechRecord(jobId: string) {
     return api.get<ApiResponse<SpeechRecordResult>>(`${SPEECH_ENDPOINTS.records}/${jobId}`);
 }
 
+export async function saveSpeechBookmark(body: SpeechBookmarkRequest) {
+    return api.post<void, SpeechBookmarkRequest>(SPEECH_ENDPOINTS.bookmarks, body);
+}
+
+export async function getSpeechBookmarks() {
+    return api.get<ApiResponse<SpeechBookmarkItem[]>>(SPEECH_ENDPOINTS.bookmarks);
+}
+
+export async function deleteSpeechBookmark(bookmarkId: number) {
+    return api.delete<void>(`${SPEECH_ENDPOINTS.bookmarks}/${bookmarkId}`);
+}
+
 function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult {
-    return typeof result === "object" && result !== null && "standardPronunciation" in result && "userPronunciation" in result && "isCorrect" in result;
+    return Array.isArray(result);
 }
 
 function isPendingStatus(result: SpeechRecordResult): boolean {
@@ -62,7 +76,7 @@ export async function pollSpeechRecord(
         }
 
         if (!isPendingStatus(result)) {
-            throw new Error("발음 평가 결과 형식을 확인할 수 없습니다.");
+            throw new Error("발음 분석 결과 형식을 확인할 수 없어요.");
         }
 
         const status = typeof result === "string" ? result : result.status;
@@ -71,5 +85,5 @@ export async function pollSpeechRecord(
         await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
     }
 
-    throw new Error("발음 평가 결과를 가져오는 시간이 초과되었습니다.");
+    throw new Error("발음 분석 결과를 기다리는 시간이 초과됐어요.");
 }

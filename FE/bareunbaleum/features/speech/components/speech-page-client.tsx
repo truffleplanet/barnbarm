@@ -6,10 +6,12 @@ import { Header } from "@/components/shared/header";
 import { analyzeSpeech, correctSpeechScript, pollSpeechRecord, requestSpeechRecord } from "@/features/speech/api/search-api";
 import { SpeechResultView } from "@/features/speech/components/speech-result-view";
 import { SpeechSearchView } from "@/features/speech/components/speech-search-view";
-import type { PronunciationResultItem, SpeechRecordCompletedResult } from "@/features/speech/types/pronunciation-result";
+import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 
 type ViewState = "search" | "result" | "recording";
+
+const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
 export default function SpeechPageClient() {
     const [view, setView] = useState<ViewState>("search");
@@ -19,6 +21,7 @@ export default function SpeechPageClient() {
     const [isSearching, setIsSearching] = useState(false);
     const [searchError, setSearchError] = useState("");
     const [isEvaluating, setIsEvaluating] = useState(false);
+    const [isShowingEvaluationComplete, setIsShowingEvaluationComplete] = useState(false);
     const [evaluationStatusText, setEvaluationStatusText] = useState("");
     const [evaluationError, setEvaluationError] = useState("");
     const [pronunciationResults, setPronunciationResults] = useState<PronunciationResultItem[]>([]);
@@ -39,30 +42,9 @@ export default function SpeechPageClient() {
     } = useAudioRecorder();
 
     const getEvaluationStatusText = (status: string) => {
-        if (status === "TRANSCRIBING") return "음성을 텍스트로 변환하고 있어요...";
-        if (status === "EVALUATING") return "발음을 평가하고 있어요...";
-        return "발음 평가를 준비하고 있어요...";
-    };
-
-    const buildPronunciationResults = (result: SpeechRecordCompletedResult): PronunciationResultItem[] => {
-        const feedback = result.isCorrect || !result.content
-            ? []
-            : [
-                  {
-                      type: result.type ?? "피드백",
-                      content: result.content,
-                  },
-              ];
-
-        return [
-            {
-                original: result.original,
-                standardPronunciation: result.standardPronunciation,
-                userPronunciation: result.userPronunciation,
-                isCorrect: result.isCorrect,
-                feedback,
-            },
-        ];
+        if (status === "TRANSCRIBING") return "녹음 내용을 텍스트로 변환하고 있어요.";
+        if (status === "EVALUATING") return "발음 결과를 분석하고 있어요.";
+        return "발음 분석 결과를 불러오고 있어요.";
     };
 
     useEffect(() => {
@@ -75,13 +57,18 @@ export default function SpeechPageClient() {
         return () => clearTimeout(timer);
     }, [isDragApplied]);
 
-    const handleSearch = async (text: string) => {
-        setIsSearching(true);
-        setSearchError("");
+    const resetEvaluationState = () => {
         setEvaluationError("");
         setEvaluationStatusText("");
         setPronunciationResults([]);
         setIsEvaluating(false);
+        setIsShowingEvaluationComplete(false);
+    };
+
+    const handleSearch = async (text: string) => {
+        setIsSearching(true);
+        setSearchError("");
+        resetEvaluationState();
 
         try {
             const response = await correctSpeechScript({
@@ -93,7 +80,7 @@ export default function SpeechPageClient() {
             setIsDragApplied(false);
         } catch (error) {
             const normalizedError = error as { message?: string };
-            setSearchError(normalizedError.message ?? "검색 중 오류가 발생했습니다.");
+            setSearchError(normalizedError.message ?? "문장을 불러오는 중 오류가 발생했어요.");
         } finally {
             setIsSearching(false);
         }
@@ -106,10 +93,7 @@ export default function SpeechPageClient() {
         setDragSelectedText("");
         setIsDragApplied(false);
         setSearchError("");
-        setIsEvaluating(false);
-        setEvaluationStatusText("");
-        setEvaluationError("");
-        setPronunciationResults([]);
+        resetEvaluationState();
     };
 
     const searchToDrag = async (text: string) => {
@@ -119,10 +103,7 @@ export default function SpeechPageClient() {
 
         setIsSearching(true);
         setSearchError("");
-        setEvaluationError("");
-        setEvaluationStatusText("");
-        setPronunciationResults([]);
-        setIsEvaluating(false);
+        resetEvaluationState();
 
         try {
             const response = await analyzeSpeech({
@@ -136,7 +117,7 @@ export default function SpeechPageClient() {
             setIsDragApplied(true);
         } catch (error) {
             const normalizedError = error as { message?: string };
-            setSearchError(normalizedError.message ?? "검색 중 오류가 발생했습니다.");
+            setSearchError(normalizedError.message ?? "문장을 분석하는 중 오류가 발생했어요.");
         } finally {
             setIsSearching(false);
         }
@@ -174,10 +155,7 @@ export default function SpeechPageClient() {
 
     const handleRetryAndResetEvaluation = () => {
         handleRetryRecording();
-        setEvaluationError("");
-        setEvaluationStatusText("");
-        setPronunciationResults([]);
-        setIsEvaluating(false);
+        resetEvaluationState();
     };
 
     const handleGuideListen = () => {
@@ -196,36 +174,43 @@ export default function SpeechPageClient() {
 
     const handleConfirmAndEvaluateRecording = async () => {
         if (!recordedAudioBlob) {
-            setEvaluationError("업로드할 녹음 파일을 찾을 수 없습니다. 다시 녹음해주세요.");
+            setEvaluationError("녹음 파일을 찾을 수 없어요. 다시 녹음해 주세요.");
             return;
         }
 
         const textToEvaluate = currentText.trim();
         if (!textToEvaluate) {
-            setEvaluationError("평가할 문장이 없습니다.");
+            setEvaluationError("분석할 문장이 없어요.");
             return;
         }
 
         setIsEvaluating(true);
+        setIsShowingEvaluationComplete(false);
         setEvaluationError("");
-        setEvaluationStatusText("발음 평가를 요청하고 있어요...");
+        setEvaluationStatusText("발음 분석을 요청하고 있어요.");
         setPronunciationResults([]);
 
         try {
             const requestResponse = await requestSpeechRecord(textToEvaluate, recordedAudioBlob, recordedFileLabel);
-            setEvaluationStatusText("발음 평가를 준비하고 있어요...");
+            setEvaluationStatusText("발음 분석 결과를 불러오고 있어요.");
 
             const finalResult = await pollSpeechRecord(requestResponse.result.jobId, {
                 onProgress: (status) => {
                     setEvaluationStatusText(getEvaluationStatusText(status));
                 },
             });
-            setPronunciationResults(buildPronunciationResults(finalResult));
-            setEvaluationStatusText("발음 평가가 완료됐어요.");
+
+            setEvaluationStatusText("분석이 완료되었습니다.");
+            setIsShowingEvaluationComplete(true);
+            await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
+
             handleConfirmRecording();
+            setPronunciationResults(finalResult);
+            setIsShowingEvaluationComplete(false);
         } catch (error) {
             const normalizedError = error as { message?: string };
-            setEvaluationError(normalizedError.message ?? "발음 평가 중 오류가 발생했습니다.");
+            setEvaluationError(normalizedError.message ?? "발음 분석 중 오류가 발생했어요.");
+            setIsShowingEvaluationComplete(false);
         } finally {
             setIsEvaluating(false);
         }
@@ -245,6 +230,7 @@ export default function SpeechPageClient() {
                         hasRecorded={hasRecorded}
                         isDragApplied={isDragApplied}
                         isEvaluating={isEvaluating}
+                        isShowingEvaluationComplete={isShowingEvaluationComplete}
                         evaluationStatusText={evaluationStatusText}
                         evaluationError={evaluationError}
                         pronunciationResults={pronunciationResults}
