@@ -3,6 +3,7 @@ import { SPEECH_ENDPOINTS } from "@/lib/api/endpoints";
 import type { ApiResponse } from "@/lib/api/types";
 import type {
     PronunciationAnalysisResponse,
+    SpeechBookmarkRequest,
     SpeechRecordCompletedResult,
     SpeechRecordRequestResult,
     SpeechRecordResult,
@@ -27,6 +28,10 @@ export async function requestSpeechRecord(inputText: string, audio: Blob, fileNa
 
 export async function getSpeechRecord(jobId: string) {
     return api.get<ApiResponse<SpeechRecordResult>>(`${SPEECH_ENDPOINTS.records}/${jobId}`);
+}
+
+export async function saveSpeechBookmark(body: SpeechBookmarkRequest) {
+    return api.post<void, SpeechBookmarkRequest>(SPEECH_ENDPOINTS.bookmarks, body);
 }
 
 function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult {

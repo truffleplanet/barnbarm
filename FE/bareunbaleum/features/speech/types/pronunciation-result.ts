@@ -3,6 +3,13 @@ export interface PronunciationFeedback {
     content: string;
 }
 
+export interface SpeechBookmarkRequest {
+    original: string;
+    standardPronunciation: string;
+    userPronunciation: string;
+    feedback: PronunciationFeedback[];
+}
+
 export interface PronunciationResultItem {
     original?: string;
     standardPronunciation: string;
