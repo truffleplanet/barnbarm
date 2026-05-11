@@ -6,15 +6,15 @@ import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { Header } from "@/components/shared/header";
 import { Mascot } from "@/components/shared/mascot";
 import { Button } from "@/components/ui/button";
-import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { ProgressBar } from "@/features/pronunciation/components/progress-bar";
-import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { SpeakerButton } from "@/features/pronunciation/components/speaker-button";
+import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import { getPracticeItems } from "@/features/types/api/get-practice-items-api";
 import { TypesCategoryView } from "@/features/types/components/types-category-view";
 import { TypesIntroView } from "@/features/types/components/types-intro-view";
 import { pronunciationTypes } from "@/features/types/data/types-pronunciation-data";
 import type { PracticeItem, PracticeReview, PronunciationType, ScreenMode } from "@/features/types/types/types-learning";
+import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 
 export default function TypesPageClient() {
     const [mode, setMode] = useState<ScreenMode>("category");
@@ -22,12 +22,25 @@ export default function TypesPageClient() {
     const [practiceItems, setPracticeItems] = useState<PracticeItem[]>([]);
     const [currentWordIndex, setCurrentWordIndex] = useState(0);
     const [review, setReview] = useState<PracticeReview | null>(null);
-    const [practiceRecordingState, setPracticeRecordingState] = useState<"idle" | "recording">("idle");
     const [isLoadingPractice, setIsLoadingPractice] = useState(false);
     const [practiceLoadError, setPracticeLoadError] = useState("");
 
     const currentPracticeWord = practiceItems[currentWordIndex];
     const introTimerRef = useRef<number | null>(null);
+    const {
+        hasRecorded,
+        recordedAudioBlob,
+        recordedAudioUrl,
+        recordedDurationMs,
+        recordedFileLabel,
+        recordingElapsedMs,
+        recordingError,
+        recordingState,
+        handleConfirmRecording,
+        handleRecord,
+        handleRetryRecording,
+        resetRecorder,
+    } = useAudioRecorder();
 
     useEffect(() => {
         return () => {
@@ -40,8 +53,8 @@ export default function TypesPageClient() {
         setMode(nextMode);
         setCurrentWordIndex(0);
         setReview(null);
-        setPracticeRecordingState("idle");
         setPracticeLoadError("");
+        resetRecorder();
     };
 
     const playPronunciation = (text: string) => {
@@ -65,13 +78,13 @@ export default function TypesPageClient() {
         if (mode === "intro") {
             setSelectedType(null);
             setPracticeItems([]);
-            setMode("category");
+            resetLearningFlow("category");
             return;
         }
 
         if (mode === "practice" || mode === "review") {
             setMode("intro");
-            setPracticeRecordingState("idle");
+            resetRecorder();
         }
     };
 
@@ -92,7 +105,7 @@ export default function TypesPageClient() {
             setPracticeItems(items);
             setCurrentWordIndex(0);
             setReview(null);
-            setPracticeRecordingState("idle");
+            resetRecorder();
             setMode("practice");
         } catch (error) {
             const normalizedError = error as { message?: string };
@@ -102,15 +115,10 @@ export default function TypesPageClient() {
         }
     };
 
-    const handlePracticeAttempt = () => {
-        if (!currentPracticeWord) return;
+    const handleConfirmPracticeRecording = () => {
+        if (!currentPracticeWord || !recordedAudioBlob) return;
 
-        if (practiceRecordingState === "idle") {
-            setPracticeRecordingState("recording");
-            return;
-        }
-
-        setPracticeRecordingState("idle");
+        handleConfirmRecording();
         setReview({
             word: currentPracticeWord.word,
             correctPronunciation: currentPracticeWord.pronunciation,
@@ -122,20 +130,19 @@ export default function TypesPageClient() {
         if (currentWordIndex === practiceItems.length - 1) {
             setSelectedType(null);
             setPracticeItems([]);
-            setReview(null);
-            setPracticeRecordingState("idle");
-            setMode("category");
+            resetLearningFlow("category");
             return;
         }
 
         setCurrentWordIndex((prev) => prev + 1);
         setReview(null);
-        setPracticeRecordingState("idle");
+        resetRecorder();
         setMode("practice");
     };
 
     const handleRetryWord = () => {
         setReview(null);
+        resetRecorder();
         setMode("practice");
     };
 
@@ -169,7 +176,7 @@ export default function TypesPageClient() {
                 <div className="grid gap-6 md:grid-cols-[0.9fr_1.1fr]">
                     <div className="flex flex-col items-center">
                         <div className="relative mb-6 rounded-[10px] bg-[var(--color-border)] px-8 py-4 text-center text-xl font-bold text-[var(--color-text-primary)]">
-                            녹음이 완료됐어요!
+                            녹음 확인이 끝났어요!
                             <div className="absolute left-1/2 top-full h-0 w-0 -translate-x-1/2 border-x-[18px] border-t-[22px] border-x-transparent border-t-[var(--color-border)]" />
                         </div>
                         <Mascot mood="happy" size="lg" className="scale-125" />
@@ -186,7 +193,7 @@ export default function TypesPageClient() {
                             <CheckCircle2 className="h-8 w-8 text-[var(--color-brown-400)]" />
                             <div>
                                 <p className="text-sm font-medium text-[#de8f66]">정답 발음 확인</p>
-                                <p className="text-sm text-[var(--color-text-secondary)]">방금 연습한 단어의 올바른 발음을 다시 확인해 보세요.</p>
+                                <p className="text-sm text-[var(--color-text-secondary)]">녹음 확인을 마쳤으니 올바른 발음을 다시 확인해 보세요.</p>
                             </div>
                         </div>
 
@@ -251,8 +258,8 @@ export default function TypesPageClient() {
                             <div className="space-y-4 text-center">
                                 <p className="text-sm font-medium tracking-[0.08em] text-[var(--color-text-secondary)]">연습 단어</p>
                                 <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
-                                    <h2 className="text-4xl font-extrabold text-[var(--color-text-primary)] sm:text-5xl font-pretendard">{currentPracticeWord.word}</h2>
-                                    <p className="mt-3 text-2xl font-semibold text-[var(--color-brown-400)] font-pretendard">{currentPracticeWord.pronunciation}</p>
+                                    <h2 className="font-pretendard text-4xl font-extrabold text-[var(--color-text-primary)] sm:text-5xl">{currentPracticeWord.word}</h2>
+                                    <p className="font-pretendard mt-3 text-2xl font-semibold text-[var(--color-brown-400)]">{currentPracticeWord.pronunciation}</p>
                                 </div>
                             </div>
 
@@ -262,39 +269,24 @@ export default function TypesPageClient() {
                         </div>
                     </div>
 
-                    <div className="flex flex-col rounded-2xl border border-[var(--color-border)] bg-[#fffdf5] p-6">
-                        <div className="mb-4 flex h-12 items-center justify-between">
-                            <span className="text-sm font-medium text-[var(--color-text-secondary)]">녹음하기</span>
-                            <span
-                                className={`rounded-full px-3 py-1 text-xs font-medium text-white ${
-                                    practiceRecordingState === "recording" ? "bg-[var(--color-error)]" : "bg-[var(--color-brown-300)]"
-                                }`}
-                            >
-                                {practiceRecordingState === "recording" ? "녹음 중" : "준비 완료"}
-                            </span>
-                        </div>
-
-                        <div className="flex flex-1 flex-col items-center justify-center gap-6 pb-8 text-center">
-                            <p className="text-[var(--color-text-secondary)]">
-                                {practiceRecordingState === "recording" ? "녹음을 마치면 다시 버튼을 눌러주세요." : "버튼을 눌러 녹음을 시작해 주세요."}
-                            </p>
-
-                            <div className="relative w-full max-w-sm">
-                                <AudioVisualizer active={practiceRecordingState === "recording"} className="max-w-sm" />
-                            </div>
-
-                            <div className="mt-2">
-                                <RecordButton
-                                    state={practiceRecordingState}
-                                    onClick={handlePracticeAttempt}
-                                    size="lg"
-                                    className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
-                                />
-                            </div>
-
-                            <p className="text-sm text-[var(--color-text-secondary)]">{practiceRecordingState === "recording" ? "녹음 중..." : "마이크 버튼을 눌러 시작해보세요."}</p>
-                        </div>
-                    </div>
+                    <SpeechRecordingPanel
+                        hasRecorded={hasRecorded}
+                        isEvaluating={false}
+                        isShowingEvaluationComplete={false}
+                        recordingState={recordingState}
+                        isDragApplied={false}
+                        evaluationStatusText=""
+                        evaluationError=""
+                        pronunciationResults={[]}
+                        recordedAudioUrl={recordedAudioUrl}
+                        recordedDurationMs={recordedDurationMs}
+                        recordedFileLabel={recordedFileLabel}
+                        recordingElapsedMs={recordingElapsedMs}
+                        recordingError={recordingError}
+                        onRecord={handleRecord}
+                        onConfirmRecording={handleConfirmPracticeRecording}
+                        onRetryRecording={handleRetryRecording}
+                    />
                 </div>
             </section>
         );
