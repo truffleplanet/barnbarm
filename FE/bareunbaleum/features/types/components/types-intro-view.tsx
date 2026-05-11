@@ -31,8 +31,8 @@ export function TypesIntroView({ selectedType, onBack, onStartPractice, isLoadin
             <div className="rounded-[28px] border border-[var(--color-border)] bg-[var(--color-primary-100)] p-8">
                 <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음 유형 소개</p>
                 <h1 className="mt-3 text-3xl font-bold text-[var(--color-text-primary)]">{selectedType.label}</h1>
-                <p className="mt-5 text-lg leading-8 text-[var(--color-text-primary)]">{selectedType.description}</p>
-                <p className="mt-4 text-base text-[var(--color-text-secondary)]">예시: {selectedType.examples.join(", ")}</p>
+                <p className="mt-5 text-lg leading-8 text-[var(--color-text-primary)] font-pretendard font-bold">{selectedType.description}</p>
+                <p className="mt-4 text-base text-[var(--color-text-secondary)] font-pretendard font-bold">예시: {selectedType.examples.join(", ")}</p>
                 <div className="mt-8 flex justify-end">
                     <Button
                         onClick={() => void onStartPractice()}
