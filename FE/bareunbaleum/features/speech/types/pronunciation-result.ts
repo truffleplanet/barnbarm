@@ -10,6 +10,15 @@ export interface SpeechBookmarkRequest {
     feedback: PronunciationFeedback[];
 }
 
+export interface SpeechBookmarkItem {
+    id: number;
+    original: string;
+    standardPronunciation: string;
+    userPronunciation: string;
+    feedback: PronunciationFeedback[];
+    createdAt: string;
+}
+
 export interface PronunciationResultItem {
     original?: string;
     standardPronunciation: string;
