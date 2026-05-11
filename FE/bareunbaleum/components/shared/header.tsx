@@ -213,7 +213,16 @@ export function Header() {
                                     <SheetTitle className="text-left text-[var(--color-primary-100)]">메뉴</SheetTitle>
                                 </SheetHeader>
 
-                                {nickname ? <p className="mt-4 px-3 text-sm font-medium text-[var(--color-primary-300)]">{nickname}님</p> : null}
+                                {nickname ? (
+                                    <SheetClose asChild>
+                                        <Link
+                                            href="/speech/bookmarks"
+                                            className="mt-4 block rounded-lg px-3 text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
+                                        >
+                                            {nickname}님
+                                        </Link>
+                                    </SheetClose>
+                                ) : null}
 
                                 <nav className="mt-4 flex flex-col gap-1">
                                     {navItems.map((item) => {
@@ -274,7 +283,12 @@ export function Header() {
 
                     {isLoggedIn ? (
                         <div className="flex items-center justify-self-end gap-2">
-                            <span className="max-w-32 truncate text-sm font-medium text-[var(--color-primary-300)]">{nickname}님</span>
+                            <Link
+                                href="/speech/bookmarks"
+                                className="max-w-32 truncate rounded-lg px-2 py-1 text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
+                            >
+                                {nickname}님
+                            </Link>
                             <Button
                                 variant="ghost"
                                 size="sm"
