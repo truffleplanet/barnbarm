@@ -1,13 +1,14 @@
 """ai-worker entry point.
 
-Selects a transport at startup based on ``AI_WORKER_TRANSPORT`` and hands
-the long-running task to it. Every transport calls into the *same*
-``core.pipeline.process_speech_request`` so the inference path stays
-identical across Kafka / HTTP / RunPod handler deployments.
+Boots the Kafka consumer behind a minimal FastAPI app — the FastAPI
+side only exists so RunPod / docker-compose can probe
+``/actuator/health`` without caring how requests reach the worker.
+The actual work happens in ``transports.kafka_worker.run_kafka_worker``,
+which subscribes to ``speech_request`` and publishes ``speech_response``.
 
-A minimal FastAPI app is always mounted for ``/actuator/health`` so
-container orchestrators and the dev compose can probe liveness without
-caring which transport is active.
+We intentionally keep this single-transport. Earlier iterations tried
+HTTP / RunPod-handler fallbacks for serverless modes; the final design
+is RunPod **Pod** + Kafka, so anything else is dead complexity.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.config.settings import settings
+from app.transports.kafka_worker import run_kafka_worker
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,32 +30,15 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-async def _run_transport() -> None:
-    """Resolve and run the configured transport. Each transport is its
-    own long-running coroutine that owns its consumer/server lifecycle.
-    """
-    if settings.transport == "kafka":
-        from app.transports.kafka_worker import run_kafka_worker
-
-        await run_kafka_worker()
-    elif settings.transport == "http":
-        from app.transports.http_handler import run_http_handler
-
-        await run_http_handler()
-    else:  # pragma: no cover — pydantic Literal blocks other values
-        raise ValueError(f"unknown transport: {settings.transport}")
-
-
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting ai-worker transport=%s kafka=%s checkpoint=%s device=%s",
-        settings.transport,
+        "Starting ai-worker kafka=%s checkpoint=%s device=%s",
         settings.kafka_bootstrap_servers,
         settings.model_checkpoint_dir,
         settings.model_device,
     )
-    task = asyncio.create_task(_run_transport())
+    task = asyncio.create_task(run_kafka_worker())
     try:
         yield
     finally:
@@ -75,7 +60,7 @@ if __name__ == "__main__":
         uvicorn.run(
             "app.main:app",
             host="0.0.0.0",
-            port=settings.http_port,
+            port=settings.health_port,
             log_level="info",
         )
     except KeyboardInterrupt:

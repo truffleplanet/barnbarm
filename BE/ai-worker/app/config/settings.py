@@ -1,14 +1,9 @@
 """ai-worker configuration.
 
-Settings split into two groups:
-
-* **Transport-agnostic** — model paths, surface policy, default learner L1.
-  Used by the core pipeline regardless of how requests arrive.
-* **Transport-specific** — Kafka topics/bootstrap, HTTP port. Read only by
-  the transport layer that owns the corresponding integration.
-
-The transport that's actually run is selected by ``AI_WORKER_TRANSPORT``
-(``kafka`` | ``http``). Defaults to ``kafka`` to mirror mock-ai-worker.
+Production target is **RunPod Pod + Kafka**. Only Kafka transport is
+shipped; the model loads once at startup and a single consumer drives
+the pipeline. Earlier branches carried http/serverless transports — they
+were removed when Pod-only was confirmed.
 """
 
 from __future__ import annotations
@@ -20,9 +15,6 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-TransportName = Literal["kafka", "http"]
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=("../../.env", "../.env", ".env"),
@@ -30,9 +22,6 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-
-    # ---- Transport selection ----
-    transport: TransportName = Field(default="kafka", alias="AI_WORKER_TRANSPORT")
 
     # ---- Kafka (mirrors mock-ai-worker) ----
     kafka_bootstrap_servers: str = Field(
@@ -57,9 +46,8 @@ class Settings(BaseSettings):
         default="earliest", alias="KAFKA_AUTO_OFFSET_RESET"
     )
 
-    # ---- HTTP transport (placeholder for future Serverless path) ----
-    http_host: str = "0.0.0.0"
-    http_port: int = 8002
+    # ---- Health endpoint (FastAPI /actuator/health for orchestrator probes) ----
+    health_port: int = Field(default=8002, alias="HEALTH_PORT")
 
     # ---- Model paths (mounted by deployer) ----
     # Local default mirrors the repo layout; Docker overrides via env.
