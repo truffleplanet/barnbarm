@@ -13,6 +13,7 @@ imported separately because pulling it lazily avoids dragging the HF
 Trainer + datasets stack into inference workloads.
 """
 
+from bareun_asr.forced_align import ctc_forced_align
 from bareun_asr.inference import PhonemeRecognizer, TranscribeOptions
 
-__all__ = ["PhonemeRecognizer", "TranscribeOptions"]
+__all__ = ["PhonemeRecognizer", "TranscribeOptions", "ctc_forced_align"]

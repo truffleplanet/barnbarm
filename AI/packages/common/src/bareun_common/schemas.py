@@ -123,6 +123,28 @@ class FeedbackResult(BaseModel):
     drills: list[DrillPair]
 
 
+# ---------- Forced alignment (ASR → Scoring contract) ----------
+
+
+class ForcedAlignSpan(BaseModel):
+    """One canonical phoneme's CTC forced-alignment result.
+
+    ``score`` is the mean log-probability (log-softmax) of the canonical token
+    across its assigned frame span. Range: (−∞, 0); closer to 0 means better
+    acoustic fit. Values below roughly −1.5 indicate the canonical phoneme was
+    acoustically marginal in that span — i.e. the learner produced a distorted
+    variant rather than a clean categorical realization.
+
+    Produced by ``bareun_asr.forced_align.ctc_forced_align``; consumed by
+    ``bareun_scoring.diagnosis.diagnose_utterance`` for DISTORTION tagging.
+    """
+
+    phoneme: str
+    start_frame: int
+    end_frame: int  # exclusive
+    score: float  # mean log-prob of canonical token; higher (closer to 0) = better
+
+
 # ---------- Diagnosis tags (Part III integrated tagging) ----------
 
 

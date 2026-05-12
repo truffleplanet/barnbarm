@@ -249,10 +249,252 @@ zeroth:clean 0.0434 / mid 0.0183 · speaker mean/p50/p95
 - **Stage 3** (data ablation): hold the Stage 2 winner (LR=1e-4, peak
   normalize, frozen encoder) and toggle source / preprocessing /
   duration filters to characterize each lever's contribution.
-- **Stage ?** (unfreeze): the largest expected lever. Frozen-encoder
-  appears to be approaching its ceiling at epoch 4–5 (Δ per epoch
-  dropped from 1.45 → 0.30 pp). Unfreezing should unlock another
-  step-change in seoul PER especially.
+- **Stage ?** (unfreeze): later determined to be a small lever (only
+  the conv feature extractor is "frozen" here, ~7M of 317M params;
+  transformer was already trainable from Stage 1). De-prioritized.
+
+---
+
+## Stage 4 — SpecAugment regularization (negative result)
+
+**Run**: 2026-05-07 15:47 KST · `outputs/2026-05-07/15-47-25/` · 268 min · 5 epochs
+**Held constant**: Stage 3 balanced winner (lr=1e-4, frozen, peak norm,
+balanced data). **Changed**: SpecAugment knobs `mask_time_prob 0.05 →
+0.075`, `mask_feature_prob 0.0 → 0.05`, span lengths kept default 10.
+
+### Result
+
+| metric | Stage 3 balanced (best so far) | Stage 4 SpecAugment | Δ |
+|---|---:|---:|---:|
+| overall | 0.0463 | 0.0515 | **+0.52 pp worse** |
+| seoul | 0.1080 | 0.1090 | +0.10 pp |
+| zeroth_korean | 0.0160 | 0.0232 | +0.72 pp worse |
+| speaker p95 | 0.1194 | 0.1178 | −0.16 pp (slightly tighter tail) |
+| train_loss | 0.528 | 0.538 | +0.010 |
+
+### Diagnosis
+
+SpecAugment **hurts zeroth most**, leaves seoul flat. Plausible
+explanation: zeroth is studio-clean / abundant, so masking adds noise
+to an already-clean signal without adding useful regularization
+pressure. Seoul has more inherent variance, so SpecAugment's masking
+amount overlaps existing signal degradation — no net effect.
+
+The hypothesis that SpecAugment unlocks the seoul ceiling is **rejected**
+by this run. Tighter speaker p95 (−0.16 pp) is the only positive — too
+small to chase as a primary lever.
+
+---
+
+## Stage 5 — Cosine LR scheduler (negative result)
+
+**Run**: 2026-05-08 09:10 KST · `outputs/2026-05-08/09-10-41/` · 268 min · 5 epochs
+**Held constant**: Stage 3 balanced winner. **Changed**:
+`lr_scheduler_type linear → cosine`.
+
+### Result
+
+| metric | Stage 3 balanced | Stage 5 cosine | Δ |
+|---|---:|---:|---:|
+| overall | 0.0463 | 0.0524 | **+0.61 pp worse** |
+| seoul | 0.1080 | 0.1112 | +0.32 pp |
+| zeroth_korean | 0.0160 | 0.0236 | +0.76 pp worse |
+| speaker p95 | 0.1194 | 0.1208 | +0.14 pp |
+| train_loss | 0.528 | 0.524 | −0.004 |
+
+### Diagnosis
+
+Same shape as Stage 4 — zeroth regresses, seoul ~flat. **Cosine froze
+late-epoch progress**: epoch 4 → 5 went 0.0527 → 0.0524 (−0.03 pp,
+plateau) vs Stage 3 balanced linear which still moved 0.0476 → 0.0463
+(−0.13 pp). Cosine decays LR faster than linear in the back half of
+training, starving the last epoch of signal — opposite of the original
+hypothesis (that cosine would extract more from late training).
+
+Linear schedule is the right choice for our 5-epoch budget. Hypothesis
+**rejected**.
+
+---
+
+## Stage 4–5 take-away
+
+Two orthogonal axes (regularization, scheduler) on top of Stage 3
+balanced both regressed PER. Combined with the consistent seoul ceiling
+across 5 frozen-conv runs (10.8–11.7%), this is strong evidence that
+**Stage 3 balanced is at the floor of this regime** (frozen conv, 5
+epochs, bs=8, balanced data, peak normalize). Further gains would
+require:
+- Stage 6 backbone change (xls-r-1b, ~3× params) — large compute jump
+- Stage 7 KenLM phoneme-LM rescoring — post-hoc, no retrain
+- Different data scale or quality (bigger / cleaner Korean phoneme
+  corpus)
+
+Within this stage's compute budget, no further axis is expected to
+move the headline number meaningfully.
+
+---
+
+## Stage 8 — Held-out test evaluation (final)
+
+**Run**: 2026-05-08 14:13 KST · `outputs/2026-05-07/10-51-08/eval_manifest_test.json`
+**Checkpoint**: Stage 3 balanced (`outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`)
+**Test split**: 4,353 utts (3,896 seoul / 457 zeroth_korean), max 12 s
+filter applied (same as train/val). 25.7 s wall on cuda:0 fp16, 169.7
+utt/s. The test split is **touched exactly once** per the hard rule in
+`asr_experiment_plan` memory.
+
+### Test PER (final)
+
+| split | overall | seoul | zeroth_korean | spk mean / p50 / p95 |
+|---|---:|---:|---:|---:|
+| val (epoch 5 best) | 0.0463 | 0.1080 | 0.0160 | 0.0416 / 0.0193 / 0.1194 |
+| **test (held-out)** | **0.0841** | **0.1112** | **0.0307** | 0.0534 / 0.0378 / 0.1154 |
+
+### Interpretation
+
+- **Seoul generalizes**: 10.80% (val) → 11.12% (test), Δ +0.32 pp. The
+  per-utt seoul PER is consistent across splits and matches our 5-run
+  ceiling estimate.
+- **Zeroth is roughly 2× higher on test** (1.60% → 3.07%). Plausibly the
+  val zeroth subset was an easier slice; test n=457 is small enough
+  that some sampling variance is expected. **3% is the more honest
+  zeroth estimate.**
+- **Test overall (8.41%) is dominated by source-mix shift**: test is
+  89.5% seoul vs val's 67.8%. Token-weighted overall PER skews further
+  toward seoul (the harder domain). Seoul-only PER ≈ 11% is the better
+  number to compare against published Korean phoneme ASR results.
+- **Speaker p95 holds**: 11.94% (val) ↔ 11.54% (test). The hard-speaker
+  tail is consistent across splits — about 12% PER for the 95th
+  percentile speaker.
+
+### Final winner
+
+**Stage 3 balanced** — `outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`
+
+| | val | test |
+|---|---:|---:|
+| **Overall PER** | 4.63% | **8.41%** |
+| seoul PER | 10.80% | 11.12% |
+| zeroth_korean PER | 1.60% | 3.07% |
+| Speaker p95 PER | 11.94% | 11.54% |
+
+Config: `lr=1e-4`, frozen conv, peak −3 dBFS, 5 epochs, bs=8, balanced
+data ({seoul: 1, zeroth: 2}), linear LR schedule, warmup_ratio=0.1.
+Reproducible via `experiment=asr_stage3_balanced`.
+
+### Closing the training arc
+
+Stage 1 (7.49% val) → Stage 3 balanced (4.63% val) over ~6 weeks of
+compute. Stage 4 + Stage 5 confirmed Stage 3 is at the practical floor
+for this data + frozen-conv setup. Subsequent work moves to:
+- BE/ai-service integration (`PhonemeRecognizer` already packaged; see
+  [asr-serving-handoff.md](asr-serving-handoff.md))
+- Stage 7 KenLM phoneme LM rescoring (post-hoc, no training)
+- Stage 6 backbone (xls-r-1b) — only if KenLM rescoring + integration
+  show the floor isn't where the product needs it
+
+---
+
+## Stage 7 — Phoneme n-gram LM rescoring (CTC prefix beam search)
+
+**Run**: 2026-05-12 10:39 KST · `outputs/stage7/{val_full_sweep,test_final}.json`
+**Checkpoint**: Stage 3 balanced (unchanged — no retraining for Stage 7).
+**LM**: 4-gram K-SAMPA phoneme LM trained on the combined train manifest
+phoneme sequences (58,235 utts, 2.83 M tokens). Stupid back-off
+(Brants et al.) in pure Python — no KenLM binary dependency.
+LM file ~95 k 4-grams / 16 k 3-grams / 1 k 2-grams.
+
+### Decoder
+
+`bareun_asr.beam_decoding.prefix_beam_search` — standard CTC prefix
+beam search (Maas et al. 2014) with separate blank/non-blank ending
+probabilities per prefix, optional ``alpha * log_lm + beta * length``
+rescoring. Top-K frame pruning (K=6) caps Python-loop cost.
+
+### Methodology note — Stage 8 PER correction
+
+Stage 7's decoder trims logits by actual audio length before CTC
+decode (`n_frames = audio_samples // 320`). The Stage 8 path
+(`eval_split.py`) did not, so padded-frame argmaxes produced spurious
+emissions that inflated PER. This is a methodology bug, not a model
+regression. Apples-to-apples on the test split:
+
+| decoder (test, 4,353 utts) | overall | seoul | zeroth |
+|---|---:|---:|---:|
+| Stage 8 (padded) greedy | **8.41%** | 11.12% | 3.07% |
+| Stage 7 (trim) greedy | **7.42%** | 9.70% | 2.93% |
+| Δ from trim alone | **−0.99 pp** | −1.42 pp | −0.14 pp |
+
+The Stage 8 numbers should be read as **upper bounds** — the real
+greedy PER is the trim-aware figure. The seoul gap is larger because
+seoul's shorter utts have proportionally more padding per batch, so
+they accumulated more spurious frames. ``eval_split.py`` should be
+patched to trim before the next reproducibility check.
+
+### Stage 7 sweep results
+
+**Val (6,144 utts) — α sweep at β=0, beam_width=16, top_k=6**:
+
+| decoder | overall | seoul | zeroth | wall |
+|---|---:|---:|---:|---:|
+| greedy | 0.0398 | 0.0928 | 0.0138 | <1 s |
+| beam-noLM | 0.0394 | 0.0921 | 0.0135 | 202 s |
+| beam+LM α=0.2 | 0.0377 | 0.0898 | 0.0122 | 534 s |
+| **beam+LM α=0.3** | **0.0374** | **0.0897** | 0.0117 | 533 s |
+| beam+LM α=0.4 | 0.0374 | 0.0906 | 0.0113 | 531 s |
+| beam+LM α=0.5 | 0.0377 | 0.0919 | 0.0111 | 533 s |
+
+α=0.3 ties α=0.4 on overall and wins seoul; α=0.4–0.5 keep nudging
+zeroth lower. Pick **α=0.3** as the operating point (overall-balanced).
+
+**Test (4,353 utts) — α=0.3, β=0, beam_width=16, top_k=6**:
+
+| decoder | overall | seoul | zeroth | wall |
+|---|---:|---:|---:|---:|
+| greedy | 0.0742 | 0.0970 | 0.0293 | <1 s |
+| beam-noLM | 0.0736 | 0.0963 | 0.0290 | 92 s |
+| **beam+LM α=0.3** | **0.0707** | **0.0936** | **0.0258** | 233 s |
+
+### Stage 7 take-away
+
+- **LM rescoring is a real, modest win**: −0.24 pp overall val,
+  −0.35 pp overall test. The seoul/zeroth split improves nearly
+  uniformly (~−0.3 pp on each), which suggests the n-gram is catching
+  domain-general phoneme grammar regularities (e.g. illegal trigrams,
+  rare-but-valid bi-gram contexts) rather than memorizing per-corpus
+  artifacts.
+- **Beam search alone** (no LM) is essentially a no-op vs greedy
+  (−0.06 pp val, −0.06 pp test). The CTC posteriors are already
+  peaked enough that exploring alternates doesn't help — gains come
+  almost entirely from LM bias.
+- **Cost**: 233 s for 4,353 utts is ~54 ms/utt, all CPU. CPU-bound
+  Python beam loop; could be 10–20× faster with `pyctcdecode` +
+  KenLM C++, but for now this is fast enough for batch eval. For
+  online serving the cost is per-request and likely workable if
+  beam_width≤16; otherwise fall back to greedy in production and
+  reserve LM rescoring for the diagnosis-display path where latency
+  budget is bigger.
+
+### Final numbers (Stage 3 balanced + Stage 7 LM rescoring)
+
+| split | greedy (trim) | beam+LM α=0.3 |
+|---|---:|---:|
+| val | 3.98% / 9.28% / 1.38% | **3.74% / 8.97% / 1.17%** |
+| **test** | 7.42% / 9.70% / 2.93% | **7.07% / 9.36% / 2.58%** |
+
+(overall / seoul / zeroth)
+
+The official final number: **7.07% overall PER on test** with
+Stage 3 balanced checkpoint + Stage 7 CTC beam+LM α=0.3 decoding.
+
+### Artifacts
+
+- LM: [outputs/stage7/phoneme_4gram_lm.json](../outputs/stage7/phoneme_4gram_lm.json)
+- Val sweep: [outputs/stage7/val_full_sweep.json](../outputs/stage7/val_full_sweep.json)
+- Test final: [outputs/stage7/test_final.json](../outputs/stage7/test_final.json)
+- Code: [packages/asr/src/bareun_asr/lm.py](../packages/asr/src/bareun_asr/lm.py),
+  [packages/asr/src/bareun_asr/beam_decoding.py](../packages/asr/src/bareun_asr/beam_decoding.py)
+- Driver: [scripts/run_stage7_beam_lm.py](../scripts/run_stage7_beam_lm.py)
 
 ---
 

@@ -7,7 +7,7 @@ v1 ships the L1 signature matcher (Part II-C of the diagnosis taxonomy);
 message templates / highlight assembly / drill pairs are the next milestone.
 """
 
-from bareun_feedback.builder import build_feedback
+from bareun_feedback.builder import SurfacePolicy, build_feedback
 from bareun_feedback.l1_signatures import (
     PATTERNS,
     L1Pattern,
@@ -18,6 +18,7 @@ from bareun_feedback.l1_signatures import (
 __all__ = [
     "L1Pattern",
     "PATTERNS",
+    "SurfacePolicy",
     "attach_l1_signatures",
     "build_feedback",
     "match_l1_signature",

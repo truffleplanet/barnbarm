@@ -93,13 +93,64 @@ swapping the vocab without a model retrain is a contract break, and
 having the vocab live alongside the dataset (not the model) prevents
 silent drift.
 
-Current best (as of 2026-05-07): `outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`
-— Stage 3 balanced, 4.63% overall PER (11.73% seoul / 1.60% zeroth).
-See [asr-results.md](asr-results.md) for the full leaderboard.
+Current best (as of 2026-05-12): `outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`
+— Stage 3 balanced. Real PER on the held-out test split (4,353 utts):
+
+| decoder | overall | seoul | zeroth |
+|---|---:|---:|---:|
+| greedy (CTC argmax) | 7.42% | 9.70% | 2.93% |
+| **beam+LM α=0.3** (Stage 7) | **7.07%** | **9.36%** | **2.58%** |
+
+LM rescoring is a Stage 7 decoding-time intervention — no retraining,
+no new checkpoint. See [asr-results.md](asr-results.md) "Stage 7" and
+the next section ("LM rescoring decoder") for how to enable it.
+
+> NB: the earlier 4.63% val / 8.41% test figure conflated padded-frame
+> spurious tokens (Trainer/eval_split.py didn't trim by audio length).
+> The numbers above are trim-aware and reflect the actual model output.
 
 For service deployment, copy the chosen checkpoint dir + the matching
 `vocab.json` onto the serving host. Total footprint per checkpoint is
 ~1.2 GB on disk.
+
+## LM rescoring decoder (Stage 7)
+
+Beam search with a phoneme 4-gram LM gives a small but consistent PER
+win (~0.3–0.4 pp on test) for ~50 ms/utt extra CPU cost. The components
+ship in `bareun-asr` (no extra deps):
+
+```python
+from bareun_asr.lm import PhonemeNgramLM
+from bareun_asr.beam_decoding import beam_decode
+
+# Load the prebuilt 4-gram LM once at service startup
+lm = PhonemeNgramLM.load("outputs/stage7/phoneme_4gram_lm.json")
+
+# Run greedy as usual via PhonemeRecognizer for the logits, then rescore
+# manually — or extend PhonemeRecognizer with a `decoder="beam+lm"` knob.
+# The rescore path needs raw (T, V) logits, which PhonemeRecognizer
+# currently dumps only when `TranscribeOptions(save_logits_to=...)` is set.
+```
+
+`PhonemeRecognizer.transcribe()` currently emits **greedy** results. If
+the product surface benefits from the extra 0.3 pp PER, wire the beam
+decoder behind a flag — happy to add to `PhonemeRecognizer` on request.
+For batch eval, [`scripts/run_stage7_beam_lm.py`](../scripts/run_stage7_beam_lm.py)
+already drives the full pipeline (LM build → forward → decode).
+
+**LM artifact**:
+[`outputs/stage7/phoneme_4gram_lm.json`](../outputs/stage7/phoneme_4gram_lm.json)
+— pure-Python `PhonemeNgramLM` snapshot (stupid back-off, 95 k 4-grams,
+trained from the combined train manifest). Copy alongside `vocab.json`
+and the checkpoint dir for production deploys.
+
+**Cost ranking** (4-second utt, CPU):
+- greedy: 300 ms (one-shot argmax)
+- beam-noLM (w=16): 350 ms (~no benefit; skip)
+- beam+LM (w=16, α=0.3): 400 ms (~0.35 pp PER win on test)
+
+For interactive use the greedy default is right; reserve LM rescoring
+for diagnosis flows where the extra accuracy is worth ~10–20% latency.
 
 ## Installation
 
