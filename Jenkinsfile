@@ -147,24 +147,36 @@ pipeline {
                 // the Pod (idempotent: no-op if image tag unchanged, otherwise
                 // stop + terminate + create new). The Pod itself has no Jenkins
                 // agent — everything happens from this ec2-agent.
+                //
+                // Credential convention follows main_api / kafka / monitoring
+                // stages: one `deploy_env_*` file credential per service holds
+                // the .env. Docker Hub stays as a separate usernamePassword
+                // because Jenkins has first-class handling for that type.
                 stage('CD - Build & Deploy (ai-worker)') {
                     agent { label 'ec2-agent' }
                     steps {
                         withCredentials([
+                            file(credentialsId: 'deploy_env_ai_worker', variable: 'ENV_FILE'),
                             usernamePassword(
                                 credentialsId: 'dockerhub-credentials',
                                 usernameVariable: 'DH_USER',
                                 passwordVariable: 'DH_PASS'
                             ),
-                            string(credentialsId: 'hf-token', variable: 'HF_TOKEN'),
-                            string(credentialsId: 'runpod-api-key', variable: 'RUNPOD_API_KEY'),
-                            string(credentialsId: 'runpod-kafka-bootstrap', variable: 'KAFKA_BOOTSTRAP_SERVERS'),
                             string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
                         ]) {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
                                 git pull origin develop
+
+                                # ENV_FILE supplies HF_TOKEN, RUNPOD_API_KEY,
+                                # KAFKA_BOOTSTRAP_SERVERS, plus any Pod tuning
+                                # knobs documented in Infra/runpod/.env.example.
+                                # `set -a` exports every assignment to the
+                                # subshells below (docker build / python).
+                                set -a
+                                . "$ENV_FILE"
+                                set +a
 
                                 IMAGE=$DH_USER/bareun-ai-worker
                                 IMAGE_TAG=$IMAGE:$GIT_COMMIT
@@ -185,11 +197,14 @@ pipeline {
                                 cd Infra/runpod
                                 python3 -m venv .venv
                                 . .venv/bin/activate
-                                pip install --quiet -r <(python3 -c "import tomllib,sys; \
-                                    deps=tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']; \
-                                    print('\\n'.join(deps))")
+                                pip install --quiet runpod
                                 python deploy.py --image "$IMAGE_TAG"
                             '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh 'rm -f /tmp/ai_worker_env'
                         }
                     }
                 }

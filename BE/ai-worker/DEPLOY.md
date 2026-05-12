@@ -42,14 +42,26 @@
 
 ### 4. Jenkins credentials
 
-Jenkins → Credentials → 적절한 store. **ID 문자열 정확히 일치해야 함** (Jenkinsfile이 그 ID로 참조).
+Jenkins → Credentials → 적절한 store. 기존 컨벤션(`deploy_env_main_api` / `deploy_env_kafka` / `deploy_env_monitoring`)과 동일하게 **서비스당 env 파일 하나 + 별도 자격**.
 
 | ID | 종류 | 값 |
 |---|---|---|
+| `deploy_env_ai_worker` | **Secret file** | `Infra/runpod/.env.example`을 채운 `.env` 파일 업로드. 필드: `HF_TOKEN`, `RUNPOD_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`, (옵션) `POD_NAME` 등 |
 | `dockerhub-credentials` | Username with password | DH 계정 + PAT |
-| `hf-token` | Secret text | `hf_...` |
-| `runpod-api-key` | Secret text | RunPod API 키 |
-| `runpod-kafka-bootstrap` | Secret text | GCP Kafka 외부 주소 (예: `1.2.3.4:9092`) |
+| `gitlab-token-text` | Secret text | (이미 존재, 다른 스테이지에서 공용) |
+
+`deploy_env_ai_worker` 파일 예시 (Jenkins에 업로드할 내용):
+```
+HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxxxxxx
+RUNPOD_API_KEY=rpa_xxxxxxxxxxxxxxxx
+KAFKA_BOOTSTRAP_SERVERS=1.2.3.4:9092
+POD_NAME=bareun-ai-worker
+POD_GPU_TYPE=NVIDIA L4
+POD_CLOUD_TYPE=COMMUNITY
+SURFACE_POLICY=l1_only
+```
+
+이후 환경변수 추가 시 Jenkinsfile은 건드릴 필요 없이 이 파일만 갱신.
 
 ### 5. 첫 Jenkins 빌드 트리거
 
