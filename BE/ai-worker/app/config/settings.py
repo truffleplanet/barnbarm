@@ -1,14 +1,9 @@
 """ai-worker configuration.
 
-Settings split into two groups:
-
-* **Transport-agnostic** — model paths, surface policy, default learner L1.
-  Used by the core pipeline regardless of how requests arrive.
-* **Transport-specific** — Kafka topics/bootstrap, HTTP port. Read only by
-  the transport layer that owns the corresponding integration.
-
-The transport that's actually run is selected by ``AI_WORKER_TRANSPORT``
-(``kafka`` | ``http``). Defaults to ``kafka`` to mirror mock-ai-worker.
+Production target is **RunPod Pod + Kafka**. Only Kafka transport is
+shipped; the model loads once at startup and a single consumer drives
+the pipeline. Earlier branches carried http/serverless transports — they
+were removed when Pod-only was confirmed.
 """
 
 from __future__ import annotations
@@ -20,9 +15,6 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-TransportName = Literal["kafka", "http"]
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=("../../.env", "../.env", ".env"),
@@ -30,9 +22,6 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
     )
-
-    # ---- Transport selection ----
-    transport: TransportName = Field(default="kafka", alias="AI_WORKER_TRANSPORT")
 
     # ---- Kafka (mirrors mock-ai-worker) ----
     kafka_bootstrap_servers: str = Field(
@@ -43,17 +32,22 @@ class Settings(BaseSettings):
             "LOCAL_KAFKA_BOOTSTRAP_SERVERS",
         ),
     )
-    kafka_speech_request_topic: str = "speech_request"
-    kafka_speech_response_topic: str = "speech_response"
+    kafka_speech_request_topic: str = Field(
+        default="speech_request", alias="KAFKA_SPEECH_REQUEST_TOPIC"
+    )
+    kafka_speech_response_topic: str = Field(
+        default="speech_response", alias="KAFKA_SPEECH_RESPONSE_TOPIC"
+    )
     # ai-worker stays in its own consumer group so it won't conflict with
     # mock-ai-worker when both are running (mock should opt out of speech
     # via MOCK_SPEECH_ENABLED=false).
-    kafka_group_id: str = "ai-worker-group"
-    kafka_auto_offset_reset: str = "earliest"
+    kafka_group_id: str = Field(default="ai-worker-group", alias="KAFKA_GROUP_ID")
+    kafka_auto_offset_reset: str = Field(
+        default="earliest", alias="KAFKA_AUTO_OFFSET_RESET"
+    )
 
-    # ---- HTTP transport (placeholder for future Serverless path) ----
-    http_host: str = "0.0.0.0"
-    http_port: int = 8002
+    # ---- Health endpoint (FastAPI /actuator/health for orchestrator probes) ----
+    health_port: int = Field(default=8002, alias="HEALTH_PORT")
 
     # ---- Model paths (mounted by deployer) ----
     # Local default mirrors the repo layout; Docker overrides via env.
@@ -71,10 +65,12 @@ class Settings(BaseSettings):
     # ---- Pipeline defaults ----
     # Feedback surface policy. l1_only is the FP-defense default validated
     # in scoring-coverage-matrix.md §8.1.
-    surface_policy: Literal["l1_only", "l1_plus_process", "all"] = "l1_only"
+    surface_policy: Literal["l1_only", "l1_plus_process", "all"] = Field(
+        default="l1_only", alias="SURFACE_POLICY"
+    )
     # Learner L1 fallback when the request doesn't supply one. None disables
     # L1 attach (process/generic still surface under l1_plus_process/all).
-    default_l1: str | None = None
+    default_l1: str | None = Field(default=None, alias="DEFAULT_L1")
 
 
 @lru_cache

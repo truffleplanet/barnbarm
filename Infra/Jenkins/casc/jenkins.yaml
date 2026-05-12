@@ -157,6 +157,22 @@ credentials:
               fileName: ".env"
               secretBytes: "${DEPLOY_ENV_MONITORING_B64}"
 
+          # ai-worker .env 파일 (RunPod Pod 배포용)
+          # HF_TOKEN, RUNPOD_API_KEY, KAFKA_BOOTSTRAP_SERVERS, POD_* 포함
+          - file:
+              id: "deploy_env_ai_worker"
+              description: ".env for ai-worker (RunPod Pod rotate via Infra/runpod/deploy.py)"
+              fileName: ".env"
+              secretBytes: "${DEPLOY_ENV_AI_WORKER_B64}"
+
+          # Docker Hub credentials (ai-worker 이미지 push용)
+          - usernamePassword:
+              scope: GLOBAL
+              id: "dockerhub-credentials"
+              description: "Docker Hub user + PAT for ai-worker image push"
+              username: "${DOCKERHUB_USERNAME}"
+              password: "${DOCKERHUB_PASSWORD}"
+
           # Nginx .htpasswd 파일 (swagger 기본 인증)
           - file:
               id: "nginx_htpasswd"

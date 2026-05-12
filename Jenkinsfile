@@ -141,6 +141,73 @@ pipeline {
                         }
                     }
                 }
+
+                // Build the RunPod-hosted ai-worker image, push to Docker Hub,
+                // then call Infra/runpod/deploy.py via RunPod SDK to rotate
+                // the Pod (idempotent: no-op if image tag unchanged, otherwise
+                // stop + terminate + create new). The Pod itself has no Jenkins
+                // agent — everything happens from this ec2-agent.
+                //
+                // Credential convention follows main_api / kafka / monitoring
+                // stages: one `deploy_env_*` file credential per service holds
+                // the .env. Docker Hub stays as a separate usernamePassword
+                // because Jenkins has first-class handling for that type.
+                stage('CD - Build & Deploy (ai-worker)') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        withCredentials([
+                            file(credentialsId: 'deploy_env_ai_worker', variable: 'ENV_FILE'),
+                            usernamePassword(
+                                credentialsId: 'dockerhub-credentials',
+                                usernameVariable: 'DH_USER',
+                                passwordVariable: 'DH_PASS'
+                            ),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ubuntu/deploy/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+
+                                # ENV_FILE supplies HF_TOKEN, RUNPOD_API_KEY,
+                                # KAFKA_BOOTSTRAP_SERVERS, plus any Pod tuning
+                                # knobs documented in Infra/runpod/.env.example.
+                                # `set -a` exports every assignment to the
+                                # subshells below (docker build / python).
+                                set -a
+                                . "$ENV_FILE"
+                                set +a
+
+                                IMAGE=$DH_USER/bareun-ai-worker
+                                IMAGE_TAG=$IMAGE:$GIT_COMMIT
+
+                                # ---- build + push ----
+                                echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                                docker build \
+                                    --build-arg HF_TOKEN="$HF_TOKEN" \
+                                    -t "$IMAGE_TAG" \
+                                    -t "$IMAGE:latest" \
+                                    -f BE/ai-worker/Dockerfile \
+                                    .
+                                docker push "$IMAGE_TAG"
+                                docker push "$IMAGE:latest"
+                                docker logout
+
+                                # ---- rotate RunPod Pod via SDK ----
+                                cd Infra/runpod
+                                python3 -m venv .venv
+                                . .venv/bin/activate
+                                pip install --quiet runpod
+                                python deploy.py --image "$IMAGE_TAG"
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            sh 'rm -f /tmp/ai_worker_env'
+                        }
+                    }
+                }
             }
         }
     }
