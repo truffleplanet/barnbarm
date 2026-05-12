@@ -249,10 +249,149 @@ zeroth:clean 0.0434 / mid 0.0183 · speaker mean/p50/p95
 - **Stage 3** (data ablation): hold the Stage 2 winner (LR=1e-4, peak
   normalize, frozen encoder) and toggle source / preprocessing /
   duration filters to characterize each lever's contribution.
-- **Stage ?** (unfreeze): the largest expected lever. Frozen-encoder
-  appears to be approaching its ceiling at epoch 4–5 (Δ per epoch
-  dropped from 1.45 → 0.30 pp). Unfreezing should unlock another
-  step-change in seoul PER especially.
+- **Stage ?** (unfreeze): later determined to be a small lever (only
+  the conv feature extractor is "frozen" here, ~7M of 317M params;
+  transformer was already trainable from Stage 1). De-prioritized.
+
+---
+
+## Stage 4 — SpecAugment regularization (negative result)
+
+**Run**: 2026-05-07 15:47 KST · `outputs/2026-05-07/15-47-25/` · 268 min · 5 epochs
+**Held constant**: Stage 3 balanced winner (lr=1e-4, frozen, peak norm,
+balanced data). **Changed**: SpecAugment knobs `mask_time_prob 0.05 →
+0.075`, `mask_feature_prob 0.0 → 0.05`, span lengths kept default 10.
+
+### Result
+
+| metric | Stage 3 balanced (best so far) | Stage 4 SpecAugment | Δ |
+|---|---:|---:|---:|
+| overall | 0.0463 | 0.0515 | **+0.52 pp worse** |
+| seoul | 0.1080 | 0.1090 | +0.10 pp |
+| zeroth_korean | 0.0160 | 0.0232 | +0.72 pp worse |
+| speaker p95 | 0.1194 | 0.1178 | −0.16 pp (slightly tighter tail) |
+| train_loss | 0.528 | 0.538 | +0.010 |
+
+### Diagnosis
+
+SpecAugment **hurts zeroth most**, leaves seoul flat. Plausible
+explanation: zeroth is studio-clean / abundant, so masking adds noise
+to an already-clean signal without adding useful regularization
+pressure. Seoul has more inherent variance, so SpecAugment's masking
+amount overlaps existing signal degradation — no net effect.
+
+The hypothesis that SpecAugment unlocks the seoul ceiling is **rejected**
+by this run. Tighter speaker p95 (−0.16 pp) is the only positive — too
+small to chase as a primary lever.
+
+---
+
+## Stage 5 — Cosine LR scheduler (negative result)
+
+**Run**: 2026-05-08 09:10 KST · `outputs/2026-05-08/09-10-41/` · 268 min · 5 epochs
+**Held constant**: Stage 3 balanced winner. **Changed**:
+`lr_scheduler_type linear → cosine`.
+
+### Result
+
+| metric | Stage 3 balanced | Stage 5 cosine | Δ |
+|---|---:|---:|---:|
+| overall | 0.0463 | 0.0524 | **+0.61 pp worse** |
+| seoul | 0.1080 | 0.1112 | +0.32 pp |
+| zeroth_korean | 0.0160 | 0.0236 | +0.76 pp worse |
+| speaker p95 | 0.1194 | 0.1208 | +0.14 pp |
+| train_loss | 0.528 | 0.524 | −0.004 |
+
+### Diagnosis
+
+Same shape as Stage 4 — zeroth regresses, seoul ~flat. **Cosine froze
+late-epoch progress**: epoch 4 → 5 went 0.0527 → 0.0524 (−0.03 pp,
+plateau) vs Stage 3 balanced linear which still moved 0.0476 → 0.0463
+(−0.13 pp). Cosine decays LR faster than linear in the back half of
+training, starving the last epoch of signal — opposite of the original
+hypothesis (that cosine would extract more from late training).
+
+Linear schedule is the right choice for our 5-epoch budget. Hypothesis
+**rejected**.
+
+---
+
+## Stage 4–5 take-away
+
+Two orthogonal axes (regularization, scheduler) on top of Stage 3
+balanced both regressed PER. Combined with the consistent seoul ceiling
+across 5 frozen-conv runs (10.8–11.7%), this is strong evidence that
+**Stage 3 balanced is at the floor of this regime** (frozen conv, 5
+epochs, bs=8, balanced data, peak normalize). Further gains would
+require:
+- Stage 6 backbone change (xls-r-1b, ~3× params) — large compute jump
+- Stage 7 KenLM phoneme-LM rescoring — post-hoc, no retrain
+- Different data scale or quality (bigger / cleaner Korean phoneme
+  corpus)
+
+Within this stage's compute budget, no further axis is expected to
+move the headline number meaningfully.
+
+---
+
+## Stage 8 — Held-out test evaluation (final)
+
+**Run**: 2026-05-08 14:13 KST · `outputs/2026-05-07/10-51-08/eval_manifest_test.json`
+**Checkpoint**: Stage 3 balanced (`outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`)
+**Test split**: 4,353 utts (3,896 seoul / 457 zeroth_korean), max 12 s
+filter applied (same as train/val). 25.7 s wall on cuda:0 fp16, 169.7
+utt/s. The test split is **touched exactly once** per the hard rule in
+`asr_experiment_plan` memory.
+
+### Test PER (final)
+
+| split | overall | seoul | zeroth_korean | spk mean / p50 / p95 |
+|---|---:|---:|---:|---:|
+| val (epoch 5 best) | 0.0463 | 0.1080 | 0.0160 | 0.0416 / 0.0193 / 0.1194 |
+| **test (held-out)** | **0.0841** | **0.1112** | **0.0307** | 0.0534 / 0.0378 / 0.1154 |
+
+### Interpretation
+
+- **Seoul generalizes**: 10.80% (val) → 11.12% (test), Δ +0.32 pp. The
+  per-utt seoul PER is consistent across splits and matches our 5-run
+  ceiling estimate.
+- **Zeroth is roughly 2× higher on test** (1.60% → 3.07%). Plausibly the
+  val zeroth subset was an easier slice; test n=457 is small enough
+  that some sampling variance is expected. **3% is the more honest
+  zeroth estimate.**
+- **Test overall (8.41%) is dominated by source-mix shift**: test is
+  89.5% seoul vs val's 67.8%. Token-weighted overall PER skews further
+  toward seoul (the harder domain). Seoul-only PER ≈ 11% is the better
+  number to compare against published Korean phoneme ASR results.
+- **Speaker p95 holds**: 11.94% (val) ↔ 11.54% (test). The hard-speaker
+  tail is consistent across splits — about 12% PER for the 95th
+  percentile speaker.
+
+### Final winner
+
+**Stage 3 balanced** — `outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`
+
+| | val | test |
+|---|---:|---:|
+| **Overall PER** | 4.63% | **8.41%** |
+| seoul PER | 10.80% | 11.12% |
+| zeroth_korean PER | 1.60% | 3.07% |
+| Speaker p95 PER | 11.94% | 11.54% |
+
+Config: `lr=1e-4`, frozen conv, peak −3 dBFS, 5 epochs, bs=8, balanced
+data ({seoul: 1, zeroth: 2}), linear LR schedule, warmup_ratio=0.1.
+Reproducible via `experiment=asr_stage3_balanced`.
+
+### Closing the training arc
+
+Stage 1 (7.49% val) → Stage 3 balanced (4.63% val) over ~6 weeks of
+compute. Stage 4 + Stage 5 confirmed Stage 3 is at the practical floor
+for this data + frozen-conv setup. Subsequent work moves to:
+- BE/ai-service integration (`PhonemeRecognizer` already packaged; see
+  [asr-serving-handoff.md](asr-serving-handoff.md))
+- Stage 7 KenLM phoneme LM rescoring (post-hoc, no training)
+- Stage 6 backbone (xls-r-1b) — only if KenLM rescoring + integration
+  show the floor isn't where the product needs it
 
 ---
 
