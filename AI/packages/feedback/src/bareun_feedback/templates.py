@@ -163,8 +163,13 @@ GENERIC_MESSAGES: Final[dict[tuple[ErrorDomain, ErrorForm], str]] = {
         "{syllable}의 [{canonical}]을 [{realized}]로 발음하셨어요. 정확한 자음을 다시 시도해 보세요.",
     (ErrorDomain.SEGMENTAL_CONSONANT, ErrorForm.OMISSION):
         "{syllable}의 받침 [{canonical}]을 발음하지 않으셨어요. 받침을 끝까지 내 주세요.",
+    (ErrorDomain.SEGMENTAL_CONSONANT, ErrorForm.DISTORTION):
+        "{syllable}의 [{canonical}] 소리가 흐릿하거나 다르게 들렸어요. "
+        "입 모양과 혀 위치를 다시 확인해 보세요.",
     (ErrorDomain.SEGMENTAL_VOWEL, ErrorForm.SUBSTITUTION):
         "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. 입 모양을 확인해 보세요.",
+    (ErrorDomain.SEGMENTAL_VOWEL, ErrorForm.DISTORTION):
+        "{syllable}의 [{canonical}] 모음이 흐릿하거나 다르게 들렸어요. 입 모양을 또렷이 잡아 보세요.",
     (ErrorDomain.SUPRASEGMENTAL_SYLLABLE_STRUCTURE, ErrorForm.INSERTION):
         "{syllable} 옆에 [{realized}] 소리가 더 들어갔어요. 받침을 그대로 닫고 끝내 주세요.",
     (ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION, ErrorForm.SUBSTITUTION):
@@ -200,15 +205,23 @@ DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
     L1Signature.ZH_CODA_OBSTRUENT_LOSS: ["밥", "책", "옷", "꽃"],
     L1Signature.ZH_LIQUID_RETROFLEX: ["라디오", "사람", "달"],
     L1Signature.JA_LIQUID_LATERAL: ["라디오", "사람", "달"],
+    L1Signature.VI_INITIAL_PLAIN_VOICED: ["가다", "다리", "바다", "지구"],
+    L1Signature.VI_NORTHERN_R_FRICATIVE: ["라디오", "리본", "로마", "노래"],
     # Phonological processes (when no L1 signature fired).
     PhonologicalProcess.NASALIZATION: ["국물", "받는다", "악마", "십만"],
     PhonologicalProcess.LATERALIZATION: ["신라", "칼날", "권력"],
     PhonologicalProcess.PALATALIZATION: ["굳이", "같이", "해돋이"],
     PhonologicalProcess.ASPIRATION: ["좋고", "놓다", "낙하"],
     PhonologicalProcess.TENSIFICATION_OBSTRUENT: ["학교", "국밥", "옷고름"],
+    PhonologicalProcess.TENSIFICATION_NASAL_STEM: ["신다·신따", "안고·안꼬", "감다·감따"],
+    PhonologicalProcess.TENSIFICATION_SINOKOREAN_L: ["갈등", "발달", "일자리"],
+    PhonologicalProcess.TENSIFICATION_PROSPECTIVE_L: ["할 것", "갈 곳", "올 사람"],
+    PhonologicalProcess.TENSIFICATION_COMPOUND: ["콧등", "촛불", "햇살"],
     PhonologicalProcess.H_DELETION: ["좋아", "놓아", "낳은"],
     PhonologicalProcess.RESYLLABIFICATION: ["옷이", "꽃이", "값이"],
     PhonologicalProcess.CLUSTER_SIMPLIFICATION: ["넓다", "값", "닭"],
+    PhonologicalProcess.CODA_NEUTRALIZATION: ["옷", "잎", "꽃", "밭"],
+    PhonologicalProcess.N_INSERTION: ["솜이불", "한여름", "꽃잎"],
 }
 
 

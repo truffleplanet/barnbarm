@@ -1,0 +1,192 @@
+# BE ↔ AI Speech Response Contract
+
+## 결정 사항 (이 문서가 정식 컨트랙트)
+
+**BE/FE에 전달되는 speech 평가 응답 스키마는 현재 `BE/mock-ai-worker`가 발행하는 `wordResults` 형식을 정식 컨트랙트로 유지한다.** 후속 통합 브랜치(P4)에서 `bareun-feedback`이 반환하는 `FeedbackResult`는 BE/ai-service 내 **어댑터 레이어**가 `wordResults`로 변환한다.
+
+### 왜 wordResults 형식인가
+
+- FE [PronunciationResultItem](../../FE/bareunbaleum/src/speech/types/pronunciation-result.ts), core-service [SaveBookmarkRequest](../../BE/core-service/src/main/kotlin/...) (Kotlin), DB 스키마 `user_practice_feedbacks(pronunciationType, content)` 가 이미 word-level + `{type, content}` 모양에 결합되어 있다. 변경 비용 ~50–100 LOC + DB 마이그레이션.
+- 발음 학습 UX가 단어별 hit/miss 표시에 최적화 — utterance-level `FeedbackResult.messages`는 패러다임 자체가 다르다.
+- AI 패키지(`bareun-feedback`)는 raw 출력(`FeedbackResult`)을 그대로 반환하도록 두는 게 단일 책임 측면에서 깔끔. 변환 책임은 serving 측인 ai-service에 둔다.
+
+### 거른 옵션
+
+| 옵션 | 거른 이유 |
+|---|---|
+| A. AI의 `FeedbackResult`를 그대로 응답 | FE/core-service/DB 모두 수정 + 마이그레이션. 통합 브랜치 폭발. |
+| C. 둘 다 보내고 FE가 선택 | 분기 복잡도. single source of truth 위반. |
+
+---
+
+## 정식 응답 스키마
+
+Kafka 토픽 `speech_response` 페이로드 (현 mock과 동일):
+
+```json
+{
+  "jobId": "01HZQ3...uuid",
+  "wordResults": [
+    {
+      "original": "국물",
+      "standardPronunciation": "궁물",
+      "userPronunciation": "굼물",
+      "isCorrect": false,
+      "feedback": [
+        {
+          "type": "비음화",
+          "content": "{syllable}에 비음화가 있어요: 받침 [ㄱ/ㄷ/ㅂ] 뒤 [ㄴ/ㅁ]이 오면 받침을 [ㅇ/ㄴ/ㅁ]으로 발음해요."
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Pydantic 모델**: [BE/ai-service/app/models/speech.py](../../BE/ai-service/app/models/speech.py) 의 `WordPronunciationResult` + `WordFeedback`. 변경 없음.
+
+---
+
+## 어댑터 인터페이스 (구현은 P4)
+
+```python
+# 위치: BE/ai-service/app/adapters/feedback_adapter.py  (P4에서 신설)
+
+from bareun_common.schemas import FeedbackResult, G2PResult
+from bareun_scoring.diagnosis import DiagnosedError
+from app.models.speech import WordPronunciationResult
+
+
+def to_word_results(
+    *,
+    input_text: str,
+    g2p: G2PResult,
+    diagnosed: list[DiagnosedError],
+    feedback: FeedbackResult,
+) -> list[WordPronunciationResult]:
+    """Project utterance-level FeedbackResult down to word-level wordResults.
+
+    Algorithm:
+      1. Split input_text by whitespace into words; record each word's
+         (char_start, char_end) span.
+      2. For each FeedbackMessage / HighlightSpan / DiagnosedError, locate
+         the word whose char span contains the error's char_start
+         (HighlightSpan) or canonical_syllable_index (DiagnosedError).
+      3. For each word, build a WordPronunciationResult:
+         - original          = surface word from input_text
+         - standardPronunciation = corresponding span in g2p.pronunciation
+         - userPronunciation = (best-effort) realized phoneme span rendered
+                               via render_phoneme; fall back to "(불명확)"
+                               if reading_performance gate fired
+         - isCorrect         = len(word.errors) == 0
+         - feedback          = [{type, content} for each surfaced error]
+    """
+```
+
+### `feedback[].type` 룩업 (L1Signature → 한국어 라벨)
+
+`FeedbackMessage`가 어떤 진단에서 왔는지를 word-level 응답에서 사용자가 보기 쉬운 한국어 라벨로 표시. ai-service 측 단일 룩업 상수 또는 i18n 키로 둔다.
+
+| L1Signature | type 라벨 |
+|---|---|
+| `ZH_LARYNGEAL_3WAY_CONFUSION` / `JA_LARYNGEAL_3WAY_CONFUSION` | 평·경·격 구분 |
+| `ZH_CODA_OBSTRUENT_LOSS` | 종성 폐쇄음 |
+| `ZH_CODA_NASAL_CONFUSION` / `VI_CODA_NASAL_MERGER` | 종성 비음 |
+| `ZH_LIQUID_RETROFLEX` / `JA_LIQUID_LATERAL` / `VI_NORTHERN_R_FRICATIVE` | ㄹ 발음 |
+| `VI_CODA_LIQUID_LOSS` | 종성 ㄹ |
+| `ZH_VOWEL_EO_O_MERGER` / `JA_VOWEL_EO_O_MERGER` | ㅓ·ㅗ 구분 |
+| `ZH_VOWEL_EU_U_MERGER` / `JA_VOWEL_EU_U_MERGER` | ㅡ·ㅜ 구분 |
+| `VI_VOWEL_BACK_MERGER` | 후설 모음 구분 |
+| `JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE` | 모음 첨가 |
+| `JA_SIBILANT_TENSE_CONFUSION` | ㅅ·ㅆ 구분 |
+| `JA_GLIDE_DROP` | 이중모음 활음 |
+| `VI_INITIAL_PLAIN_VOICED` | 어두 평음 |
+| `VI_TENSE_CONSONANT_FAILURE` | 경음 발음 |
+| `VI_DIPHTHONG_UI_FAILURE` | ㅢ 발음 |
+
+`PhonologicalProcess`는 enum 자체가 한국어 명칭과 대응되므로 (`NASALIZATION → "비음화"` 등) [bareun_common.taxonomy.PHONOLOGICAL_PROCESS_TO_STANDARD_RULES](../packages/common/src/bareun_common/taxonomy.py) 와 같은 별도 매핑을 사용:
+
+| Process | type 라벨 |
+|---|---|
+| `NASALIZATION` | 비음화 |
+| `LATERALIZATION` | 유음화 |
+| `PALATALIZATION` | 구개음화 |
+| `ASPIRATION` | 격음화 |
+| `TENSIFICATION_*` (5종) | 경음화 |
+| `H_DELETION` | ㅎ 탈락 |
+| `RESYLLABIFICATION` | 연음 |
+| `CLUSTER_SIMPLIFICATION` | 자음군 단순화 |
+| `CODA_NEUTRALIZATION` | 종성 평음화 |
+| `N_INSERTION` | ㄴ 첨가 |
+| `READING_PERFORMANCE` (utterance-level) | 읽기 오류 |
+
+Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
+
+| Domain × Form | type 라벨 |
+|---|---|
+| `SEGMENTAL_CONSONANT × *` | 자음 발음 |
+| `SEGMENTAL_VOWEL × *` | 모음 발음 |
+| `SUPRASEGMENTAL_SYLLABLE_STRUCTURE × INSERTION` | 음절 구조 |
+
+### `content` 매핑
+
+`FeedbackMessage.text`를 그대로 `WordFeedback.content`로 사용한다. 슬롯(`{canonical}`, `{realized}`, `{syllable}`)은 [bareun_feedback.builder._render_message](../packages/feedback/src/bareun_feedback/builder.py)가 이미 채워서 반환하므로 추가 가공 불필요.
+
+---
+
+## 정보 손실 처리 방침
+
+`FeedbackResult`에는 wordResults에 직접 매핑되지 않는 두 필드가 있다.
+
+### highlights (HighlightSpan)
+
+- `char_start` / `char_end`는 input_text 기준 절대 좌표.
+- **현재(이 컨트랙트)**: 어댑터는 highlights를 단어 어떤 글자 단위로 매핑하지 않고, `isCorrect=false`로 표시되는 word 자체가 시각적 highlight 역할을 한다.
+- **후속 확장 여지**: word-level 응답에 `wordResults[].highlight: {char_start, char_end} | null` 필드 추가 가능. 이 컨트랙트 버전에서는 미포함.
+
+### drills (DrillPair)
+
+- 후속 연습 단어 리스트는 word 단위로 1:1 매핑이 어색 (한 단어에 drill이 여러 개일 수도, 없을 수도).
+- **현재(이 컨트랙트)**: drills는 응답에 포함하지 않는다. FE는 mock과 동일하게 `{type, content}`만 처리한다.
+- **후속 확장 여지**: utterance-level `response.drills: [{canonical, realized, example_words}]` 필드를 wordResults 옆에 형제로 추가 가능. 후속 브랜치에서 FE의 "다음에 연습할 단어" UI 도입 시 결정.
+
+### reading_performance gate
+
+- `UtteranceType.READING_PERFORMANCE`로 진단된 발화는 음소-레벨 분석이 없으므로 wordResults는 어떻게 구성하나?
+- **방침**: 각 word를 `isCorrect=true`로 두지 말고, **`isCorrect=false` + `feedback=[{type: "읽기 오류", content: "(reading_performance에 해당하는 안내 문구)"}]`** 형태로 일괄 발행. utterance-level 사유(MUMBLING vs FILLER vs RESTART)는 `feedback.content`에 명시.
+
+---
+
+## 후속 확장 여지 (이 브랜치에서 변경 없음, 명시만)
+
+| 필드 | 추가 가치 | 우려 |
+|---|---|---|
+| `wordResults[].severity: "info" \| "warn" \| "error"` | FeedbackMessage.severity 정보 전달 | FE 디자인 토큰 정의 필요 |
+| `wordResults[].l1Signature: string \| null` | 어떤 L1 시그니처가 발화됐는지 raw enum value 노출 | 통계/분석용; 사용자에게는 노출 안 함 |
+| `response.drills: DrillPair[]` | 연습 단어 리스트 | FE UI 신설 필요 |
+| `wordResults[].highlight: {char_start, char_end} \| null` | 단어 내 글자 단위 강조 | input_text 좌표 vs word 좌표 변환 |
+
+**규칙**: 새 필드는 모두 optional로 추가. 기존 필드는 절대 제거/리네임하지 않는다 (FE/core-service 무수정 보장).
+
+---
+
+## 어댑터 위치/책임 정리
+
+| 책임 | 위치 | 비고 |
+|---|---|---|
+| 음성 → 음소 진단 (`DiagnosedError`) | [bareun_scoring.diagnosis](../packages/scoring/src/bareun_scoring/diagnosis.py) | 변경 없음 |
+| L1 시그니처 attach (`tags.l1_signature`) | [bareun_feedback.l1_signatures.attach_l1_signatures](../packages/feedback/src/bareun_feedback/l1_signatures.py) | 변경 없음 |
+| 한국어 메시지/하이라이트/드릴 (`FeedbackResult`) | [bareun_feedback.builder.build_feedback](../packages/feedback/src/bareun_feedback/builder.py) | 변경 없음 |
+| **`FeedbackResult` → `wordResults` 변환** | **BE/ai-service `app/adapters/feedback_adapter.py` (P4 신설)** | type 라벨 룩업 + word span 매핑 |
+| Kafka publish | [BE/ai-service/app/kafka/producer.py](../../BE/ai-service/app/kafka/producer.py) | 변경 없음 |
+| FE / core-service 처리 | 기존 코드 무수정 | wordResults 컨트랙트가 동일하기 때문 |
+
+---
+
+## 후속 작업 체크리스트 (P4 통합 브랜치 시작점)
+
+1. `BE/ai-service/app/adapters/feedback_adapter.py` 신설 — 본 문서의 `to_word_results` 시그니처 구현.
+2. `BE/ai-service/app/services/pronunciation_service.py` (또는 신규 service)에서 `bareun_g2p` / `bareun_asr` / `bareun_scoring` / `bareun_feedback` 호출 와이어링.
+3. mock-ai-worker는 일단 유지(개발용). 실제 AI 모드 / mock 모드 토글 환경변수 도입.
+4. L4 24GB Pod 추론 latency 측정 (목표: end-to-end < 3s for 5-second utterance).
+5. 본 문서 룩업 테이블을 ai-service 내 단일 상수 모듈로 옮기고 (예: `app/adapters/labels.py`) 본 doc는 그쪽을 참조하도록 갱신.
