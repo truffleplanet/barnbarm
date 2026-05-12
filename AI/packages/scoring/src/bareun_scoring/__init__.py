@@ -11,12 +11,20 @@ from bareun_scoring.diagnosis import (
     diagnose_utterance,
 )
 from bareun_scoring.error_events import alignment_to_events
+from bareun_scoring.reading_performance import (
+    ReadingPerformanceResult,
+    WordEmission,
+    detect_reading_performance,
+)
 
 __all__ = [
     "AlignOp",
     "DiagnosedError",
+    "ReadingPerformanceResult",
     "UtteranceDiagnosis",
+    "WordEmission",
     "align_phonemes",
     "alignment_to_events",
+    "detect_reading_performance",
     "diagnose_utterance",
 ]
