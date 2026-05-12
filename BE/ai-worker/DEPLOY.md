@@ -5,174 +5,152 @@
 ## 한눈에 — 전체 흐름
 
 ```
-                                ┌──────────────────┐
-                  speech_request │  RunPod Pod      │
-   EC2 ai-service ──────────────▶│  (ai-worker)     │
-                  speech_response│                  │
-                ◀──────────────  │  · wav2vec2 ASR  │
-                                 │  · 음소 진단      │
-                                 │  · 어댑터 변환    │
-                                 └──────────────────┘
-   (mock-ai-worker는 conversation 토픽만 처리, EC2 같이 떠 있음)
+                          speech_request
+   EC2 ai-service ─────────────────────────▶ ┌──────────────────┐
+                                            │  GCP Kafka       │
+                ◀───────────────────────── │                  │
+                          speech_response   └──────────────────┘
+                                                    ▲ ▼
+                                    ┌──────────────────────────┐
+                                    │  RunPod Pod              │
+                                    │   ai-worker (Kafka csm)  │
+                                    │   · wav2vec2 (HF baked)  │
+                                    │   · 음소 진단 / 어댑터   │
+                                    └──────────────────────────┘
 ```
 
-* **Kafka**: 셋 다 같은 GCP Kafka 브로커를 사용 (Infra/kafka, PLAINTEXT)
-* **모델 weight**: 이미지 빌드 시점에 HF private repo에서 받아 `/models/asr`에 굽힘 (런타임 외부 의존 0)
-* **레지스트리**: Docker Hub private repo
+* **Kafka**: ai-service(EC2), ai-worker(RunPod) 모두 GCP Kafka 브로커 사용 (Infra/kafka, PLAINTEXT)
+* **모델 weight**: 빌드 시점에 HF private repo에서 받아 `/models/asr`에 굽힘
+* **컨테이너 레지스트리**: Docker Hub private (`<user>/bareun-ai-worker`)
+* **운영 모드**: RunPod **Pod** 단일. 자동 배포는 [Infra/runpod/deploy.py](../../Infra/runpod/deploy.py)가 SDK로 처리
 
-## 현재 진행도 (이 MR 기준)
+## 인계 작업 1회성 셋업
 
-✅ 완료
-- `BE/ai-worker/` 코드 + 50 unit 테스트 통과
-- AI 패키지 222/222 통과
-- HF private repo 업로드: `seunghun9927/bareun-wav2vec2-korean-phoneme`
-- Dockerfile: 빌드 시 HF에서 모델 자동 다운로드
-- Jenkinsfile: `CD - Build & Push (ai-worker)` 스테이지 추가
-- `Infra/main_api/docker-compose.yml`: mock-ai-worker speech 토픽 비활성화
+### 1. Docker Hub
 
-❌ 인프라 측 인계 작업 (이 문서)
-- Jenkins credential 등록 (HF, Docker Hub)
-- Docker Hub private repo 생성
-- 첫 Jenkins 빌드 트리거
-- RunPod Pod 생성 + env 주입
-
-❌ 이번 MR 범위 외 (후속)
-- RunPod 자동 배포 자동화 (현재는 수동 Restart)
-- HTTP transport 활성화 (Serverless 가능성)
-- Conversation worker 실제 AI 와이어링
-
-## 인계 작업 절차
-
-### 1. Docker Hub 준비
-
-- 계정 생성 또는 기존 계정 사용
-- private repository 1개 생성: `bareun-ai-worker` (정확한 이름 사용 — Jenkinsfile이 이 이름 기준으로 푸시)
+- 계정 + private repo `bareun-ai-worker` 생성
 - repo 전체 경로: `<dh-user>/bareun-ai-worker`
 
-### 2. HuggingFace 토큰 발급
+### 2. HuggingFace 토큰
 
-- https://huggingface.co/settings/tokens
-- **Fine-grained token** 생성 권장 (Classic 대신)
-- 권한: `seunghun9927/bareun-wav2vec2-korean-phoneme` 에 대한 **Read** 만
-- 토큰 문자열 복사 (`hf_xxx...`)
+- https://huggingface.co/settings/tokens — fine-grained token, repo `seunghun9927/bareun-wav2vec2-korean-phoneme` **Read**
 
-### 3. Jenkins credential 등록
+### 3. RunPod API 키
 
-Jenkins → Manage Jenkins → Credentials → 적절한 store (Global 또는 folder-scoped)
+- https://www.runpod.io/console/user/settings → API Keys
+- Pod write 권한 가진 키 발급
+
+### 4. Jenkins credentials
+
+Jenkins → Credentials → 적절한 store. **ID 문자열 정확히 일치해야 함** (Jenkinsfile이 그 ID로 참조).
 
 | ID | 종류 | 값 |
 |---|---|---|
-| `dockerhub-credentials` | Username with password | Docker Hub user / Docker Hub access token (비밀번호 대신 PAT 권장) |
-| `hf-token` | Secret text | 위 2번에서 받은 `hf_xxx...` |
+| `dockerhub-credentials` | Username with password | DH 계정 + PAT |
+| `hf-token` | Secret text | `hf_...` |
+| `runpod-api-key` | Secret text | RunPod API 키 |
+| `runpod-kafka-bootstrap` | Secret text | GCP Kafka 외부 주소 (예: `1.2.3.4:9092`) |
 
-**ID 문자열은 정확히 위 그대로 사용** — Jenkinsfile의 `credentialsId` 와 매칭됨.
+### 5. 첫 Jenkins 빌드 트리거
 
-### 4. 첫 빌드 트리거
-
-develop에 머지가 일어나면 자동으로 다음 스테이지가 실행됨:
+develop merge 시 `CD - Build & Deploy (ai-worker)` 스테이지 자동 실행:
 
 ```
-CD - Build & Push (ai-worker)
-  → docker build --build-arg HF_TOKEN=*** ...
-  → docker push <dh-user>/bareun-ai-worker:<commit-sha>
-  → docker push <dh-user>/bareun-ai-worker:latest
+1. docker build (HF에서 모델 자동 다운로드 + 굽기, ~10분)
+2. docker push  <hub>/bareun-ai-worker:<commit-sha>, :latest
+3. python Infra/runpod/deploy.py --image <hub>/bareun-ai-worker:<commit-sha>
+     → Pod 처음이면 create
+     → 같은 image면 no-op
+     → 다른 image면 stop + terminate + create
 ```
 
-빌드 소요: ~10~15분 예상 (3GB 이상 의존성 + 1.2GB 모델 다운로드 + Docker 이미지 ~4.5GB).
+수동 트리거도 가능 — Jenkins UI에서 develop 빌드 재실행.
 
-수동 트리거도 가능 — Jenkins 콘솔에서 develop 빌드를 "Build with Parameters" 등으로 실행.
+## 일상 운영
 
-### 5. RunPod Pod 생성
+### 새 코드 배포
 
-#### 인스턴스 사양
+develop에 머지 → Jenkins 자동 실행 → Pod 자동 갱신. 콘솔 작업 0번.
 
-- **GPU**: NVIDIA L4 (24GB VRAM, Community Cloud 가능)
-- **Disk**: 컨테이너 디스크 최소 20GB (이미지 ~4.5GB + 작업 공간)
-- **Network**: 별도 Network Volume 불필요 (모델 이미지에 굽힌 상태)
+### 비용 절감 (stop/start)
 
-#### Pod Template 설정
+야간/주말 등 트래픽 0인 시간엔 Pod stop. 사용 시간엔 start.
 
-| 항목 | 값 |
-|---|---|
-| Container Image | `<dh-user>/bareun-ai-worker:latest` |
-| Container Disk | 20GB |
-| Expose HTTP Ports | (비워둠 — Kafka 인바운드만 사용) |
-| Container Start Command | (비워둠 — Dockerfile CMD 사용) |
+```bash
+# stop (상태 보존, 빠른 재개)
+python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
+    [runpod.stop_pod(p['id']) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
 
-private 이미지라 Docker Hub 인증 등록 필요:
-- RunPod → Settings → Container Registry Auth → Add Docker Hub credentials
+# start
+python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
+    [runpod.resume_pod(p['id'], gpu_count=1) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
+```
 
-#### 환경변수 (RunPod 콘솔 → Environment Variables)
+stop 동안 ai-service의 speech_request는 Kafka 큐에 쌓였다가 start 후 자동 소진. **요청 손실 없음**, 대기 시간만 늘어남.
 
-**반드시 설정**:
+Cron 예시 — 매일 22:00 stop, 09:00 start (운영 안정화 후 도입 권장):
+```cron
+0 22 * * * /path/to/runpod-stop.sh
+0  9 * * * /path/to/runpod-start.sh
+```
 
-| Key | Value | 설명 |
-|---|---|---|
-| `KAFKA_BOOTSTRAP_SERVERS` | `<GCP Kafka 외부 IP>:9092` | `Infra/main_api/.env`의 `DEV_KAFKA_BOOTSTRAP_SERVERS`와 동일 값 |
+### Pod 로그 확인
 
-**기본값으로 두면 되는 것 (필요 시 오버라이드)**:
+RunPod 콘솔 → Pod 클릭 → Logs 탭. 실시간 tail / 검색.
 
-| Key | 기본값 | 비고 |
-|---|---|---|
-| `AI_WORKER_TRANSPORT` | `kafka` | Dockerfile ENV |
-| `MODEL_CHECKPOINT_DIR` | `/models/asr` | Dockerfile ENV — 이미지에 굽힌 위치 |
-| `MODEL_VOCAB_PATH` | `/models/asr/vocab.json` | 동상 |
-| `MODEL_DEVICE` | `auto` | `cuda` 있으면 자동 사용 |
-| `KAFKA_GROUP_ID` | `ai-worker-group` | mock-ai-worker와 분리됨 |
-| `KAFKA_SPEECH_REQUEST_TOPIC` | `speech_request` | ai-service와 매칭 |
-| `KAFKA_SPEECH_RESPONSE_TOPIC` | `speech_response` | 동상 |
-| `KAFKA_AUTO_OFFSET_RESET` | `earliest` | |
-| `SURFACE_POLICY` | `l1_only` | FP 방어 — 0% FP 검증됨 |
-| `DEFAULT_L1` | (빈 값) | 학습자 L1 정보 없으면 L1 시그니처 매칭 안 함 |
-
-전체 env 정의는 [`.env.example`](.env.example) 참조.
-
-#### 첫 launch 확인
-
-Pod 시작 후 로그:
-1. `Loading PhonemeRecognizer checkpoint=/models/asr vocab=/models/asr/vocab.json device=cuda`
-2. `PhonemeRecognizer ready (sample_rate=16000)` — 모델 로드 완료
+부팅 직후 정상 로그 시퀀스:
+1. `Loading PhonemeRecognizer checkpoint=/models/asr ... device=cuda`
+2. `PhonemeRecognizer ready (sample_rate=16000)`
 3. `ai-worker (kafka) consuming 'speech_request' group='ai-worker-group-speech' bootstrap=...`
-4. 첫 메시지 도착 시 `Received speech_request: jobId=...`
-5. 처리 끝나면 `Published to speech_response: jobId=...`
+4. 첫 요청 시 `Received speech_request: jobId=...` → `Published to speech_response: jobId=...`
 
-## 환경변수 채우는 위치 정리
+## 환경변수 정리
 
 ### `Infra/main_api/.env` (Jenkins credential `deploy_env_main_api`)
 
-**이번 MR로 추가할 항목 없음**. `MOCK_SPEECH_ENABLED` / `MOCK_CONVERSATION_ENABLED`는 [`Infra/main_api/docker-compose.yml`](../../Infra/main_api/docker-compose.yml#L91-L92)에 하드코딩으로 박혀 있어 .env에 안 둠.
+이번 변경으로 추가할 항목 **없음**. `DEV_KAFKA_BOOTSTRAP_SERVERS` 기존 값 그대로 사용. ai-service가 같은 Kafka에 publish하면 RunPod ai-worker가 받음.
 
-기존 `DEV_KAFKA_BOOTSTRAP_SERVERS`는 그대로 사용 — ai-service가 같은 Kafka에 publish하면 ai-worker가 받게 됨.
+### Jenkins credentials
 
-### `BE/ai-worker/.env` (로컬 dev — 선택)
+위 §4. 자격 store에 등록.
 
-로컬에서 ai-worker를 컨테이너 없이 직접 돌릴 때만 필요. `BE/ai-worker/.env.example` 복사해서 채우면 됨. **운영에는 안 쓰임**.
+### RunPod Pod env
 
-### Jenkins credentials (위 3번)
+`Infra/runpod/deploy.py`가 자동 주입. 수동 설정 불필요. 추가하려면 `deploy.py` 의 `_build_pod_env()`에 키 추가.
 
-`dockerhub-credentials`, `hf-token` 두 개. .env가 아닌 Jenkins 자격 store에 등록.
+### `BE/ai-worker/.env` (로컬 dev)
 
-### RunPod Pod 환경변수 (위 5번)
-
-콘솔 입력. 필수는 `KAFKA_BOOTSTRAP_SERVERS` 하나뿐.
+운영 무관. 로컬에서 Kafka 직접 호출로 디버깅할 때만.
 
 ## 트러블슈팅
 
-- **Pod 시작 후 `FileNotFoundError: MODEL_CHECKPOINT_DIR does not exist: /models/asr`**
-  - 이미지 빌드 시 HF 다운로드가 실패했거나 layer가 잘렸음. Jenkins 빌드 로그에서 `huggingface-cli download` 단계 확인. HF_TOKEN 권한이 read인지, repo id가 정확한지.
-- **컨테이너 부팅 시 `kafka-python NoBrokersAvailable` 또는 timeout**
-  - `KAFKA_BOOTSTRAP_SERVERS` 값이 RunPod에서 outbound 접근 가능한 주소인지 확인. GCP 방화벽에서 RunPod outbound IP 대역(varying)을 허용해야 할 수도 있음. 임시로 0.0.0.0/0 9092 허용으로 테스트 후 좁히기.
-- **메시지는 받지만 응답이 안 가** (`Received speech_request` 로그만, `Published` 없음)
-  - 추론 중 예외 발생. `pipeline failed jobId=...` 로그 확인. 가장 흔한 원인: 오디오 base64 디코딩 실패 (ai-service 측 인코딩이 비-WAV 컨테이너일 경우). 두 번째: GPU OOM (L4 24GB는 충분하지만 다른 모델이 동시 로드 시 가능).
-- **모든 word `(불명확)`로 표시 + `읽기 오류` 타입**
-  - utterance 가드 트리거. canonical 음소 길이와 realized 길이가 너무 다를 때 발생. `surface=all` 디버그 로그 확인.
-- **L1 시그니처가 비어있고 항상 generic feedback**
-  - 요청 페이로드에 `l1` 필드 누락이거나 `DEFAULT_L1` 빈 값. ai-service에서 L1을 어떻게 전달하는지 점검.
+- **Pod 시작 후 `FileNotFoundError: MODEL_CHECKPOINT_DIR does not exist`**
+  - 빌드 단계 HF download 실패. Jenkins 로그에서 `huggingface-cli download` 확인. HF_TOKEN 권한이 read인지, repo id 정확한지.
+
+- **컨테이너 `NoBrokersAvailable` / Kafka timeout**
+  - `KAFKA_BOOTSTRAP_SERVERS`가 RunPod에서 도달 가능한 주소인지. GCP 방화벽이 RunPod outbound IP 대역을 허용하는지 (초기 테스트엔 0.0.0.0/0 9092 임시 허용 후 좁히는 방식 권장).
+
+- **메시지는 받지만 응답 안 감** (`Received` 만 있고 `Published` 없음)
+  - 추론 중 예외. `pipeline failed jobId=...` 로그 확인.
+  - 가장 흔한 원인: 오디오 base64 디코딩 실패 (ai-service 측이 wav 아닌 컨테이너로 인코딩) → soundfile 에러.
+  - 두 번째: GPU OOM (L4 24GB는 충분하지만 잠재 leak 확인).
+
+- **모든 word가 `(불명확)` + `읽기 오류`**
+  - utterance 가드 트리거. canonical/realized 음소 길이 차이 큼.
+  - 마이크 품질 / SNR / 사용자가 다른 문장 읽음 등이 원인. 해결책은 모델/임계값 영역.
+
+- **Jenkins `deploy.py` 에서 `runpod.get_pods()` 가 비어있다는데 콘솔엔 Pod 존재**
+  - `RUNPOD_API_KEY`가 다른 workspace 키. 콘솔에서 키 발급 시 올바른 workspace에 있는지 확인.
+
+- **`deploy.py` 가 rotate 후 새 Pod가 즉시 healthy 안 됨**
+  - 모델 굽힌 이미지라 첫 ASR 호출 시 transformers init + CUDA warmup ~10초. 정상.
 
 ## 후속 작업 시점
 
 다음 마일스톤 (이 MR 외):
-1. **RunPod SDK로 자동 restart 자동화** — 트래픽 안정 후
-2. **Network Volume 도입** — 모델 자주 swap할 필요 생기면
-3. **HTTP transport 활성화 + Serverless 전환** — 트래픽 패턴이 burst-heavy로 확인되면
-4. **Conversation worker 신설** — Whisper + LLM 튜터 별도 Pod
+
+1. **stop/start 자동화 cron 도입** — 운영 사용 패턴 안정화 후
+2. **Pod 다중 (HA)** — Pod 한 대 SPOF가 문제될 만큼 트래픽 늘면. consumer group 같은 그룹 ID로 N대 띄우면 partition 분산
+3. **Network Volume 도입** — 모델 자주 swap할 필요 생기면 (현재는 이미지에 굽혀서 swap=재빌드)
+4. **Conversation worker 신설** — 실제 Gemma 와이어링, mock-ai-worker 자리에
+5. **Loki 로그 통합** — `python-logging-loki` 추가 + `LOKI_PUSH_URL` 환경변수

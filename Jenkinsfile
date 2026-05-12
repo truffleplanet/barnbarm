@@ -142,12 +142,12 @@ pipeline {
                     }
                 }
 
-                // Build the RunPod-hosted ai-worker image and push to Docker Hub.
-                // No auto-deploy on push — RunPod Pod pulls `:latest` on restart,
-                // which is triggered manually from the RunPod console after this
-                // job is green. The Pod has no Jenkins agent so we don't try to
-                // SSH into RunPod from here.
-                stage('CD - Build & Push (ai-worker)') {
+                // Build the RunPod-hosted ai-worker image, push to Docker Hub,
+                // then call Infra/runpod/deploy.py via RunPod SDK to rotate
+                // the Pod (idempotent: no-op if image tag unchanged, otherwise
+                // stop + terminate + create new). The Pod itself has no Jenkins
+                // agent — everything happens from this ec2-agent.
+                stage('CD - Build & Deploy (ai-worker)') {
                     agent { label 'ec2-agent' }
                     steps {
                         withCredentials([
@@ -157,6 +157,8 @@ pipeline {
                                 passwordVariable: 'DH_PASS'
                             ),
                             string(credentialsId: 'hf-token', variable: 'HF_TOKEN'),
+                            string(credentialsId: 'runpod-api-key', variable: 'RUNPOD_API_KEY'),
+                            string(credentialsId: 'runpod-kafka-bootstrap', variable: 'KAFKA_BOOTSTRAP_SERVERS'),
                             string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
                         ]) {
                             sh '''
@@ -165,16 +167,28 @@ pipeline {
                                 git pull origin develop
 
                                 IMAGE=$DH_USER/bareun-ai-worker
+                                IMAGE_TAG=$IMAGE:$GIT_COMMIT
+
+                                # ---- build + push ----
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                                 docker build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
-                                    -t "$IMAGE:$GIT_COMMIT" \
+                                    -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/ai-worker/Dockerfile \
                                     .
-                                docker push "$IMAGE:$GIT_COMMIT"
+                                docker push "$IMAGE_TAG"
                                 docker push "$IMAGE:latest"
                                 docker logout
+
+                                # ---- rotate RunPod Pod via SDK ----
+                                cd Infra/runpod
+                                python3 -m venv .venv
+                                . .venv/bin/activate
+                                pip install --quiet -r <(python3 -c "import tomllib,sys; \
+                                    deps=tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']; \
+                                    print('\\n'.join(deps))")
+                                python deploy.py --image "$IMAGE_TAG"
                             '''
                         }
                     }
