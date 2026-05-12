@@ -68,6 +68,25 @@ scrape_configs:
           instance: 'kafka-vm'
           service: 'kafka'
 
+  # Node Exporter - 시스템 메트릭 (cicd-vm, kafka-vm, main-ec2)
+  - job_name: 'node-exporter-cicd'
+    static_configs:
+      - targets: ['10.178.0.3:9100']
+        labels:
+          instance: 'cicd-vm'
+
+  - job_name: 'node-exporter-kafka'
+    static_configs:
+      - targets: ['10.178.0.4:9100']
+        labels:
+          instance: 'kafka-vm'
+
+  - job_name: 'node-exporter-main'
+    static_configs:
+      - targets: ['43.202.60.105:9100']
+        labels:
+          instance: 'main-ec2'
+
   # cAdvisor - 컨테이너 메트릭 (cicd-vm, kafka-vm, main-ec2)
   - job_name: 'cadvisor-cicd'
     static_configs:
