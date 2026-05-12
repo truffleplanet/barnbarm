@@ -58,7 +58,10 @@ logger = logging.getLogger("runpod-deploy")
 DEFAULTS = {
     "POD_NAME": "bareun-ai-worker",
     "POD_GPU_TYPE": "NVIDIA L4",
-    "POD_CLOUD_TYPE": "COMMUNITY",
+    # SECURE = RunPod 데이터센터 (24/7 SLA, ~$0.80/hr L4).
+    # COMMUNITY = 개인 호스트 풀 (저렴 ~$0.43/hr, 가용성 변동 큼).
+    # 운영 안정성 우선이라 SECURE로 둠. .env에서 override 가능.
+    "POD_CLOUD_TYPE": "SECURE",
     "POD_CONTAINER_DISK_GB": "20",
     "POD_VOLUME_GB": "0",
     "MODEL_DEVICE": "auto",
