@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from bareun_common.taxonomy import (
-    ErrorForm,
     L1,
+    ErrorForm,
     L1Signature,
 )
 from bareun_scoring.diagnosis import DiagnosedError, SyllablePosition
@@ -292,6 +292,19 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         specificity=5,
     ),
 
+    # Northern VI /r/ → fricative: 어두 ㄹ을 [s]/[z] 계열 마찰음으로.
+    # K-SAMPA에는 /z/가 없으므로 ASR이 이를 sibilant({s0, ss}) 로 잡는 케이스를
+    # 표적. coda 위치는 VI_CODA_LIQUID_LOSS가 처리하므로 onset 한정.
+    L1Pattern(
+        signature=L1Signature.VI_NORTHERN_R_FRICATIVE,
+        l1=L1.VI,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"ll"}),
+        realized_in=SIBILANTS,
+        position_in=frozenset({"onset"}),
+        specificity=5,
+    ),
+
     # Tense consonant failure: 경음 → 평음/격음.
     L1Pattern(
         signature=L1Signature.VI_TENSE_CONSONANT_FAILURE,
@@ -423,9 +436,9 @@ _ = (LARYNGEAL_GROUP_OF, LARYNGEAL_SLOT_OF, GLIDE_OF, is_obstruent, is_vowel)
 
 
 __all__ = [
-    "L1Pattern",
     "PATTERNS",
     "PROSODIC_SIGNATURES_NOT_MATCHED",
+    "L1Pattern",
     "attach_l1_signatures",
     "match_l1_signature",
 ]
