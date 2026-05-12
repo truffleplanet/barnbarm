@@ -20,6 +20,8 @@ recognizer instance.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from bareun_common.schemas import (
     DrillPair,
     FeedbackMessage,
@@ -45,11 +47,14 @@ from bareun_feedback.templates import (
 # ASR posterior at/above this we treat the diagnosis as "confident".
 _HIGH_CONFIDENCE = 0.75
 
+SurfacePolicy = Literal["l1_only", "l1_plus_process", "all"]
+
 
 def build_feedback(
     *,
     errors: list[DiagnosedError],
     input_text: str,
+    surface_policy: SurfacePolicy = "l1_only",
 ) -> FeedbackResult:
     """Render messages, highlights, and drills for one utterance.
 
@@ -60,6 +65,20 @@ def build_feedback(
     true for almost every Korean phonological rule (음절 수 보존);
     edge cases like ㄴ첨가 in compounds are rare enough to accept the
     occasional off-by-one rather than carry full alignment data.
+
+    ``surface_policy`` controls which diagnoses become user-facing
+    feedback — a defense against ASR-noise false positives:
+
+      - ``"l1_only"`` (default, conservative): only errors with a matched
+        :class:`L1Signature` produce messages/highlights/drills. Native
+        FP audit showed the L1 matcher rate (~14%) is far closer to the
+        true learner-error floor than the raw ≥1-error rate (~52%).
+      - ``"l1_plus_process"``: also surface :class:`PhonologicalProcess`
+        diagnoses (NASALIZATION/LATERALIZATION/etc.). Useful for
+        practice modes where we want to teach Korean rules even when no
+        L1 signature fires.
+      - ``"all"``: surface everything, including generic Domain×Form
+        fallbacks. Best for debugging, riskiest for end users.
     """
     messages: list[FeedbackMessage] = []
     highlights: list[HighlightSpan] = []
@@ -68,6 +87,8 @@ def build_feedback(
     seen_drill_keys: set[L1Signature | PhonologicalProcess] = set()
 
     for err in errors:
+        if not _should_surface(err, surface_policy):
+            continue
         msg = _render_message(err, input_text)
         if msg is not None:
             messages.append(msg)
@@ -84,6 +105,18 @@ def build_feedback(
 
 
 # ---------- per-error helpers ----------
+
+
+def _should_surface(err: DiagnosedError, policy: SurfacePolicy) -> bool:
+    """Surface gate keyed off the diagnosis tag set."""
+    if policy == "all":
+        return True
+    if err.tags.l1_signature is not None:
+        return True
+    if policy == "l1_plus_process" and err.tags.phonological_process is not None:
+        return True
+    return False
+
 
 
 def _render_message(err: DiagnosedError, input_text: str) -> FeedbackMessage | None:

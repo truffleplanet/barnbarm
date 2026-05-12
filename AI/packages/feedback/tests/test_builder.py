@@ -94,7 +94,12 @@ def test_phonological_process_template_when_l1_misses():
         rule_traces=rule_traces,
     )
     enriched = attach_l1_signatures(diag.errors, L1.VI)  # no VI sig fires here
-    fb = build_feedback(errors=enriched, input_text="국물")
+    # Process-level template needs the broader policy — under the default
+    # "l1_only" the process-only diagnosis would be hidden as the FP audit
+    # designed.
+    fb = build_feedback(
+        errors=enriched, input_text="국물", surface_policy="l1_plus_process"
+    )
     assert len(fb.messages) == 1
     assert "비음화" in fb.messages[0].text
     assert fb.highlights[0].kind == "rule_applied"
@@ -102,7 +107,11 @@ def test_phonological_process_template_when_l1_misses():
 
 def test_generic_fallback_when_neither_l1_nor_process_matches():
     """ㅎ → ㅋ in onset is neither a known L1 sig (no triplet for hh) nor
-    a phonological process — generic SEGMENTAL_CONSONANT/SUBSTITUTION fires."""
+    a phonological process — generic SEGMENTAL_CONSONANT/SUBSTITUTION fires.
+
+    Generic-only diagnoses are hidden under both default policies; the
+    "all" policy is for debugging / dev review.
+    """
     canon = ["hh", "aa", "nn", "uu", "ll"]
     real = ["k0", "aa", "nn", "uu", "ll"]
     diag = diagnose_utterance(
@@ -113,10 +122,44 @@ def test_generic_fallback_when_neither_l1_nor_process_matches():
         rule_traces=[],
     )
     enriched = attach_l1_signatures(diag.errors, L1.ZH)  # no match
-    fb = build_feedback(errors=enriched, input_text="하늘")
+    fb = build_feedback(errors=enriched, input_text="하늘", surface_policy="all")
     assert len(fb.messages) == 1
     assert "ㅎ" in fb.messages[0].text
     assert "ㄱ" in fb.messages[0].text
+
+
+def test_default_policy_is_l1_only_and_hides_process_and_generic():
+    """Under default policy, non-L1 diagnoses are not surfaced.
+
+    This is the FP-defense default — process- and generic-only errors get
+    no message/highlight/drill. UI can still query the raw diagnosis if it
+    wants to render them as "minor" hints with explicit policy override.
+    """
+    from bareun_common.schemas import RuleTrace
+
+    canon = ["k0", "uu", "ng", "mm", "uu", "ll"]
+    real = ["k0", "uu", "k0", "mm", "uu", "ll"]  # 비음화 미적용
+    rule_traces = [
+        RuleTrace(
+            rule_id=PhonologicalProcess.NASALIZATION.value,
+            name="비음화",
+            before="국물",
+            after="궁물",
+            char_span=(0, 1),
+        )
+    ]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="궁물",
+        rule_traces=rule_traces,
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb_default = build_feedback(errors=enriched, input_text="국물")
+    assert fb_default.messages == []
+    assert fb_default.highlights == []
+    assert fb_default.drills == []
 
 
 def test_drill_dedupe_within_utterance():
