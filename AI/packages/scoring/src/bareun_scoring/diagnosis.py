@@ -1,18 +1,31 @@
 """Per-error diagnosis: alignment ops → :class:`DiagnosisTags`.
 
 Combines:
-  - alignment shape (substitute/insert/delete) → :class:`ErrorForm`
+  - alignment shape (substitute/insert/delete/equal+distorted) → :class:`ErrorForm`
   - phoneme features → :class:`ErrorDomain` + sub-tags
   - rule_traces from G2P → :class:`PhonologicalProcess` and the
     `_NONAPPLICATION` flavor of error_domain
+  - forced-alignment span scores → :class:`ErrorForm.DISTORTION` for phonemes
+    that were acoustically present but degraded in quality
 
 This module produces utterance-level diagnoses; L1 signatures (Part II-C)
 are matched separately in :mod:`bareun_feedback.l1_signatures` because
 they need the learner's L1 metadata which `bareun-scoring` shouldn't
 have to know about.
 
-DISTORTION (Part II-A) needs GOP / acoustic scoring and is deliberately
-out of scope for v1 — every form here is one of substitute/insert/delete.
+DISTORTION (Part II-A) fires in two cases:
+  1. "equal" alignment op (greedy decode agreed with canonical) but the
+     forced-aligned span score is below ``DEFAULT_DISTORTION_SCORE`` —
+     the phoneme was produced inside the correct category but acoustically
+     degraded (wrong VOT position, formant drift, etc.).
+  2. "substitute" op whose GOP ratio exceeded the suppression threshold
+     (ASR was nearly indifferent) AND whose canonical forced-align span
+     score is below the threshold — both tokens were acoustically marginal
+     so a categorical SUBSTITUTION label would be misleading; DISTORTION
+     more accurately represents the finding.
+
+When ``forced_align_spans`` is ``None`` (no torchaudio / GPU available),
+DISTORTION detection is skipped and behavior is identical to v1.
 """
 
 from __future__ import annotations
@@ -21,7 +34,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
-from bareun_common.schemas import DiagnosisTags, PhonemeTimestamp, RuleTrace
+from bareun_common.schemas import DiagnosisTags, ForcedAlignSpan, PhonemeTimestamp, RuleTrace
 from bareun_common.taxonomy import (
     ConsonantSubdomain,
     ErrorDomain,
@@ -94,6 +107,13 @@ DEFAULT_MAX_GOP_RATIO_SUPPRESS: float = 0.75
 # below the threshold where every error becomes noise.
 MAX_ERROR_RATE: float = 0.30
 
+# Forced-align span score (mean log-prob of canonical token) below which
+# we tag the phoneme as DISTORTION rather than SUBSTITUTION/equal.
+# Native zeroth_korean medians cluster around −0.3 to −0.7; L2 distortion
+# audits show degraded realizations scoring below −1.5. Calibrate downward
+# (toward −2.0) when learner data is available and FP rate is acceptable.
+DEFAULT_DISTORTION_SCORE: float = -1.5
+
 
 @dataclass(frozen=True)
 class DiagnosedError:
@@ -119,6 +139,10 @@ class DiagnosedError:
     # was nearly indifferent — the "error" is more likely a phonetic
     # nuance than a categorical swap. None when GOP wasn't computed.
     canonical_posterior: float | None = None
+    # Mean log-probability of the canonical phoneme across its forced-aligned
+    # frame span. None when forced alignment wasn't run. Values below
+    # DEFAULT_DISTORTION_SCORE (−1.5) indicate acoustic degradation (DISTORTION).
+    forced_align_score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -149,11 +173,13 @@ def diagnose_utterance(
     logits: "np.ndarray | None" = None,
     emission_frames: list[int] | None = None,
     vocab: dict[str, int] | None = None,
+    forced_align_spans: list[ForcedAlignSpan] | None = None,
     min_posterior: float = DEFAULT_MIN_POSTERIOR,
     min_canonical_len: int = MIN_CANONICAL_LEN,
     max_len_deviation: float = MAX_LEN_DEVIATION,
     max_gop_ratio_suppress: float = DEFAULT_MAX_GOP_RATIO_SUPPRESS,
     max_error_rate: float = MAX_ERROR_RATE,
+    distortion_score: float = DEFAULT_DISTORTION_SCORE,
 ) -> UtteranceDiagnosis:
     """Run the full Part II-A/II-B tagging pipeline on a single utterance.
 
@@ -190,8 +216,18 @@ def diagnose_utterance(
         diagnosis is likely a fine-articulation distortion rather than
         a categorical error — suppress. Pass any of them as None to
         skip GOP computation.
+    forced_align_spans:
+        Per-canonical-phoneme forced-alignment results from
+        ``bareun_asr.forced_align.ctc_forced_align``. When provided
+        (and length matches ``canonical_phonemes``), enables DISTORTION
+        detection on two paths:
+        (a) "equal" ops whose canonical span score < ``distortion_score``
+            → DISTORTION instead of silently skipping,
+        (b) suppressed "substitute" ops (high GOP ratio) whose canonical
+            span score < ``distortion_score`` → DISTORTION instead of
+            fully dropping. Pass ``None`` to skip (legacy behavior).
     min_posterior, min_canonical_len, max_len_deviation,
-    max_gop_ratio_suppress:
+    max_gop_ratio_suppress, distortion_score:
         False-positive controls; see the module-level constants for
         the defaults' rationale. Caller can override per-utterance.
 
@@ -252,9 +288,41 @@ def diagnose_utterance(
     syllable_index_of = _phoneme_index_to_syllable_index(canonical_pronunciation)
     syllable_position_of = _phoneme_index_to_syllable_position(canonical_pronunciation)
 
+    # Build canon_idx → ForcedAlignSpan lookup when spans are valid.
+    span_by_canon: dict[int, ForcedAlignSpan] = {}
+    if (
+        forced_align_spans is not None
+        and len(forced_align_spans) == len(canonical_phonemes)
+    ):
+        span_by_canon = {i: s for i, s in enumerate(forced_align_spans)}
+
     errors: list[DiagnosedError] = []
     for ai, op in enumerate(ops):
         if op.op == "equal":
+            # DISTORTION path (a): greedy decode agreed with canonical but
+            # forced alignment shows the acoustic quality was poor.
+            if op.canon_idx is not None and op.canon_idx in span_by_canon:
+                span = span_by_canon[op.canon_idx]
+                if span.score < distortion_score:
+                    syl = (
+                        syllable_index_of[op.canon_idx]
+                        if op.canon_idx < len(syllable_index_of)
+                        else None
+                    )
+                    pos: SyllablePosition | None = (
+                        syllable_position_of[op.canon_idx]
+                        if op.canon_idx < len(syllable_position_of)
+                        else None
+                    )
+                    errors.append(
+                        DiagnosedError(
+                            op=op,
+                            tags=_diagnose_distortion(op.canon),
+                            canonical_syllable_index=syl,
+                            canonical_syllable_position=pos,
+                            forced_align_score=span.score,
+                        )
+                    )
             continue
 
         # ASR confidence at this op's realized side (None for deletions).
@@ -290,6 +358,33 @@ def diagnose_utterance(
         if gop is not None:
             canon_post = gop.canonical_posterior
             if op.op == "substitute" and gop.ratio >= max_gop_ratio_suppress:
+                # DISTORTION path (b): GOP says ASR was nearly indifferent;
+                # if forced alignment also shows poor canonical span quality,
+                # the phoneme was acoustically degraded — tag as DISTORTION.
+                if op.canon_idx is not None and op.canon_idx in span_by_canon:
+                    span = span_by_canon[op.canon_idx]
+                    if span.score < distortion_score:
+                        syl = (
+                            syllable_index_of[op.canon_idx]
+                            if op.canon_idx < len(syllable_index_of)
+                            else None
+                        )
+                        pos_gop: SyllablePosition | None = (
+                            syllable_position_of[op.canon_idx]
+                            if op.canon_idx < len(syllable_position_of)
+                            else None
+                        )
+                        errors.append(
+                            DiagnosedError(
+                                op=op,
+                                tags=_diagnose_distortion(op.canon),
+                                canonical_syllable_index=syl,
+                                canonical_syllable_position=pos_gop,
+                                asr_posterior=asr_post,
+                                canonical_posterior=canon_post,
+                                forced_align_score=span.score,
+                            )
+                        )
                 continue
 
         syl = (
@@ -303,6 +398,9 @@ def diagnose_utterance(
             else None
         )
         tags = _diagnose_op(op, phoneme_to_process, pos)
+        fa_score: float | None = None
+        if op.canon_idx is not None and op.canon_idx in span_by_canon:
+            fa_score = span_by_canon[op.canon_idx].score
         errors.append(
             DiagnosedError(
                 op=op,
@@ -311,6 +409,7 @@ def diagnose_utterance(
                 canonical_syllable_position=pos,
                 asr_posterior=asr_post,
                 canonical_posterior=canon_post,
+                forced_align_score=fa_score,
             )
         )
 
@@ -407,6 +506,32 @@ def _diagnose_op(
         insertion_kind=ins_kind,
         consonant_subdomain=cons_sub,
         vowel_subdomain=vowel_sub,
+    )
+
+
+def _diagnose_distortion(phoneme: str | None) -> DiagnosisTags:
+    """Minimal tags for DISTORTION: canonical was acoustically degraded.
+
+    Domain is segmental (consonant or vowel) based on the canonical phoneme.
+    Sub-tags are not set — forced alignment alone can't distinguish e.g.
+    VOT shift from place drift; those require formant analysis.
+    """
+    domain = (
+        ErrorDomain.SEGMENTAL_CONSONANT
+        if phoneme and is_consonant(phoneme)
+        else ErrorDomain.SEGMENTAL_VOWEL
+    )
+    return DiagnosisTags(
+        utterance_type=UtteranceType.VALID_ATTEMPT,
+        reading_performance=None,
+        phonological_process=None,
+        error_form=ErrorForm.DISTORTION,
+        error_domain=domain,
+        l1_signature=None,
+        omission_position=None,
+        insertion_kind=None,
+        consonant_subdomain=None,
+        vowel_subdomain=None,
     )
 
 
@@ -691,6 +816,7 @@ _ = (NASALS, VOWELS, CONSONANTS)
 
 
 __all__ = [
+    "DEFAULT_DISTORTION_SCORE",
     "DiagnosedError",
     "UtteranceDiagnosis",
     "diagnose_utterance",

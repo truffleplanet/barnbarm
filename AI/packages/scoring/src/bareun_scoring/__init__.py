@@ -6,6 +6,7 @@ Outputs: per-phoneme GOP scores, error events, per-phoneme timestamps.
 
 from bareun_scoring.alignment import AlignOp, align_phonemes
 from bareun_scoring.diagnosis import (
+    DEFAULT_DISTORTION_SCORE,
     DiagnosedError,
     UtteranceDiagnosis,
     diagnose_utterance,
@@ -18,6 +19,7 @@ from bareun_scoring.reading_performance import (
 )
 
 __all__ = [
+    "DEFAULT_DISTORTION_SCORE",
     "AlignOp",
     "DiagnosedError",
     "ReadingPerformanceResult",
