@@ -40,28 +40,50 @@
 - https://www.runpod.io/console/user/settings → API Keys
 - Pod write 권한 가진 키 발급
 
-### 4. Jenkins credentials
+### 4. Jenkins 자격 — JCasC 기반 자동 등록
 
-Jenkins → Credentials → 적절한 store. 기존 컨벤션(`deploy_env_main_api` / `deploy_env_kafka` / `deploy_env_monitoring`)과 동일하게 **서비스당 env 파일 하나 + 별도 자격**.
+이 프로젝트의 Jenkins는 **JCasC(Jenkins Configuration as Code)** 패턴으로 운영됩니다 ([Infra/Jenkins/casc/jenkins.yaml](../../Infra/Jenkins/casc/jenkins.yaml)). 모든 자격은 `Infra/Jenkins/.env`에서 환경변수로 들어가 jenkins.yaml의 `${VAR}`로 치환됨. **Jenkins 볼륨이 날아가도 `.env`만 보존하면 자격 전체가 재구성됨**.
 
-| ID | 종류 | 값 |
-|---|---|---|
-| `deploy_env_ai_worker` | **Secret file** | `Infra/runpod/.env.example`을 채운 `.env` 파일 업로드. 필드: `HF_TOKEN`, `RUNPOD_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`, (옵션) `POD_NAME` 등 |
-| `dockerhub-credentials` | Username with password | DH 계정 + PAT |
-| `gitlab-token-text` | Secret text | (이미 존재, 다른 스테이지에서 공용) |
+ai-worker 배포에 필요한 항목 — `Infra/Jenkins/.env`에 다음 채움:
 
-`deploy_env_ai_worker` 파일 예시 (Jenkins에 업로드할 내용):
-```
-HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxxxxxx
-RUNPOD_API_KEY=rpa_xxxxxxxxxxxxxxxx
-KAFKA_BOOTSTRAP_SERVERS=1.2.3.4:9092
-POD_NAME=bareun-ai-worker
-POD_GPU_TYPE=NVIDIA L4
-POD_CLOUD_TYPE=COMMUNITY
-SURFACE_POLICY=l1_only
+```bash
+# ai-worker용 .env를 base64 인코딩한 값
+DEPLOY_ENV_AI_WORKER_B64=<base64>
+
+# Docker Hub 자격
+DOCKERHUB_USERNAME=<dh-user>
+DOCKERHUB_PASSWORD=<dh-pat>     # 비밀번호 대신 PAT 권장
 ```
 
-이후 환경변수 추가 시 Jenkinsfile은 건드릴 필요 없이 이 파일만 갱신.
+`DEPLOY_ENV_AI_WORKER_B64` 만드는 절차:
+
+1. 로컬에서 `Infra/runpod/.env.example`을 복사해 `.env` 채움 (gitignore됨):
+   ```
+   HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxxxxxx
+   RUNPOD_API_KEY=rpa_xxxxxxxxxxxxxxxx
+   KAFKA_BOOTSTRAP_SERVERS=1.2.3.4:9092
+   POD_NAME=bareun-ai-worker
+   POD_GPU_TYPE=NVIDIA L4
+   POD_CLOUD_TYPE=COMMUNITY
+   SURFACE_POLICY=l1_only
+   ```
+2. base64 인코딩 (한 줄로):
+   ```bash
+   base64 -w 0 Infra/runpod/.env
+   ```
+3. 출력을 `Infra/Jenkins/.env`의 `DEPLOY_ENV_AI_WORKER_B64=` 값에 붙임.
+4. Jenkins 컨테이너 재시작:
+   ```bash
+   cd Infra/Jenkins
+   docker compose up -d --force-recreate jenkins
+   ```
+5. JCasC가 자동으로 `deploy_env_ai_worker` (file) + `dockerhub-credentials` (usernamePassword) 등록.
+
+이후 env 항목 추가/변경 시:
+- ai-worker용 `.env` 수정 → base64 다시 인코딩 → `Infra/Jenkins/.env`의 `DEPLOY_ENV_AI_WORKER_B64` 값만 교체 → Jenkins 재시작.
+- **Jenkins UI 콘솔 작업 0번**. Jenkinsfile도 건드릴 필요 없음.
+
+상태 점검: Jenkins UI → Credentials → `deploy_env_ai_worker` / `dockerhub-credentials` 두 항목 보임.
 
 ### 5. 첫 Jenkins 빌드 트리거
 
