@@ -254,3 +254,27 @@ team before importing.
 - `AI/packages/common/src/bareun_common/audio.py` — `load_wav`,
   `normalize`
 - `AI/scripts/ai_demo_server.py` — reference HTTP wrapper (Phase 0+, Bareun AI 종합 데모)
+
+## Production worker (BE/ai-worker)
+
+The actual serving worker — built in `AI/Feat/113-Integration` — is at
+[BE/ai-worker/](../../BE/ai-worker/). It wraps `PhonemeRecognizer` behind a
+transport-agnostic core (`app/core/pipeline.py`) so the same image can
+run as either a Kafka consumer (default, mirrors `mock-ai-worker`) or a
+FastAPI HTTP service (placeholder for RunPod Pod-HTTP / Serverless).
+
+- Singleton recognizer loader: `app/core/recognizer.py` (lazy, asyncio
+  lock, auto device detection).
+- Transports: `app/transports/{kafka_worker,http_handler}.py`.
+- Adapter to BE response contract: `app/adapters/feedback_adapter.py`
+  + `app/adapters/labels.py` (single source for L1/Process → 한국어 type
+  라벨, mirrors [be-ai-contract.md](be-ai-contract.md)).
+
+### Measured latency (in-process smoke, AI/Feat/113-Integration)
+
+| Scenario | Device | Audio length | E2E (G2P + ASR + scoring + adapter) |
+|---|---|---|---|
+| 12-word native Korean utterance | CPU | ~10 s | ~5.0 s |
+
+GPU / L4 numbers TBD — Pod deployment is the next milestone
+(`Infra/Feat/runpod-deploy`).

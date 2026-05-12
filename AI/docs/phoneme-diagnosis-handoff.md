@@ -183,14 +183,23 @@ L2 learner data가 있어야 어느 쪽이든 검증 가능 — P1과 함께 진
 
 P1 learner data + formant 추출 모듈이 같이 필요.
 
-### P4. BE / FE 통합 (AI 외부 작업)
+### P4. BE / FE 통합 (`AI/Feat/113-Integration`에서 진행)
 
-응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + ai-service 측 어댑터). 시작 지점:
+응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + ai-worker 측 어댑터).
 
-1. `BE/ai-service/app/adapters/feedback_adapter.py` 신설 — `to_word_results(input_text, g2p, diagnosed, feedback)` 구현. L1Signature/Process → 한국어 type 라벨 룩업은 컨트랙트 문서 룩업표 그대로 옮긴다.
-2. ai-service의 speech 핸들러를 mock-ai-worker 대신 `bareun_g2p` + `bareun_asr` + `bareun_scoring` + `bareun_feedback` 호출로 교체. mock-vs-real 토글은 환경변수.
-3. `logits`/`forced_align_spans`는 response payload에서 제외 (Pydantic JSON 직렬화 비용 + ndarray 미지원).
-4. 음성 업로드 → ASR `transcribe_full` → G2P → scoring → feedback의 latency는 L4 24GB Pod 모드 기준 미측정 — 통합 시 측정 필요.
+**완료**:
+- `BE/ai-worker/` 신설 — mock-ai-worker와 동렬에 위치하는 Kafka consumer + transport-agnostic 코어. `bareun_*` 패키지를 path 의존성으로 import.
+- 어댑터 + L1/Process 한국어 라벨 룩업 → [BE/ai-worker/app/adapters/](../../BE/ai-worker/app/adapters/).
+- mock-ai-worker에 `MOCK_SPEECH_ENABLED` / `MOCK_CONVERSATION_ENABLED` env 토글 추가 — local compose에서는 speech가 ai-worker로, conversation은 mock으로 분담.
+- docker-compose.local.yaml에 `ai-worker` 서비스 + 체크포인트/vocab 볼륨 마운트.
+- In-process E2E smoke (실 wav 파일 + 실 ASR) 통과 — CPU 5초/10초 음성, wordResults 응답 형식 정확.
+- ai-worker 자체 unit 50건 + AI 패키지 회귀 222건 모두 통과.
+
+**후속**:
+- 사용자 환경에서 `docker compose up` 검증 (이 워크트리에는 docker 부재).
+- RunPod Pod 이미지 빌드 + 모델 weight 배포 (`Infra/Feat/runpod-deploy`).
+- L4 24GB 추론 latency 측정 (목표 end-to-end < 3s for 5-second utterance).
+- Conversation worker 실제 AI 와이어링 (`AI/Feat/conversation-worker`, Whisper + LLM 튜터).
 
 FE/core-service는 wordResults 컨트랙트가 동일하므로 무수정.
 

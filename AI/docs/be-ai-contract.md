@@ -47,14 +47,17 @@ Kafka 토픽 `speech_response` 페이로드 (현 mock과 동일):
 
 ---
 
-## 어댑터 인터페이스 (구현은 P4)
+## 어댑터 인터페이스 (구현 완료, `AI/Feat/113-Integration`)
+
+**실제 위치**: [BE/ai-worker/app/adapters/feedback_adapter.py](../../BE/ai-worker/app/adapters/feedback_adapter.py)
++ [BE/ai-worker/app/adapters/labels.py](../../BE/ai-worker/app/adapters/labels.py).
+어댑터는 응답을 발행하는 worker 쪽에 두는 게 자연스럽다는 판단으로 ai-service가 아닌 ai-worker에 배치 (변경 사유: ai-service는 producer/consumer 라우팅만 담당, 변환은 worker의 책임).
 
 ```python
-# 위치: BE/ai-service/app/adapters/feedback_adapter.py  (P4에서 신설)
-
+# 시그니처
 from bareun_common.schemas import FeedbackResult, G2PResult
 from bareun_scoring.diagnosis import DiagnosedError
-from app.models.speech import WordPronunciationResult
+from app.core.models import WordPronunciationResult
 
 
 def to_word_results(
@@ -63,6 +66,8 @@ def to_word_results(
     g2p: G2PResult,
     diagnosed: list[DiagnosedError],
     feedback: FeedbackResult,
+    surface_policy: str = "l1_only",
+    skipped_reason: str | None = None,
 ) -> list[WordPronunciationResult]:
     """Project utterance-level FeedbackResult down to word-level wordResults.
 
@@ -177,16 +182,26 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 | 음성 → 음소 진단 (`DiagnosedError`) | [bareun_scoring.diagnosis](../packages/scoring/src/bareun_scoring/diagnosis.py) | 변경 없음 |
 | L1 시그니처 attach (`tags.l1_signature`) | [bareun_feedback.l1_signatures.attach_l1_signatures](../packages/feedback/src/bareun_feedback/l1_signatures.py) | 변경 없음 |
 | 한국어 메시지/하이라이트/드릴 (`FeedbackResult`) | [bareun_feedback.builder.build_feedback](../packages/feedback/src/bareun_feedback/builder.py) | 변경 없음 |
-| **`FeedbackResult` → `wordResults` 변환** | **BE/ai-service `app/adapters/feedback_adapter.py` (P4 신설)** | type 라벨 룩업 + word span 매핑 |
+| **`FeedbackResult` → `wordResults` 변환** | **[BE/ai-worker/app/adapters/feedback_adapter.py](../../BE/ai-worker/app/adapters/feedback_adapter.py)** | type 라벨 룩업 + word span 매핑. 구현 완료 |
 | Kafka publish | [BE/ai-service/app/kafka/producer.py](../../BE/ai-service/app/kafka/producer.py) | 변경 없음 |
 | FE / core-service 처리 | 기존 코드 무수정 | wordResults 컨트랙트가 동일하기 때문 |
 
 ---
 
-## 후속 작업 체크리스트 (P4 통합 브랜치 시작점)
+## P4 진행 상태 (`AI/Feat/113-Integration`)
 
-1. `BE/ai-service/app/adapters/feedback_adapter.py` 신설 — 본 문서의 `to_word_results` 시그니처 구현.
-2. `BE/ai-service/app/services/pronunciation_service.py` (또는 신규 service)에서 `bareun_g2p` / `bareun_asr` / `bareun_scoring` / `bareun_feedback` 호출 와이어링.
-3. mock-ai-worker는 일단 유지(개발용). 실제 AI 모드 / mock 모드 토글 환경변수 도입.
-4. L4 24GB Pod 추론 latency 측정 (목표: end-to-end < 3s for 5-second utterance).
-5. 본 문서 룩업 테이블을 ai-service 내 단일 상수 모듈로 옮기고 (예: `app/adapters/labels.py`) 본 doc는 그쪽을 참조하도록 갱신.
+| 항목 | 상태 |
+|---|---|
+| 어댑터 + 라벨 룩업 구현 (`BE/ai-worker/app/adapters/`) | ✅ |
+| Worker 코어 파이프라인 — G2P → ASR → Scoring → L1 attach → Feedback → 어댑터 | ✅ |
+| 모델 싱글톤 로더 (lazy, 컨테이너 1회 로드) | ✅ |
+| Kafka transport (mock-ai-worker 패턴 1:1 대체) | ✅ |
+| HTTP transport (Serverless 가능성 열어두기, placeholder) | ✅ |
+| Transport-agnostic 코어 구조 (Kafka/HTTP/RunPod handler 재사용) | ✅ |
+| mock-ai-worker `MOCK_SPEECH_ENABLED` / `MOCK_CONVERSATION_ENABLED` 토글 | ✅ |
+| docker-compose.local.yaml에 ai-worker 서비스 추가 | ✅ |
+| In-process E2E smoke (실 wav + 실 ASR + adapter) | ✅ — 12 words, ~5s CPU |
+| 도커 컨테이너 E2E (compose up) | ⏸ — 사용자 환경에서 확인 필요 (이 워크트리에 docker 없음) |
+| RunPod Pod 이미지 빌드 + 배포 | 후속 (`Infra/Feat/runpod-deploy`) |
+| L4 24GB latency 측정 (목표: < 3s for 5s utterance) | 후속 |
+| Conversation worker 실제 AI 와이어링 (Whisper + LLM) | 후속 (`AI/Feat/conversation-worker`) |
