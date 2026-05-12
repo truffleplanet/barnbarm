@@ -95,8 +95,36 @@ services:
     container_name: barnbarm-mock-ai-worker
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # ai-worker handles speech now; mock keeps conversation until that
+      # path also gets a real worker.
+      MOCK_SPEECH_ENABLED: "false"
+      MOCK_CONVERSATION_ENABLED: "true"
     ports:
       - "8001:8001"
+    depends_on:
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  ai-worker:
+    build:
+      # Build from repo root so AI/packages/ is reachable.
+      context: ..
+      dockerfile: BE/ai-worker/Dockerfile
+    container_name: barnbarm-ai-worker
+    environment:
+      AI_WORKER_TRANSPORT: kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MODEL_CHECKPOINT_DIR: /models/asr
+      MODEL_VOCAB_PATH: /models/vocab.json
+      MODEL_DEVICE: auto  # cuda if available inside the container, else cpu
+    volumes:
+      # Mount the trained checkpoint + vocab from the AI tree. RunPod will
+      # use a Network Volume or baked image instead.
+      - ../AI/outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075:/models/asr:ro
+      - ../AI/data/dataset_build/artifacts/combined/vocab.json:/models/vocab.json:ro
+    ports:
+      - "8002:8002"
     depends_on:
       kafka:
         condition: service_started

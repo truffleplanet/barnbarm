@@ -17,11 +17,24 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 async def run_kafka_workers() -> None:
+    # Workers are opt-out so a real ai-worker can take over one topic
+    # while the mock keeps serving the others. Defaults remain True so
+    # existing dev setups don't change behavior silently.
+    tasks: list = []
+    if settings.mock_speech_enabled:
+        tasks.append(run_speech_worker())
+    else:
+        logger.info("MOCK_SPEECH_ENABLED=false — skipping speech worker")
+    if settings.mock_conversation_enabled:
+        tasks.append(run_conversation_worker())
+    else:
+        logger.info("MOCK_CONVERSATION_ENABLED=false — skipping conversation worker")
+
+    if not tasks:
+        logger.warning("Both speech and conversation workers are disabled")
+        return
     try:
-        await asyncio.gather(
-            run_speech_worker(),
-            run_conversation_worker(),
-        )
+        await asyncio.gather(*tasks)
     except asyncio.CancelledError:
         pass
     finally:
