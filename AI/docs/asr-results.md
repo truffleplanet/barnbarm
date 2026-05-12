@@ -395,6 +395,109 @@ for this data + frozen-conv setup. Subsequent work moves to:
 
 ---
 
+## Stage 7 — Phoneme n-gram LM rescoring (CTC prefix beam search)
+
+**Run**: 2026-05-12 10:39 KST · `outputs/stage7/{val_full_sweep,test_final}.json`
+**Checkpoint**: Stage 3 balanced (unchanged — no retraining for Stage 7).
+**LM**: 4-gram K-SAMPA phoneme LM trained on the combined train manifest
+phoneme sequences (58,235 utts, 2.83 M tokens). Stupid back-off
+(Brants et al.) in pure Python — no KenLM binary dependency.
+LM file ~95 k 4-grams / 16 k 3-grams / 1 k 2-grams.
+
+### Decoder
+
+`bareun_asr.beam_decoding.prefix_beam_search` — standard CTC prefix
+beam search (Maas et al. 2014) with separate blank/non-blank ending
+probabilities per prefix, optional ``alpha * log_lm + beta * length``
+rescoring. Top-K frame pruning (K=6) caps Python-loop cost.
+
+### Methodology note — Stage 8 PER correction
+
+Stage 7's decoder trims logits by actual audio length before CTC
+decode (`n_frames = audio_samples // 320`). The Stage 8 path
+(`eval_split.py`) did not, so padded-frame argmaxes produced spurious
+emissions that inflated PER. This is a methodology bug, not a model
+regression. Apples-to-apples on the test split:
+
+| decoder (test, 4,353 utts) | overall | seoul | zeroth |
+|---|---:|---:|---:|
+| Stage 8 (padded) greedy | **8.41%** | 11.12% | 3.07% |
+| Stage 7 (trim) greedy | **7.42%** | 9.70% | 2.93% |
+| Δ from trim alone | **−0.99 pp** | −1.42 pp | −0.14 pp |
+
+The Stage 8 numbers should be read as **upper bounds** — the real
+greedy PER is the trim-aware figure. The seoul gap is larger because
+seoul's shorter utts have proportionally more padding per batch, so
+they accumulated more spurious frames. ``eval_split.py`` should be
+patched to trim before the next reproducibility check.
+
+### Stage 7 sweep results
+
+**Val (6,144 utts) — α sweep at β=0, beam_width=16, top_k=6**:
+
+| decoder | overall | seoul | zeroth | wall |
+|---|---:|---:|---:|---:|
+| greedy | 0.0398 | 0.0928 | 0.0138 | <1 s |
+| beam-noLM | 0.0394 | 0.0921 | 0.0135 | 202 s |
+| beam+LM α=0.2 | 0.0377 | 0.0898 | 0.0122 | 534 s |
+| **beam+LM α=0.3** | **0.0374** | **0.0897** | 0.0117 | 533 s |
+| beam+LM α=0.4 | 0.0374 | 0.0906 | 0.0113 | 531 s |
+| beam+LM α=0.5 | 0.0377 | 0.0919 | 0.0111 | 533 s |
+
+α=0.3 ties α=0.4 on overall and wins seoul; α=0.4–0.5 keep nudging
+zeroth lower. Pick **α=0.3** as the operating point (overall-balanced).
+
+**Test (4,353 utts) — α=0.3, β=0, beam_width=16, top_k=6**:
+
+| decoder | overall | seoul | zeroth | wall |
+|---|---:|---:|---:|---:|
+| greedy | 0.0742 | 0.0970 | 0.0293 | <1 s |
+| beam-noLM | 0.0736 | 0.0963 | 0.0290 | 92 s |
+| **beam+LM α=0.3** | **0.0707** | **0.0936** | **0.0258** | 233 s |
+
+### Stage 7 take-away
+
+- **LM rescoring is a real, modest win**: −0.24 pp overall val,
+  −0.35 pp overall test. The seoul/zeroth split improves nearly
+  uniformly (~−0.3 pp on each), which suggests the n-gram is catching
+  domain-general phoneme grammar regularities (e.g. illegal trigrams,
+  rare-but-valid bi-gram contexts) rather than memorizing per-corpus
+  artifacts.
+- **Beam search alone** (no LM) is essentially a no-op vs greedy
+  (−0.06 pp val, −0.06 pp test). The CTC posteriors are already
+  peaked enough that exploring alternates doesn't help — gains come
+  almost entirely from LM bias.
+- **Cost**: 233 s for 4,353 utts is ~54 ms/utt, all CPU. CPU-bound
+  Python beam loop; could be 10–20× faster with `pyctcdecode` +
+  KenLM C++, but for now this is fast enough for batch eval. For
+  online serving the cost is per-request and likely workable if
+  beam_width≤16; otherwise fall back to greedy in production and
+  reserve LM rescoring for the diagnosis-display path where latency
+  budget is bigger.
+
+### Final numbers (Stage 3 balanced + Stage 7 LM rescoring)
+
+| split | greedy (trim) | beam+LM α=0.3 |
+|---|---:|---:|
+| val | 3.98% / 9.28% / 1.38% | **3.74% / 8.97% / 1.17%** |
+| **test** | 7.42% / 9.70% / 2.93% | **7.07% / 9.36% / 2.58%** |
+
+(overall / seoul / zeroth)
+
+The official final number: **7.07% overall PER on test** with
+Stage 3 balanced checkpoint + Stage 7 CTC beam+LM α=0.3 decoding.
+
+### Artifacts
+
+- LM: [outputs/stage7/phoneme_4gram_lm.json](../outputs/stage7/phoneme_4gram_lm.json)
+- Val sweep: [outputs/stage7/val_full_sweep.json](../outputs/stage7/val_full_sweep.json)
+- Test final: [outputs/stage7/test_final.json](../outputs/stage7/test_final.json)
+- Code: [packages/asr/src/bareun_asr/lm.py](../packages/asr/src/bareun_asr/lm.py),
+  [packages/asr/src/bareun_asr/beam_decoding.py](../packages/asr/src/bareun_asr/beam_decoding.py)
+- Driver: [scripts/run_stage7_beam_lm.py](../scripts/run_stage7_beam_lm.py)
+
+---
+
 ## Stage 3 — Data ablation (seoul-only vs combined vs balanced)
 
 Held constant: Stage 2 winner — LR=1e-4, frozen feature encoder, peak

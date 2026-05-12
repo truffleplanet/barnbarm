@@ -26,12 +26,21 @@ Stage 2 fine-tune (see `asr_experiment_plan.md` memory).
 | stage / step | status | artifact |
 |---|---|---|
 | (c) Stage 0 smoke pipeline | ✅ done | [smoke_train.py](../packages/asr/scripts/smoke_train.py), [asr-smoke-notes.md](asr-smoke-notes.md) |
-| (b) Metrics module + unit tests | ✅ done | [bareun_asr/metrics.py](../packages/asr/src/bareun_asr/metrics.py), [test_metrics.py](../packages/asr/tests/test_metrics.py) (19/19 pass) |
-| Stage 1.5 audio diagnosis | ✅ done | [diagnose_val_audio.py](../packages/asr/scripts/diagnose_val_audio.py), [val_stats.jsonl](../outputs/asr_diagnosis/val_stats.jsonl), [asr-stage1.5-preprocessing.md](asr-stage1.5-preprocessing.md) |
-| `bareun_common.audio` preprocessing module | ⏳ next | (not started) |
-| (a) Hydra `configs/` skeleton | ⏳ pending | only `configs/config.yaml` exists |
-| Stage 1 zero-shot baseline (kresnik inference, no fine-tune) | ⏳ pending | — |
-| Stage 2 minimal fine-tune (LR sweep) | ⏳ pending | — |
+| (b) Metrics module + unit tests | ✅ done | [bareun_asr/metrics.py](../packages/asr/src/bareun_asr/metrics.py), [test_metrics.py](../packages/asr/tests/test_metrics.py) |
+| Stage 1.5 audio diagnosis | ✅ done | [diagnose_val_audio.py](../packages/asr/scripts/diagnose_val_audio.py), [asr-stage1.5-preprocessing.md](asr-stage1.5-preprocessing.md) |
+| `bareun_common.audio` preprocessing module | ✅ done | [audio.py](../packages/common/src/bareun_common/audio.py) (peak / rms / none + `normalize()` for in-memory arrays) |
+| (a) Hydra `configs/` skeleton | ✅ done | [configs/](../configs/) — module/dataset/model/trainer/preprocessing/experiment groups all populated |
+| Stage 1 frozen baseline (1 epoch) | ✅ done | val 7.49 % overall PER |
+| Stage 2 LR sweep (5 epoch, frozen) | ✅ done | winner LR=1e-4 (5.76 % val) |
+| Stage 3 data ablation (seoul-only / combined / balanced) | ✅ done | **winner: balanced** (zeroth ×2 oversample) → 4.63 % val |
+| Stage 4 SpecAugment (regularization) | ✅ done — negative result | +0.5 pp regression; defer |
+| Stage 5 cosine LR scheduler | ✅ done — negative result | +0.6 pp regression; linear stays |
+| Stage 7 phoneme n-gram LM rescoring | ✅ done | −0.35 pp test (beam+LM α=0.3); 4-gram stupid back-off, pure Python |
+| Stage 8 held-out test eval | ✅ done | **test: 7.42 % (greedy) / 7.07 % (beam+LM)** trim-aware. Earlier 8.41 % was padded-frame artifact |
+| Stage 6 backbone (xls-r-1b) | ❌ skipped | not pursued — Stage 3 floor + LM rescoring met the product bar; revisit only if seoul PER needs to break ~9 % |
+| Stage 2-bis unfreeze conv | ❌ skipped | conv is ~7 M of 317 M params; not the bottleneck (transformer was trainable from Stage 1) |
+| BE/ai-service integration | ⏳ next | `PhonemeRecognizer` packaged; Python 3.11 vs 3.12 decision still open — see [asr-serving-handoff.md](asr-serving-handoff.md) |
+| `eval_split.py` trim patch | ⏳ next | currently doesn't trim padded frames; inflates PER by ~1 pp. Stage 7 decoder trims correctly |
 
 ---
 
