@@ -141,6 +141,44 @@ pipeline {
                         }
                     }
                 }
+
+                // Build the RunPod-hosted ai-worker image and push to Docker Hub.
+                // No auto-deploy on push — RunPod Pod pulls `:latest` on restart,
+                // which is triggered manually from the RunPod console after this
+                // job is green. The Pod has no Jenkins agent so we don't try to
+                // SSH into RunPod from here.
+                stage('CD - Build & Push (ai-worker)') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: 'dockerhub-credentials',
+                                usernameVariable: 'DH_USER',
+                                passwordVariable: 'DH_PASS'
+                            ),
+                            string(credentialsId: 'hf-token', variable: 'HF_TOKEN'),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ubuntu/deploy/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+
+                                IMAGE=$DH_USER/bareun-ai-worker
+                                echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                                docker build \
+                                    --build-arg HF_TOKEN="$HF_TOKEN" \
+                                    -t "$IMAGE:$GIT_COMMIT" \
+                                    -t "$IMAGE:latest" \
+                                    -f BE/ai-worker/Dockerfile \
+                                    .
+                                docker push "$IMAGE:$GIT_COMMIT"
+                                docker push "$IMAGE:latest"
+                                docker logout
+                            '''
+                        }
+                    }
+                }
             }
         }
     }
