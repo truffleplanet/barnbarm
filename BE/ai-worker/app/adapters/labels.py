@@ -1,0 +1,105 @@
+"""L1Signature / PhonologicalProcess / Domain → 한국어 `feedback[].type` 라벨.
+
+Single source of truth: [AI/docs/be-ai-contract.md] §`feedback[].type` 룩업.
+Keep this file flat (plain dicts + small resolver) so it can be diffed
+against the contract doc at a glance.
+"""
+
+from __future__ import annotations
+
+from bareun_common.taxonomy import (
+    ErrorDomain,
+    L1Signature,
+    PhonologicalProcess,
+)
+
+
+# ---------- L1 signatures (15 user-facing labels for 20 non-prosodic sigs) ----
+
+L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
+    # 평·경·격 (3-way)
+    L1Signature.ZH_LARYNGEAL_3WAY_CONFUSION: "평·경·격 구분",
+    L1Signature.JA_LARYNGEAL_3WAY_CONFUSION: "평·경·격 구분",
+    # 종성 폐쇄음
+    L1Signature.ZH_CODA_OBSTRUENT_LOSS: "종성 폐쇄음",
+    # 종성 비음
+    L1Signature.ZH_CODA_NASAL_CONFUSION: "종성 비음",
+    L1Signature.VI_CODA_NASAL_MERGER: "종성 비음",
+    # ㄹ 발음 (어두/일반)
+    L1Signature.ZH_LIQUID_RETROFLEX: "ㄹ 발음",
+    L1Signature.JA_LIQUID_LATERAL: "ㄹ 발음",
+    L1Signature.VI_NORTHERN_R_FRICATIVE: "ㄹ 발음",
+    # 종성 ㄹ
+    L1Signature.VI_CODA_LIQUID_LOSS: "종성 ㄹ",
+    # 모음 합류
+    L1Signature.ZH_VOWEL_EO_O_MERGER: "ㅓ·ㅗ 구분",
+    L1Signature.JA_VOWEL_EO_O_MERGER: "ㅓ·ㅗ 구분",
+    L1Signature.ZH_VOWEL_EU_U_MERGER: "ㅡ·ㅜ 구분",
+    L1Signature.JA_VOWEL_EU_U_MERGER: "ㅡ·ㅜ 구분",
+    L1Signature.VI_VOWEL_BACK_MERGER: "후설 모음 구분",
+    # JA 특화
+    L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE: "모음 첨가",
+    L1Signature.JA_SIBILANT_TENSE_CONFUSION: "ㅅ·ㅆ 구분",
+    L1Signature.JA_GLIDE_DROP: "이중모음 활음",
+    # VI 특화
+    L1Signature.VI_INITIAL_PLAIN_VOICED: "어두 평음",
+    L1Signature.VI_TENSE_CONSONANT_FAILURE: "경음 발음",
+    L1Signature.VI_DIPHTHONG_UI_FAILURE: "ㅢ 발음",
+}
+
+
+# ---------- Phonological processes (14) ----------
+
+PROCESS_LABELS: dict[PhonologicalProcess, str] = {
+    PhonologicalProcess.NASALIZATION: "비음화",
+    PhonologicalProcess.LATERALIZATION: "유음화",
+    PhonologicalProcess.PALATALIZATION: "구개음화",
+    PhonologicalProcess.ASPIRATION: "격음화",
+    PhonologicalProcess.TENSIFICATION_OBSTRUENT: "경음화",
+    PhonologicalProcess.TENSIFICATION_NASAL_STEM: "경음화",
+    PhonologicalProcess.TENSIFICATION_SINOKOREAN_L: "경음화",
+    PhonologicalProcess.TENSIFICATION_PROSPECTIVE_L: "경음화",
+    PhonologicalProcess.TENSIFICATION_COMPOUND: "경음화",
+    PhonologicalProcess.H_DELETION: "ㅎ 탈락",
+    PhonologicalProcess.RESYLLABIFICATION: "연음",
+    PhonologicalProcess.CLUSTER_SIMPLIFICATION: "자음군 단순화",
+    PhonologicalProcess.CODA_NEUTRALIZATION: "종성 평음화",
+    PhonologicalProcess.N_INSERTION: "ㄴ 첨가",
+}
+
+
+# ---------- Generic Domain fallback ----------
+
+DOMAIN_LABELS: dict[ErrorDomain, str] = {
+    ErrorDomain.SEGMENTAL_CONSONANT: "자음 발음",
+    ErrorDomain.SEGMENTAL_VOWEL: "모음 발음",
+    ErrorDomain.SUPRASEGMENTAL_SYLLABLE_STRUCTURE: "음절 구조",
+    ErrorDomain.SUPRASEGMENTAL_PROSODY: "운율",
+    ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION: "발음 규칙",
+    ErrorDomain.PHONOLOGICAL_RULE_OVERAPPLICATION: "발음 규칙",
+}
+
+
+# ---------- Utterance-level (reading-performance gate / utterance guard) ----
+
+READING_PERF_LABEL = "읽기 오류"
+READING_PERF_DEFAULT_CONTENT = "발음이 잘 들리지 않거나 또렷하지 않아요. 한 번 더 또박또박 읽어볼까요?"
+
+
+def resolve_type_label(tags) -> str:
+    """Pick the most specific user-facing type label for a DiagnosisTags.
+
+    Priority mirrors templates._pick_template: L1 → process → domain.
+    Falls back to "발음 오류" if nothing matches (shouldn't happen for a
+    surfaced error but keeps the response well-formed).
+    """
+    if tags.l1_signature is not None and tags.l1_signature in L1_SIGNATURE_LABELS:
+        return L1_SIGNATURE_LABELS[tags.l1_signature]
+    if (
+        tags.phonological_process is not None
+        and tags.phonological_process in PROCESS_LABELS
+    ):
+        return PROCESS_LABELS[tags.phonological_process]
+    if tags.error_domain is not None and tags.error_domain in DOMAIN_LABELS:
+        return DOMAIN_LABELS[tags.error_domain]
+    return "발음 오류"

@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     kafka_group_id: str = "mock-ai-worker-group"
     kafka_auto_offset_reset: str = "earliest"
     mock_delay_seconds: float = 15.0
+    # Per-topic kill switches so a real ai-worker can take over one
+    # topic while mock keeps serving the others. Local compose sets
+    # MOCK_SPEECH_ENABLED=false once BE/ai-worker is up.
+    mock_speech_enabled: bool = Field(default=True, alias="MOCK_SPEECH_ENABLED")
+    mock_conversation_enabled: bool = Field(
+        default=True, alias="MOCK_CONVERSATION_ENABLED"
+    )
 
 
 @lru_cache
