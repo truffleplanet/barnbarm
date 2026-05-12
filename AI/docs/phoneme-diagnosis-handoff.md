@@ -109,7 +109,16 @@ faster-whisper word-level + Silero VAD(선택) 기반, 음소 진단 전에 발�
 
 ## 6. 최근 완료 작업 (2026-05-12 기준)
 
-`AI/Feat/79-phoneme-seq-training` 브랜치 기준 최근 커밋 10건:
+### `AI/Feat/114-Scoring` 브랜치 산출물 (이 브랜치)
+
+- **Coverage matrix**: [scoring-coverage-matrix.md](scoring-coverage-matrix.md) — 문서 ↔ enum ↔ matcher ↔ template 3축 정합성을 표 한 장으로 enumerate. 빨간 셀(누락)을 모두 enumerate하여 P2/P3 deferred 항목과 구분.
+- **BE 응답 컨트랙트 핀**: [be-ai-contract.md](be-ai-contract.md) — `wordResults` 형식을 정식 컨트랙트로 결정. 어댑터 인터페이스(`to_word_results`) 시그니처 + L1Signature/Process → 한국어 type 라벨 룩업표 명세. P4 통합 브랜치가 즉시 구현 시작 가능.
+- **Matcher 1건 추가**: `VI_NORTHERN_R_FRICATIVE` ([l1_signatures.py](../packages/feedback/src/bareun_feedback/l1_signatures.py)) — 어두 ㄹ → sibilant.
+- **Template 보강**: 누락 drill 8건 + DISTORTION generic 폴백 2건 ([templates.py](../packages/feedback/src/bareun_feedback/templates.py)).
+- **신규 unit 테스트 84건**: [test_l1_coverage.py](../packages/feedback/tests/test_l1_coverage.py) (20개 L1 시그니처 fixture 자동 검증 + 누락 가드 4건), [test_template_coverage.py](../packages/feedback/tests/test_template_coverage.py) (process/drill/슬롯/empty drill 가드). 전체 190/190 통과.
+- **Foreign baseline audit 완료**: Zeroth 영어권 화자 3명 200 utts. `surface=l1_only`에서 0/200 (0%) FP, `surface=all`에서 12% raw 오류율. 결과 [outputs/audit/foreign_english_baseline_summary.txt](../outputs/audit/foreign_english_baseline_summary.txt), 분석은 [scoring-coverage-matrix.md §8.1](scoring-coverage-matrix.md). 영어 L1은 VI/ZH/JA 매처 외부이므로 매처 recall 검증은 AIHub 505 도착 후 §8.2.
+
+### `AI/Feat/79-phoneme-seq-training` 브랜치 기준 최근 커밋 10건:
 
 ```
 a8f5f54 feat: DISTORTION form 활성화 — CTC forced alignment 기반 조음 왜곡 감지
@@ -135,7 +144,7 @@ ef2d16b feat: AI 종합 데모 서버 (Phase 1: ASR + G2P 카드)
 - **E2E 진단 스크립트** — `AI/scripts/diagnose_e2e.py` (reading gate · surface_policy · whisper 옵션)
 - **eval_split** — `AI/scripts/eval_split.py` (Stage 8 held-out PER 단일 실행)
 
-전체 테스트: 106/106 통과 (`uv run pytest packages/`).
+전체 테스트: **190/190 통과** (`uv run pytest packages/`). 직전 baseline은 106개 — `AI/Feat/114-Scoring`에서 84개(coverage + template 가드) 추가.
 
 ---
 
@@ -176,11 +185,14 @@ P1 learner data + formant 추출 모듈이 같이 필요.
 
 ### P4. BE / FE 통합 (AI 외부 작업)
 
-AI 입장에선:
-- `BE/ai-service`에서 `bareun_*` 패키지 import 후 FastAPI 엔드포인트 wrap만 하면 됨
-- 응답 스키마는 `bareun_common.schemas.FeedbackResult` 그대로
-- `logits`/`forced_align_spans`는 BE response payload에 넣지 말 것 (Pydantic JSON 직렬화 비용 + ndarray 미지원)
-- 음성 업로드 → ASR `transcribe_full` → G2P → scoring → feedback의 latency는 L4 24GB Pod 모드 기준 미측정 — 통합 시 측정 필요
+응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + ai-service 측 어댑터). 시작 지점:
+
+1. `BE/ai-service/app/adapters/feedback_adapter.py` 신설 — `to_word_results(input_text, g2p, diagnosed, feedback)` 구현. L1Signature/Process → 한국어 type 라벨 룩업은 컨트랙트 문서 룩업표 그대로 옮긴다.
+2. ai-service의 speech 핸들러를 mock-ai-worker 대신 `bareun_g2p` + `bareun_asr` + `bareun_scoring` + `bareun_feedback` 호출로 교체. mock-vs-real 토글은 환경변수.
+3. `logits`/`forced_align_spans`는 response payload에서 제외 (Pydantic JSON 직렬화 비용 + ndarray 미지원).
+4. 음성 업로드 → ASR `transcribe_full` → G2P → scoring → feedback의 latency는 L4 24GB Pod 모드 기준 미측정 — 통합 시 측정 필요.
+
+FE/core-service는 wordResults 컨트랙트가 동일하므로 무수정.
 
 ### P5. Stage 6+ ASR 모델 실험 (선택)
 
