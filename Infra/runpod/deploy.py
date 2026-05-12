@@ -63,7 +63,9 @@ DEFAULTS = {
     "POD_VOLUME_GB": "0",
     "MODEL_DEVICE": "auto",
     "SURFACE_POLICY": "l1_only",
-    "DEFAULT_L1": "",
+    # DEFAULT_L1 intentionally omitted — L1 belongs on the request
+    # payload, not the server. Falling back to a Pod-wide default would
+    # silently apply wrong L1 patterns to every request.
 }
 
 
@@ -89,7 +91,6 @@ def _build_pod_env(image: str) -> dict[str, str]:
         # Pipeline tuning — see ai-worker .env.example.
         "MODEL_DEVICE": _envv("MODEL_DEVICE"),
         "SURFACE_POLICY": _envv("SURFACE_POLICY"),
-        "DEFAULT_L1": _envv("DEFAULT_L1"),
         # Tracing — embed the deployed image tag so logs/metrics carry
         # the version forward without a separate config push.
         "DEPLOYED_IMAGE": image,
