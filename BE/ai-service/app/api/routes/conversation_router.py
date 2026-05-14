@@ -1,7 +1,7 @@
 import base64
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Header, UploadFile
 
 from app.common.exceptions import AppException
 from app.common.responses import ApiResponse, SuccessResponse
@@ -60,6 +60,7 @@ async def analyze_conversation(
             media_type="audio/wav",
         ),
     ],
+    x_user_national_code: Annotated[str | None, Header(alias="X-User-NationalCode")] = None,
 ) -> SuccessResponse[ConversationAnalyzeResult]:
     session = await get_conversation_session(sessionId)
     if session is None:
@@ -85,14 +86,14 @@ async def analyze_conversation(
         },
     )
     # 발음 분석 요청 Job 발행
-    await publish(
-        settings.kafka_topics.speech_request,
-        {
-            "jobId": job_id,
-            "inputText": user_text,
-            "audio": base64.b64encode(processed_audio).decode("utf-8"),
-        },
-    )
+    speech_payload: dict = {
+        "jobId": job_id,
+        "inputText": user_text,
+        "audio": base64.b64encode(processed_audio).decode("utf-8"),
+    }
+    if x_user_national_code:
+        speech_payload["l1"] = x_user_national_code
+    await publish(settings.kafka_topics.speech_request, speech_payload)
 
     return ApiResponse.ok(ConversationAnalyzeResult(jobId=job_id))
 
