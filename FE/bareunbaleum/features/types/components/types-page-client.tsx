@@ -16,10 +16,12 @@ import { TypesIntroView } from "@/features/types/components/types-intro-view";
 import { pronunciationTypes } from "@/features/types/data/types-pronunciation-data";
 import type { PracticeReview, PronunciationType, ScreenMode } from "@/features/types/types/types-learning";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
+import { useTTS } from "@/lib/tts/provider";
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
 export default function TypesPageClient() {
+    const tts = useTTS();
     const [mode, setMode] = useState<ScreenMode>("category");
     const [selectedType, setSelectedType] = useState<PronunciationType | null>(null);
     const [practiceItems, setPracticeItems] = useState<Array<{ practiceId: number; word: string; pronunciation: string }>>([]);
@@ -53,9 +55,9 @@ export default function TypesPageClient() {
     useEffect(() => {
         return () => {
             if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
-            window.speechSynthesis?.cancel();
+            tts.stop();
         };
-    }, []);
+    }, [tts]);
 
     const resetEvaluationState = () => {
         setIsEvaluating(false);
@@ -127,13 +129,7 @@ export default function TypesPageClient() {
     };
 
     const playPronunciation = (text: string) => {
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "ko-KR";
-        utterance.rate = 0.85;
-        window.speechSynthesis.speak(utterance);
+        void tts.speak(text);
     };
 
     const handleSelectType = (type: PronunciationType) => {

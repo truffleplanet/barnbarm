@@ -8,12 +8,14 @@ import { SpeechResultView } from "@/features/speech/components/speech-result-vie
 import { SpeechSearchView } from "@/features/speech/components/speech-search-view";
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
+import { useTTS } from "@/lib/tts/provider";
 
 type ViewState = "search" | "result" | "recording";
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
 export default function SpeechPageClient() {
+    const tts = useTTS();
     const [view, setView] = useState<ViewState>("search");
     const [currentText, setCurrentText] = useState("");
     const [dragSelectedText, setDragSelectedText] = useState("");
@@ -159,17 +161,7 @@ export default function SpeechPageClient() {
     };
 
     const handleGuideListen = () => {
-        const textToSpeak = currentText.trim();
-        if (!textToSpeak || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-
-        const utterance = new SpeechSynthesisUtterance(textToSpeak);
-        utterance.lang = "ko-KR";
-
-        const koVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase().startsWith("ko"));
-        if (koVoice) utterance.voice = koVoice;
-
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
+        void tts.speak(currentText);
     };
 
     const handleConfirmAndEvaluateRecording = async () => {
