@@ -1,0 +1,94 @@
+"""Conversation pipeline — system prompt + history → tutor JSON.
+
+Reuses ``bareun_conversation.GemmaTutorClient`` for the OpenAI-compatible
+HTTP call + JSON-mode + one-shot retry on parse failure. That client
+points at our in-Pod llama-server (127.0.0.1).
+
+We intentionally do NOT use ``TutorSession`` from ``bareun_conversation``:
+session/turn state lives in Redis (managed by core-service + ai-service),
+so this worker is stateless — every Kafka message is a fresh call with
+the history the producer hands us.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from bareun_conversation import GemmaTutorClient, TutorParseError
+
+from app.config.settings import settings
+from app.core.models import ConversationRequest, ConversationResponse, TutorEvaluation
+from app.core.prompt import build_system_message
+
+logger = logging.getLogger(__name__)
+
+
+_client: GemmaTutorClient | None = None
+
+
+def _get_client() -> GemmaTutorClient:
+    """Lazily build the OpenAI client. llama-server must be ready before
+    the first call — the lifespan in ``main.py`` guarantees that."""
+    global _client
+    if _client is None:
+        base_url = f"http://{settings.llama_server_host}:{settings.llama_server_port}"
+        _client = GemmaTutorClient(
+            base_url=base_url,
+            model=settings.llama_model_alias,
+            temperature=settings.tutor_temperature,
+            max_tokens=settings.tutor_max_tokens,
+        )
+        logger.info("GemmaTutorClient bound to %s (model=%s)", base_url, settings.llama_model_alias)
+    return _client
+
+
+def _build_messages(req: ConversationRequest) -> list[dict]:
+    """Prepend our system prompt and append the user's latest turn.
+
+    The incoming ``req.messages`` is the Redis-stored history (asst opening
+    + prior turns), still WITHOUT a system message — core-service doesn't
+    write one. The userText is appended here rather than relying on the
+    producer including it in messages, matching how
+    ``BE/ai-service`` publishes today (messages = history, userText separate).
+    """
+    history = [m.model_dump() for m in req.messages]
+    return [build_system_message(), *history, {"role": "user", "content": req.userText}]
+
+
+def _grade_for(score: int) -> str:
+    """Score → 등급. mock-ai-worker의 임계값 그대로
+    (``BE/mock-ai-worker/app/workers/conversation_worker.py::_grade_for``)."""
+    if score >= 90:
+        return "우수"
+    if score >= 70:
+        return "좋음"
+    if score >= 50:
+        return "중간"
+    return "나쁨"
+
+
+async def process_conversation_request(req: ConversationRequest) -> ConversationResponse:
+    """Run the tutor once. Off-loads the blocking HTTP call to a thread so
+    the asyncio event loop keeps draining Kafka while inference runs."""
+    messages = _build_messages(req)
+    client = _get_client()
+
+    def _run() -> tuple[str, object]:
+        return client.complete(messages)
+
+    _raw, parsed = await asyncio.to_thread(_run)
+    # bareun_conversation.TutorEvalResult.description → mock contract의 `feedback`로 리네임.
+    # `grade`는 score에서 파생 (LLM이 별도로 등급을 내지 않음).
+    return ConversationResponse(
+        jobId=req.jobId,
+        contextEvaluation=TutorEvaluation(
+            score=parsed.score,
+            grade=_grade_for(parsed.score),
+            feedback=parsed.description,
+        ),
+        nextQuestion=parsed.next_question,
+    )
+
+
+__all__ = ["TutorParseError", "process_conversation_request"]
