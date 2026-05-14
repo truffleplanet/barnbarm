@@ -43,7 +43,7 @@ ARG HF_REPO_ID=seunghun9927/bareun-wav2vec2-korean-phoneme
 ARG HF_REVISION=main
 ARG HF_TOKEN
 RUN test -n "$HF_TOKEN" && \
-    huggingface-cli download "$HF_REPO_ID" \
+    hf download "$HF_REPO_ID" \
         --revision "$HF_REVISION" \
         --local-dir /models/asr \
         --token "$HF_TOKEN" \

@@ -53,8 +53,8 @@ ARG HF_REVISION=main
 ARG HF_TOKEN
 RUN test -n "$HF_TOKEN" \
     && mkdir -p /models/gemma \
-    && uv run --with "huggingface_hub[cli]" -- \
-        huggingface-cli download "$HF_GEMMA_REPO_ID" "$HF_GEMMA_FILE" \
+    && uvx --from huggingface_hub \
+        hf download "$HF_GEMMA_REPO_ID" "$HF_GEMMA_FILE" \
             --revision "$HF_REVISION" \
             --local-dir /models/gemma \
             --token "$HF_TOKEN" \
