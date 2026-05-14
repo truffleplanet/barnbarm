@@ -10,9 +10,19 @@ import { AudioVisualizer } from "@/features/pronunciation/components/audio-visua
 import { ProgressBar } from "@/features/pronunciation/components/progress-bar"
 import { RecordButton } from "@/features/pronunciation/components/record-button"
 
-type FeedbackLevel = "좋음" | "중간" | "보완 필요"
-type GroupId = "greeting" | "restaurant" | "smalltalk"
+type FeedbackLevel = "좋음" | "보통" | "보완 필요"
 type ViewState = "group" | "practice" | "result"
+
+type GroupId =
+  | "shopping"
+  | "emergency"
+  | "directions"
+  | "transportation"
+  | "medical"
+  | "accommodation"
+  | "banking"
+  | "work_and_school"
+  | "leisure"
 
 type PracticeFeedback = {
   userAnswer: string
@@ -40,132 +50,208 @@ type ScenarioItem = {
 }
 
 const groups: { id: GroupId; label: string; description: string }[] = [
-  { id: "greeting", label: "인사하기", description: "처음 만남, 오랜만의 재회처럼 인사 표현을 연습해요." },
-  { id: "restaurant", label: "식당 가기", description: "주문하기, 계산하기처럼 식당에서 자주 쓰는 표현을 익혀요." },
-  { id: "smalltalk", label: "가벼운 대화", description: "날씨, 주말 이야기처럼 자연스러운 대화 시작을 연습해요." },
+  {
+    id: "shopping",
+    label: "SHOPPING",
+    description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다.",
+  },
+  {
+    id: "emergency",
+    label: "EMERGENCY",
+    description: "화재 신고, 응급실 방문, CPR 요청, 사고 신고 등 위험하거나 긴급한 상황을 다룹니다.",
+  },
+  {
+    id: "directions",
+    label: "DIRECTIONS",
+    description: "길 찾기, 위치 확인, 교통수단 경로 문의 등 장소와 이동 경로를 묻는 상황 중심입니다.",
+  },
+  {
+    id: "transportation",
+    label: "TRANSPORTATION",
+    description: "버스, 지하철, 택시, 기차, 비행기 등 다양한 교통수단 이용 중 대화를 연습합니다.",
+  },
+  {
+    id: "medical",
+    label: "MEDICAL",
+    description: "병원 접수, 증상 설명, 약 문의, 예약 변경 등 의료 서비스 이용 상황을 다룹니다.",
+  },
+  {
+    id: "accommodation",
+    label: "ACCOMMODATION",
+    description: "호텔 체크인, 객실 문제, 와이파이 문의, 체크아웃 등 숙박 관련 상황을 포함합니다.",
+  },
+  {
+    id: "banking",
+    label: "BANKING",
+    description: "계좌 개설, 카드 분실, 송금, 환전, 대출 상담 등 금융 서비스 이용 상황을 다룹니다.",
+  },
+  {
+    id: "work_and_school",
+    label: "WORK_AND_SCHOOL",
+    description: "회사 업무, 회의, 면접, 교수 및 동료와의 소통 등 직장과 학교 생활을 연습합니다.",
+  },
+  {
+    id: "leisure",
+    label: "LEISURE",
+    description: "영화, 운동, 캠핑, 독서 모임, 취미 활동 등 여가 생활과 관련된 대화를 다룹니다.",
+  },
 ]
 
 const scenarioItems: ScenarioItem[] = [
   {
-    id: "greeting-friend-1",
-    groupId: "greeting",
-    groupLabel: "인사하기",
-    title: "인사 - 친구 만나기",
-    prompt: "오랜만에 만난 친구를 반갑게 만나는 상황입니다. 어떻게 말하면 좋을까요?",
-    exampleAnswer: "정말 오랜만이다! 잘 지냈어?",
-    phonetic: "[정말 오랜마니다! 잘 지내써?]",
+    id: "shopping-order",
+    groupId: "shopping",
+    groupLabel: "SHOPPING",
+    title: "카페에서 주문하기",
+    prompt: "카페에서 음료를 주문하려고 합니다. 자연스럽게 주문해 보세요.",
+    exampleAnswer: "아이스 아메리카노 한 잔 주세요.",
+    phonetic: "[아이스 아메리카노 한 잔 주세요]",
     feedback: {
-      userAnswer: "안녕하세요.",
-      context: "중간",
-      pronunciation: "좋음",
-      summary: "친구를 만났을 때 예의 있는 표현이지만, 오랜만에 만난 친구에게는 조금 딱딱하게 들릴 수 있습니다.",
-      tip: "친한 친구를 만났을 때는 반가움을 먼저 드러내는 표현이 자연스럽습니다.",
-    },
-  },
-  {
-    id: "greeting-formal-1",
-    groupId: "greeting",
-    groupLabel: "인사하기",
-    title: "인사 - 공손한 인사",
-    prompt: "처음 만나는 선생님께 공손하게 인사하는 상황입니다. 어떻게 말하면 좋을까요?",
-    exampleAnswer: "안녕하세요. 잘 부탁드립니다.",
-    phonetic: "[안녕하세요. 잘 부탁뜨림니다.]",
-    feedback: {
-      userAnswer: "만나서 반가워요.",
-      context: "중간",
-      pronunciation: "좋음",
-      summary: "의미는 전달되지만 처음 만나는 선생님께는 더 공손한 표현이 적절합니다.",
-      tip: "처음 만나는 어른에게는 '안녕하세요'와 '잘 부탁드립니다'를 함께 쓰면 좋습니다.",
-    },
-  },
-  {
-    id: "restaurant-order-1",
-    groupId: "restaurant",
-    groupLabel: "식당 가기",
-    title: "식당 - 주문",
-    prompt: "식당에서 김밥을 주문하는 상황입니다. 어떻게 말해야 할까요?",
-    exampleAnswer: "김밥 한 줄 주세요.",
-    phonetic: "[김빱 한 줄 주세요]",
-    feedback: {
-      userAnswer: "김밥을 먹고싶어요.",
-      context: "중간",
-      pronunciation: "좋음",
-      summary: "김밥을 주문하는 상황에선 “김밥 한 줄 주세요”라는 표현이 적합합니다. 김밥을 먹고싶다는 표현은 다소 부족합니다. 발음은 완벽해요!",
-      tip: "주문 상황에서는 '먹고 싶어요'보다 '주세요'를 쓰면 더 자연스럽습니다.",
-    },
-  },
-  {
-    id: "restaurant-order-2",
-    groupId: "restaurant",
-    groupLabel: "식당 가기",
-    title: "식당 - 주문",
-    prompt: "먹고 갈지 포장할지 알려줘야 하는 상황입니다. 어떻게 말해야 할까요?",
-    exampleAnswer: "먹고 갈게요.",
-    phonetic: "[먹꼬 갈게요]",
-    feedback: {
-      userAnswer: "여기서 먹을게요.",
+      userAnswer: "아메리카노 하나 주세요.",
       context: "좋음",
       pronunciation: "좋음",
-      summary: "상황에 잘 맞는 표현입니다. 의도가 분명하게 전달되고 발음도 자연스럽습니다.",
+      summary: "주문 상황에 잘 맞는 표현입니다. 수량과 메뉴가 분명하게 전달됐습니다.",
+      tip: "'한 잔 주세요'를 함께 쓰면 더 자연스럽게 들립니다.",
     },
     steps: [
-      { sentence: "먹고", phonetic: "[먹꼬]" },
-      { sentence: "갈게요", phonetic: "[갈게요]" },
-      { sentence: "먹고 갈게요.", phonetic: "[먹꼬 갈게요]" },
+      { sentence: "아메리카노", phonetic: "[아메리카노]" },
+      { sentence: "한 잔 주세요", phonetic: "[한 잔 주세요]" },
+      { sentence: "아이스 아메리카노 한 잔 주세요.", phonetic: "[아이스 아메리카노 한 잔 주세요]" },
     ],
   },
   {
-    id: "restaurant-pay-1",
-    groupId: "restaurant",
-    groupLabel: "식당 가기",
-    title: "식당 - 계산",
-    prompt: "주문한 김밥을 계산해야 합니다. 어떻게 말해야 할까요?",
-    exampleAnswer: "계산할게요.",
-    phonetic: "[계사날게요]",
+    id: "emergency-report",
+    groupId: "emergency",
+    groupLabel: "EMERGENCY",
+    title: "응급 상황 신고하기",
+    prompt: "사람이 갑자기 쓰러졌습니다. 도움을 요청하는 말을 해 보세요.",
+    exampleAnswer: "여기 사람이 쓰러졌어요. 빨리 도와주세요.",
+    phonetic: "[여기 사람이 쓰러졌어요. 빨리 도와주세요.]",
     feedback: {
-      userAnswer: "얼마예요?",
-      context: "중간",
-      pronunciation: "좋음",
-      summary: "가격을 묻는 표현으로 의미는 통하지만, 계산을 먼저 요청하는 상황이라면 “계산할게요”가 더 자연스럽습니다.",
-      tip: "계산 상황에서는 먼저 계산 의사를 밝히고 필요하면 가격을 물어보세요.",
+      userAnswer: "사람이 쓰러졌어요. 도와주세요.",
+      context: "좋음",
+      pronunciation: "보통",
+      summary: "긴급 상황에서 핵심 정보가 잘 전달됐습니다. 조금 더 또렷하게 말하면 더 좋습니다.",
+      tip: "장소를 함께 말하면 구조 요청에 더 도움이 됩니다.",
     },
   },
   {
-    id: "smalltalk-weather-1",
-    groupId: "smalltalk",
-    groupLabel: "가벼운 대화",
-    title: "대화 - 날씨",
-    prompt: "처음 대화를 시작하면서 오늘 날씨 이야기를 꺼내는 상황입니다. 어떻게 말하면 좋을까요?",
-    exampleAnswer: "오늘 날씨가 정말 좋네요.",
-    phonetic: "[오늘 날씨가 정말 존네요]",
+    id: "directions-subway",
+    groupId: "directions",
+    groupLabel: "DIRECTIONS",
+    title: "길 묻기",
+    prompt: "지하철역이 어디에 있는지 지나가는 사람에게 물어보세요.",
+    exampleAnswer: "실례합니다. 지하철역이 어디에 있나요?",
+    phonetic: "[실례합니다. 지하철역이 어디에 있나요?]",
     feedback: {
-      userAnswer: "오늘 날씨가 좋아요.",
+      userAnswer: "지하철역 어디예요?",
       context: "좋음",
       pronunciation: "좋음",
-      summary: "가볍게 대화를 시작하기에 자연스러운 표현입니다.",
+      summary: "간단하고 자연스럽게 위치를 묻는 표현입니다.",
+      tip: "'실례합니다'를 앞에 붙이면 더 공손한 표현이 됩니다.",
     },
   },
   {
-    id: "smalltalk-weekend-1",
-    groupId: "smalltalk",
-    groupLabel: "가벼운 대화",
-    title: "대화 - 주말",
-    prompt: "상대방에게 지난 주말에 무엇을 했는지 묻는 상황입니다. 어떻게 말하면 좋을까요?",
-    exampleAnswer: "주말에 뭐 하셨어요?",
-    phonetic: "[주말레 뭐 하셔써요]",
+    id: "transportation-taxi",
+    groupId: "transportation",
+    groupLabel: "TRANSPORTATION",
+    title: "택시 목적지 말하기",
+    prompt: "택시를 타고 기사님께 목적지를 알려주세요.",
+    exampleAnswer: "서울역까지 가 주세요.",
+    phonetic: "[서울역까지 가 주세요]",
     feedback: {
-      userAnswer: "주말에 뭐 했어요?",
+      userAnswer: "서울역 가 주세요.",
       context: "좋음",
-      pronunciation: "중간",
-      summary: "의미 전달은 자연스럽고 상황에도 잘 맞습니다. 조금 더 공손하게 말하면 더 좋습니다.",
-      tip: "'하셨어요'를 한 번에 부드럽게 연결해 보세요.",
+      pronunciation: "좋음",
+      summary: "이동 목적지가 분명하게 전달됐습니다. '까지'를 넣으면 더 자연스럽습니다.",
+      tip: "교통 상황을 묻고 싶다면 '얼마나 걸릴까요?'를 이어서 말해 보세요.",
+    },
+  },
+  {
+    id: "medical-symptom",
+    groupId: "medical",
+    groupLabel: "MEDICAL",
+    title: "증상 설명하기",
+    prompt: "병원에서 의사에게 복통 증상을 설명해 보세요.",
+    exampleAnswer: "배가 아프고 속이 메스꺼워요.",
+    phonetic: "[배가 아프고 속이 메스꺼워요]",
+    feedback: {
+      userAnswer: "배가 아파요.",
+      context: "좋음",
+      pronunciation: "좋음",
+      summary: "핵심 증상은 잘 전달됐습니다. 추가 증상을 함께 말하면 더 정확합니다.",
+      tip: "언제부터 아팠는지도 함께 말하면 진료에 도움이 됩니다.",
+    },
+  },
+  {
+    id: "accommodation-checkin",
+    groupId: "accommodation",
+    groupLabel: "ACCOMMODATION",
+    title: "호텔 체크인",
+    prompt: "호텔 프런트에서 예약자 이름을 말하며 체크인을 요청해 보세요.",
+    exampleAnswer: "김민수 이름으로 예약했는데 체크인하고 싶어요.",
+    phonetic: "[김민수 이름으로 예약했는데 체크인하고 싶어요]",
+    feedback: {
+      userAnswer: "예약했는데 체크인할게요.",
+      context: "보통",
+      pronunciation: "좋음",
+      summary: "체크인 의도는 전달됐지만 예약자 이름이 빠져 있어 정보가 조금 부족합니다.",
+      tip: "이름이나 예약 번호를 함께 말하면 더 매끄럽습니다.",
+    },
+  },
+  {
+    id: "banking-exchange",
+    groupId: "banking",
+    groupLabel: "BANKING",
+    title: "환전 문의하기",
+    prompt: "은행 창구에서 환전 가능 여부를 물어보세요.",
+    exampleAnswer: "여기서 달러를 원화로 환전할 수 있나요?",
+    phonetic: "[여기서 달러를 원화로 환전할 수 있나요?]",
+    feedback: {
+      userAnswer: "환전 돼요?",
+      context: "보통",
+      pronunciation: "좋음",
+      summary: "의도는 전달되지만 통화 종류를 말하면 더 정확한 표현이 됩니다.",
+      tip: "'달러를 원화로'처럼 바꾸려는 통화를 함께 말해 보세요.",
+    },
+  },
+  {
+    id: "work-and-school-meeting",
+    groupId: "work_and_school",
+    groupLabel: "WORK_AND_SCHOOL",
+    title: "회의 일정 조정",
+    prompt: "회의 시간이 겹쳐서 일정을 조정하고 싶다고 말해 보세요.",
+    exampleAnswer: "죄송하지만 회의 시간을 오후로 변경할 수 있을까요?",
+    phonetic: "[죄송하지만 회의 시간을 오후로 변경할 수 있을까요?]",
+    feedback: {
+      userAnswer: "회의 시간 바꿀 수 있나요?",
+      context: "좋음",
+      pronunciation: "좋음",
+      summary: "업무 상황에서 자연스럽게 사용할 수 있는 요청입니다.",
+      tip: "이유를 짧게 덧붙이면 더 설득력 있게 들립니다.",
+    },
+  },
+  {
+    id: "leisure-movie",
+    groupId: "leisure",
+    groupLabel: "LEISURE",
+    title: "영화 보자고 제안하기",
+    prompt: "친구에게 이번 주말에 영화를 보자고 제안해 보세요.",
+    exampleAnswer: "이번 주말에 같이 영화 보러 갈래?",
+    phonetic: "[이번 주말에 같이 영화 보러 갈래?]",
+    feedback: {
+      userAnswer: "주말에 영화 볼래?",
+      context: "좋음",
+      pronunciation: "좋음",
+      summary: "친구에게 가볍게 제안하는 자연스러운 표현입니다.",
+      tip: "보고 싶은 영화 제목까지 말하면 대화가 더 이어지기 쉽습니다.",
     },
   },
 ]
 
 const levelTone: Record<FeedbackLevel, string> = {
   좋음: "bg-[#e8f6ec] text-[#2f8f4e]",
-  중간: "bg-[#fff3df] text-[#c07b1f]",
+  보통: "bg-[#fff3df] text-[#c07b1f]",
   "보완 필요": "bg-[#fdeaea] text-[#d45c5c]",
 }
 
@@ -251,18 +337,18 @@ export default function ConversationPage() {
     <div className="min-h-screen bg-[var(--color-bg)]">
       <Header />
 
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-6xl px-4 py-8">
         {view === "group" && (
           <section className="space-y-8 py-8">
             <div className="space-y-3 text-center">
               <p className="text-sm font-medium text-[var(--color-brown-300)]">실전 회화</p>
-              <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">어떤 상황부터 말해 볼까요?</h1>
-              <p className="mx-auto max-w-2xl text-sm leading-7 text-[var(--color-text-secondary)]">
-                인사하기, 식당 가기, 가벼운 대화처럼 자주 마주치는 장면을 고르고 자연스럽게 말하는 연습을 해 보세요.
+              <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">상황별 회화를 선택해 보세요</h1>
+              <p className="mx-auto max-w-3xl text-sm leading-7 text-[var(--color-text-secondary)]">
+                쇼핑, 응급상황, 길 안내처럼 실제로 자주 마주치는 장면을 골라 자연스럽게 말하는 연습을 해보세요.
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {groups.map((group) => (
                 <button
                   key={group.id}
@@ -311,10 +397,10 @@ export default function ConversationPage() {
               </div>
 
               <div className="flex flex-col rounded-[28px] border border-[var(--color-border)] bg-white px-8 py-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-                <p className="text-sm font-medium text-[var(--color-text-secondary)]">내 발음 분석 결과</p>
+                <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음 분석 결과</p>
 
                 <div className="flex flex-1 flex-col items-center justify-center rounded-[24px] px-6 py-4 text-center">
-                  <p className="mb-8 text-2xl font-bold text-[var(--color-brown-400)]">녹음 버튼을 눌러 답변해 보세요</p>
+                  <p className="mb-8 text-2xl font-bold text-[var(--color-brown-400)]">녹음 버튼을 눌러 연습해 보세요</p>
                   <AudioVisualizer active={recordingState === "recording"} className="mb-6 max-w-md" />
                   <RecordButton
                     state={recordingState}
@@ -323,7 +409,7 @@ export default function ConversationPage() {
                     className="h-24 w-24 rounded-full bg-[var(--color-brown-200)] text-[var(--color-brown-500)] hover:bg-[var(--color-brown-300)]"
                   />
                   <p className="mt-8 text-lg font-bold text-[var(--color-brown-400)]">
-                    {recordingState === "recording" ? "녹음 중..." : "마이크를 눌러 녹음을 시작하세요"}
+                    {recordingState === "recording" ? "녹음 중..." : "마이크 버튼을 눌러 녹음을 시작하세요"}
                   </p>
                 </div>
               </div>
@@ -359,7 +445,9 @@ export default function ConversationPage() {
                   <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[selectedScenario.feedback.context]}`}>
                     맥락 {selectedScenario.feedback.context}
                   </span>
-                  <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[selectedScenario.feedback.pronunciation]}`}>
+                  <span
+                    className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[selectedScenario.feedback.pronunciation]}`}
+                  >
                     발음 {selectedScenario.feedback.pronunciation}
                   </span>
                 </div>
@@ -367,7 +455,7 @@ export default function ConversationPage() {
 
               <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
                 <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-6">
-                  <p className="text-sm font-medium text-[var(--color-text-secondary)]">당신의 답변</p>
+                  <p className="text-sm font-medium text-[var(--color-text-secondary)]">내가 말한 문장</p>
                   <p className="mt-3 text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.feedback.userAnswer}</p>
                 </div>
 
@@ -403,7 +491,7 @@ export default function ConversationPage() {
 
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
-                    다시 답변하기
+                    다시 연습하기
                   </Button>
                   <Button
                     variant="outline"
