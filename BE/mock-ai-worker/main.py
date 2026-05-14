@@ -17,9 +17,9 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 async def run_kafka_workers() -> None:
-    # Workers are opt-out so a real ai-worker can take over one topic
-    # while the mock keeps serving the others. Defaults remain True so
-    # existing dev setups don't change behavior silently.
+    # Workers are opt-out so a real worker (speech-worker / conversation-worker)
+    # can take over one topic while the mock keeps serving the others. Defaults
+    # remain True so existing dev setups don't change behavior silently.
     tasks: list = []
     if settings.mock_speech_enabled:
         tasks.append(run_speech_worker())

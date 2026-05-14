@@ -1,4 +1,4 @@
-"""ai-worker entry point.
+"""speech-worker entry point.
 
 Boots the Kafka consumer behind a minimal FastAPI app — the FastAPI
 side only exists so RunPod / docker-compose can probe
@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting ai-worker kafka=%s checkpoint=%s device=%s",
+        "Starting speech-worker kafka=%s checkpoint=%s device=%s",
         settings.kafka_bootstrap_servers,
         settings.model_checkpoint_dir,
         settings.model_device,
@@ -44,10 +44,10 @@ async def lifespan(_: FastAPI):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        logger.info("ai-worker stopped")
+        logger.info("speech-worker stopped")
 
 
-app = FastAPI(title="ai-worker", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="speech-worker", version="0.1.0", lifespan=lifespan)
 
 
 @app.get("/actuator/health")

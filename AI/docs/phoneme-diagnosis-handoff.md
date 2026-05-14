@@ -185,15 +185,15 @@ P1 learner data + formant 추출 모듈이 같이 필요.
 
 ### P4. BE / FE 통합 (`AI/Feat/113-Integration`에서 진행)
 
-응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + ai-worker 측 어댑터).
+응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + speech-worker 측 어댑터).
 
 **완료**:
-- `BE/ai-worker/` 신설 — mock-ai-worker와 동렬에 위치하는 Kafka consumer + transport-agnostic 코어. `bareun_*` 패키지를 path 의존성으로 import.
-- 어댑터 + L1/Process 한국어 라벨 룩업 → [BE/ai-worker/app/adapters/](../../BE/ai-worker/app/adapters/).
+- `BE/speech-worker/` 신설 — mock-ai-worker와 동렬에 위치하는 Kafka consumer + transport-agnostic 코어. `bareun_*` 패키지를 path 의존성으로 import.
+- 어댑터 + L1/Process 한국어 라벨 룩업 → [BE/speech-worker/app/adapters/](../../BE/speech-worker/app/adapters/).
 - mock-ai-worker에 `MOCK_SPEECH_ENABLED` / `MOCK_CONVERSATION_ENABLED` env 토글 추가 — local compose에서는 speech가 ai-worker로, conversation은 mock으로 분담.
-- docker-compose.local.yaml에 `ai-worker` 서비스 + 체크포인트/vocab 볼륨 마운트.
+- docker-compose.local.yaml에 `speech-worker` 서비스 + 체크포인트/vocab 볼륨 마운트.
 - In-process E2E smoke (실 wav 파일 + 실 ASR) 통과 — CPU 5초/10초 음성, wordResults 응답 형식 정확.
-- ai-worker 자체 unit 50건 + AI 패키지 회귀 222건 모두 통과.
+- speech-worker 자체 unit 50건 + AI 패키지 회귀 222건 모두 통과.
 
 **후속**:
 - 사용자 환경에서 `docker compose up` 검증 (이 워크트리에는 docker 부재).
