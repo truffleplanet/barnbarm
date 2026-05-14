@@ -18,6 +18,7 @@ export default function SpeechPageClient() {
     const tts = useTTS();
     const [view, setView] = useState<ViewState>("search");
     const [currentText, setCurrentText] = useState("");
+    const [pronunciationText, setPronunciationText] = useState("");
     const [dragSelectedText, setDragSelectedText] = useState("");
     const [isDragApplied, setIsDragApplied] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
@@ -67,16 +68,95 @@ export default function SpeechPageClient() {
         setIsShowingEvaluationComplete(false);
     };
 
+    const normalizeAnalyzeResult = (result: unknown, fallbackText: string) => {
+        if (Array.isArray(result)) {
+            return {
+                items: result as PronunciationResultItem[],
+                pronunciation: result.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+            };
+        }
+
+        if (typeof result === "object" && result !== null) {
+            const candidate = result as {
+                pronunciation?: string;
+                items?: PronunciationResultItem[];
+                results?: PronunciationResultItem[];
+                standardPronunciation?: string;
+                userPronunciation?: string;
+                feedback?: PronunciationResultItem["feedback"];
+                isCorrect?: boolean;
+            };
+
+            if (Array.isArray(candidate.items)) {
+                return {
+                    items: candidate.items,
+                    pronunciation: candidate.pronunciation ?? candidate.items.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                };
+            }
+
+            if (Array.isArray(candidate.results)) {
+                return {
+                    items: candidate.results,
+                    pronunciation: candidate.pronunciation ?? candidate.results.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                };
+            }
+
+            if (candidate.userPronunciation && candidate.standardPronunciation) {
+                return {
+                    items: [
+                        {
+                            original: fallbackText,
+                            userPronunciation: candidate.userPronunciation,
+                            standardPronunciation: candidate.standardPronunciation,
+                            isCorrect: candidate.isCorrect ?? false,
+                            feedback: candidate.feedback ?? [],
+                        },
+                    ],
+                    pronunciation: candidate.pronunciation ?? candidate.standardPronunciation,
+                };
+            }
+
+            if (typeof candidate.pronunciation === "string") {
+                return {
+                    items: [],
+                    pronunciation: candidate.pronunciation,
+                };
+            }
+        }
+
+        return {
+            items: [],
+            pronunciation: "",
+        };
+    };
+
+    const loadPronunciationForText = async (text: string) => {
+        const scriptResponse = await correctSpeechScript({
+            inputText: text,
+        });
+        const processedText = scriptResponse.result.processed;
+
+        const analyzeResponse = await analyzeSpeech({
+            inputText: processedText,
+        });
+        const normalized = normalizeAnalyzeResult(analyzeResponse.result, processedText);
+
+        return {
+            processedText,
+            pronunciation: normalized.pronunciation,
+            results: normalized.items,
+        };
+    };
+
     const handleSearch = async (text: string) => {
         setIsSearching(true);
         setSearchError("");
         resetEvaluationState();
 
         try {
-            const response = await correctSpeechScript({
-                inputText: text,
-            });
-            setCurrentText(response.result.processed);
+            const response = await loadPronunciationForText(text);
+            setCurrentText(response.processedText);
+            setPronunciationText(response.pronunciation);
             setView("result");
             setDragSelectedText("");
             setIsDragApplied(false);
@@ -92,6 +172,7 @@ export default function SpeechPageClient() {
         resetRecorder();
         setView("search");
         setCurrentText("");
+        setPronunciationText("");
         setDragSelectedText("");
         setIsDragApplied(false);
         setSearchError("");
@@ -108,13 +189,12 @@ export default function SpeechPageClient() {
         resetEvaluationState();
 
         try {
-            const response = await analyzeSpeech({
-                inputText: trimmedText,
-            });
+            const response = await loadPronunciationForText(trimmedText);
 
             resetRecorder();
-            setCurrentText(trimmedText);
-            setPronunciationResults(response.result);
+            setCurrentText(response.processedText);
+            setPronunciationText(response.pronunciation);
+            setPronunciationResults(response.results);
             setDragSelectedText("");
             setIsDragApplied(true);
         } catch (error) {
@@ -218,6 +298,7 @@ export default function SpeechPageClient() {
                 {view === "result" && (
                     <SpeechResultView
                         currentText={currentText}
+                        pronunciationText={pronunciationText}
                         dragSelectedText={dragSelectedText}
                         hasRecorded={hasRecorded}
                         isDragApplied={isDragApplied}

@@ -30,7 +30,7 @@ export interface PronunciationResultItem {
 export interface PronunciationAnalysisResponse {
     isSuccess: boolean;
     message: string;
-    result: PronunciationResultItem[];
+    result: unknown;
 }
 
 export interface SpeechRecordRequestResult {
