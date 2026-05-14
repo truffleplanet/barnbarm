@@ -109,7 +109,7 @@ def test_l1_signature_counts_per_l1():
 
 def test_l1_signature_prefix_matches_l1_property():
     for sig in L1Signature:
-        assert sig.value.startswith(f"{sig.l1.value}_")
+        assert sig.value.startswith(f"{sig.l1.name}_")
 
 
 def test_phonological_process_mapping_covers_all_members():

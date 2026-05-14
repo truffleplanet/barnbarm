@@ -14,6 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 const val ATTR_USER_ID = "X-User-Id"
 const val ATTR_USER_ROLE = "X-User-Role"
 const val ATTR_USER_EMAIL = "X-User-Email"
+const val ATTR_USER_NATIONAL_CODE = "X-User-NationalCode"
 
 @Component
 class JwtAuthenticationFilter(
@@ -38,6 +39,9 @@ class JwtAuthenticationFilter(
                 request.setAttribute(ATTR_USER_ID, claims.userId.toString())
                 request.setAttribute(ATTR_USER_ROLE, claims.role)
                 request.setAttribute(ATTR_USER_EMAIL, claims.email)
+                if (claims.nationalCode != null) {
+                    request.setAttribute(ATTR_USER_NATIONAL_CODE, claims.nationalCode)
+                }
             } catch (e: Exception) {
                 SecurityContextHolder.clearContext()
             }

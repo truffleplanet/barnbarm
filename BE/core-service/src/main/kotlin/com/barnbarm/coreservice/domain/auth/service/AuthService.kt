@@ -58,8 +58,8 @@ class AuthService(
             throw BusinessException(ErrorCode.INVALID_CREDENTIALS)
         }
 
-        val accessToken = jwtProvider.generateAccessToken(user.id, user.email, user.role.name)
-        val refreshToken = jwtProvider.generateRefreshToken(user.id, user.email, user.role.name)
+        val accessToken = jwtProvider.generateAccessToken(user.id, user.email, user.role.name, user.nationalCode?.name)
+        val refreshToken = jwtProvider.generateRefreshToken(user.id, user.email, user.role.name, user.nationalCode?.name)
 
         redisTemplate.opsForValue().set(
             "refresh:${user.id}",
@@ -92,8 +92,8 @@ class AuthService(
             throw BusinessException(ErrorCode.INVALID_TOKEN)
         }
 
-        val newAccessToken = jwtProvider.generateAccessToken(userId, user.email, user.role.name)
-        val newRefreshToken = jwtProvider.generateRefreshToken(userId, user.email, user.role.name)
+        val newAccessToken = jwtProvider.generateAccessToken(userId, user.email, user.role.name, user.nationalCode?.name)
+        val newRefreshToken = jwtProvider.generateRefreshToken(userId, user.email, user.role.name, user.nationalCode?.name)
 
         redisTemplate.opsForValue().set(
             "refresh:$userId",

@@ -23,6 +23,7 @@ class JwtProvider(@Value("\${jwt.secret}") secret: String) {
             userId = claims["userId"].toString().toLong(),
             role = claims["role"].toString(),
             email = claims["email"].toString(),
+            nationalCode = claims["nationalCode"]?.toString(),
         )
     }
 }

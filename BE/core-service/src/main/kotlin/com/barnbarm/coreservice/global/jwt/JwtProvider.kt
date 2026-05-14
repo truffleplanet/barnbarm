@@ -17,17 +17,17 @@ class JwtProvider(
 
     private val signingKey: SecretKey by lazy { Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret)) }
 
-    fun generateAccessToken(userId: Long, email: String, role: String): String =
-        buildToken(userId, email, role, accessTokenExpiration)
+    fun generateAccessToken(userId: Long, email: String, role: String, nationalCode: String?): String =
+        buildToken(userId, email, role, nationalCode, accessTokenExpiration)
 
-    fun generateRefreshToken(userId: Long, email: String, role: String): String =
-        buildToken(userId, email, role, refreshTokenExpiration)
+    fun generateRefreshToken(userId: Long, email: String, role: String, nationalCode: String?): String =
+        buildToken(userId, email, role, nationalCode, refreshTokenExpiration)
 
     fun getRefreshTokenExpiration(): Long = refreshTokenExpiration
 
-    private fun buildToken(userId: Long, email: String, role: String, expiration: Long): String {
+    private fun buildToken(userId: Long, email: String, role: String, nationalCode: String?, expiration: Long): String {
         val now = Date()
-        return Jwts.builder()
+        val builder = Jwts.builder()
             .subject(userId.toString())
             .claim("userId", userId)
             .claim("email", email)
@@ -35,6 +35,9 @@ class JwtProvider(
             .issuedAt(now)
             .expiration(Date(now.time + expiration))
             .signWith(signingKey)
-            .compact()
+        if (nationalCode != null) {
+            builder.claim("nationalCode", nationalCode)
+        }
+        return builder.compact()
     }
 }
