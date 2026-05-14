@@ -1,13 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { RotateCw } from "lucide-react";
+
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
-import {
-    type ConversationAnalysisCompletedResult,
-    pollConversationAnalysis,
-    requestConversationAnalysis,
-} from "@/features/conversation/api/conversation-analysis-api";
+import { type ConversationAnalysisCompletedResult, pollConversationAnalysis, requestConversationAnalysis } from "@/features/conversation/api/conversation-analysis-api";
+import { createNextConversation } from "@/features/conversation/api/create-next-conversation-api";
 import { createConversationSession } from "@/features/conversation/api/create-conversation-api";
 import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
@@ -34,7 +33,7 @@ type ScenarioItem = ScenarioTemplate & {
 };
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
-const TEMP_USE_MOCK_CONVERSATION_RESULT = true;
+const TEMP_USE_MOCK_CONVERSATION_RESULT = false;
 
 const MOCK_CONVERSATION_ANALYSIS_RESULT: ConversationAnalysisCompletedResult = {
     status: "DONE",
@@ -81,7 +80,7 @@ const MOCK_CONVERSATION_ANALYSIS_RESULT: ConversationAnalysisCompletedResult = {
             },
         ],
     },
-    nextQuestion: null,
+    nextQuestion: "아메리카노를 주문한 뒤 가격을 물어보는 상황입니다. 어떻게 말할까요?",
 };
 
 const groups: ScenarioTemplate[] = [
@@ -233,12 +232,31 @@ export default function ConversationPage() {
         setView("group");
     };
 
-    const handleMoveToNextQuestion = () => {
+    const handleMoveToNextQuestion = async () => {
         if (!selectedScenario || !analysisResult?.nextQuestion) return;
-        setSelectedScenario({ ...selectedScenario, prompt: analysisResult.nextQuestion });
-        handleRetryRecording();
-        resetEvaluationState();
-        setView("practice");
+
+        setIsFetchingScenario(true);
+
+        try {
+            const response = await createNextConversation({
+                sessionId: selectedScenario.sessionId,
+                nextQuestion: analysisResult.nextQuestion,
+            });
+
+            setSelectedScenario({
+                ...selectedScenario,
+                sessionId: response.sessionId,
+                prompt: response.question,
+            });
+            handleRetryRecording();
+            resetEvaluationState();
+            setView("practice");
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "다음 질문을 불러오지 못했습니다.";
+            showErrorToast("다음 질문을 불러오지 못했습니다.", message);
+        } finally {
+            setIsFetchingScenario(false);
+        }
     };
 
     const handleConfirmAndAnalyzeRecording = async () => {
@@ -260,12 +278,7 @@ export default function ConversationPage() {
                 return;
             }
 
-            const requestResponse = await requestConversationAnalysis(
-                selectedScenario.sessionId,
-                recordedAudioBlob,
-                recordedFileLabel,
-                nextQuestionForRequest ?? undefined,
-            );
+            const requestResponse = await requestConversationAnalysis(selectedScenario.sessionId, recordedAudioBlob, recordedFileLabel, nextQuestionForRequest ?? undefined);
             setEvaluationStatusText("회화 분석 결과를 불러오고 있어요.");
 
             const finalResult = await pollConversationAnalysis(requestResponse.jobId, {
@@ -298,9 +311,7 @@ export default function ConversationPage() {
                         <div className="space-y-3 text-center">
                             <p className="text-sm font-medium text-[var(--color-brown-300)]">실전 회화</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">상황별 회화를 선택해 보세요</h1>
-                            <p className="mx-auto max-w-3xl text-sm leading-7 text-[var(--color-text-secondary)]">
-                                카테고리를 선택하면 해당 회화 질문을 서버에서 바로 받아와 연습할 수 있습니다.
-                            </p>
+                            <p className="mx-auto max-w-3xl text-sm leading-7 text-[var(--color-text-secondary)]">카테고리를 선택하면 해당 회화 질문을 서버에서 바로 받아와 연습할 수 있습니다.</p>
                         </div>
 
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -325,22 +336,23 @@ export default function ConversationPage() {
                     <section className="space-y-6 py-8">
                         <div className="space-y-3 text-center">
                             <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
-                            <div className="flex flex-wrap items-center justify-center gap-3">
-                                <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => void handleAnotherScenario()}
-                                    disabled={isFetchingScenario || isEvaluating}
-                                    className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
-                                >
-                                    {isFetchingScenario ? "불러오는 중..." : "다른 상황 보기"}
-                                </Button>
-                            </div>
+                            <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                         </div>
 
-                        <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-                            <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
-                            <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
+                        <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    onClick={() => void handleAnotherScenario()}
+                                    disabled={isFetchingScenario || isEvaluating}
+                                    className="h-10 w-10 border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                                >
+                                    <RotateCw className={`h-4 w-4 ${isFetchingScenario ? "animate-spin" : ""}`} />
+                                </Button>
+                            </div>
+                            <p className="mt-4 text-2xl font-bold font-pretendard leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
                         </div>
 
                         <div className="min-h-[420px]">
@@ -373,8 +385,19 @@ export default function ConversationPage() {
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                         </div>
 
-                        <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-8 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-                            <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
+                        <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm font-medium text-[var(--color-text-secondary)]">주어진 상황</p>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    onClick={() => void handleAnotherScenario()}
+                                    disabled={isFetchingScenario}
+                                    className="h-10 w-10 border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                                >
+                                    <RotateCw className={`h-4 w-4 ${isFetchingScenario ? "animate-spin" : ""}`} />
+                                </Button>
+                            </div>
                             <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
                         </div>
 
@@ -393,13 +416,6 @@ export default function ConversationPage() {
                                     <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 총평</p>
                                     <p className="mt-3 text-sm leading-7 text-[var(--color-text-primary)]">{analysisResult.contextEvaluation.feedback}</p>
                                 </div>
-
-                                {analysisResult.nextQuestion ? (
-                                    <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-5">
-                                        <p className="text-sm font-medium text-[var(--color-text-secondary)]">다음 질문</p>
-                                        <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.nextQuestion}</p>
-                                    </div>
-                                ) : null}
                             </section>
 
                             <section className="space-y-5 rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)] md:p-8">
@@ -418,26 +434,33 @@ export default function ConversationPage() {
                                         <PronunciationResultList results={pronunciationResults} />
                                     </div>
                                 ) : null}
-
                             </section>
                         </div>
 
-                        <div className="flex flex-wrap gap-3">
-                            <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
-                                다시 연습하기
-                            </Button>
-                            {analysisResult.nextQuestion ? (
-                                <Button
-                                    variant="outline"
-                                    onClick={handleMoveToNextQuestion}
-                                    className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
-                                >
-                                    다음 질문으로
+                        <div className="grid gap-3 md:grid-cols-3 md:items-center">
+                            <div className="flex justify-start">
+                                <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
+                                    처음으로
                                 </Button>
-                            ) : null}
-                            <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
-                                처음으로
-                            </Button>
+                            </div>
+
+                            <div className="flex justify-center">
+                                <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
+                                    다시 연습하기
+                                </Button>
+                            </div>
+
+                            <div className="flex justify-start md:justify-end">
+                                {analysisResult.nextQuestion ? (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => void handleMoveToNextQuestion()}
+                                        className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                                    >
+                                        다음 질문으로
+                                    </Button>
+                                ) : null}
+                            </div>
                         </div>
                     </section>
                 )}
