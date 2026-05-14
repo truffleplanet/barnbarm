@@ -7,22 +7,22 @@
 # container can run the Kafka bridge alongside the llama-server subprocess.
 FROM ghcr.io/ggml-org/llama.cpp:server-cuda
 
-# Python 3.11 (Hydra-era convention shared with the rest of AI/) plus
-# audio libs aren't needed here (no waveform processing on this Pod).
-# libsndfile would be wasted bytes.
+# Base image is Ubuntu 24.04 (noble) which ships python3.12 — no
+# python3.11 in default repos. Let uv install the pinned 3.11 itself
+# (matches the Hydra-era convention shared with the rest of AI/).
+# Audio libs aren't needed on this Pod (no waveform processing).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
         ca-certificates \
-        python3.11 \
-        python3.11-venv \
         build-essential \
-    && rm -rf /var/lib/apt/lists/* \
-    && ln -sf /usr/bin/python3.11 /usr/local/bin/python3 \
-    && ln -sf /usr/bin/python3.11 /usr/local/bin/python
+    && rm -rf /var/lib/apt/lists/*
 
 ADD https://astral.sh/uv/install.sh /uv-installer.sh
 RUN sh /uv-installer.sh && rm /uv-installer.sh
 ENV PATH="/root/.local/bin/:$PATH"
+
+RUN uv python install 3.11
+ENV UV_PYTHON=3.11
 
 WORKDIR /opt
 
