@@ -1,7 +1,7 @@
 [project]
 name = "bareun-runpod-deploy"
 version = "0.1.0"
-description = "Idempotent RunPod Pod manager — used by CI/CD to create or rotate the ai-worker Pod."
+description = "Idempotent RunPod Pod manager — used by CI/CD to create or rotate speech-worker / conversation-worker Pods (single script, POD_NAME-scoped)."
 requires-python = ">=3.11"
 dependencies = [
     "runpod>=1.7,<2.0",
