@@ -1,7 +1,10 @@
 import base64
+import logging
+import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Header, UploadFile
+from prometheus_client import Histogram
 
 from app.common.exceptions import AppException
 from app.common.responses import ApiResponse, SuccessResponse
@@ -17,6 +20,17 @@ from app.services.conversation_service import (
 )
 from app.services.vad_service import preprocess_audio
 from app.services.whisper_service import transcribe
+
+logger = logging.getLogger(__name__)
+
+_PHASE_BUCKETS = (0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0)
+_analyze_phase_seconds = Histogram(
+    "conversation_analyze_phase_seconds",
+    "Wall-clock duration of phases in /conversations/analyze.",
+    labelnames=("phase",),
+    buckets=_PHASE_BUCKETS,
+)
+
 
 conversation_router = APIRouter(prefix="/conversations", tags=["회화 관련 API"])
 
@@ -66,16 +80,17 @@ async def analyze_conversation(
     if session is None:
         raise AppException(code="SESSION_NOT_FOUND", message="회화 세션을 찾을 수 없습니다.", status_code=404)
 
+    t0 = time.perf_counter()
     audio_bytes = await audio.read()
-    # TODO: WAV 파일 전처리
+    t_read = time.perf_counter()
+
     processed_audio = preprocess_audio(audio_bytes)
+    t_preprocess = time.perf_counter()
 
-    # Fast whisper 호출
     user_text = await transcribe(processed_audio)
+    t_transcribe = time.perf_counter()
 
-    # Job
     job_id = await create_analyze_job(sessionId, user_text)
-    # 문맥 분석 요청 Job 발행
     await publish(
         settings.kafka_topics.conversation_request,
         {
@@ -85,7 +100,6 @@ async def analyze_conversation(
             "userText": user_text,
         },
     )
-    # 발음 분석 요청 Job 발행
     speech_payload: dict = {
         "jobId": job_id,
         "inputText": user_text,
@@ -94,6 +108,29 @@ async def analyze_conversation(
     if x_user_national_code:
         speech_payload["l1"] = x_user_national_code
     await publish(settings.kafka_topics.speech_request, speech_payload)
+    t_publish = time.perf_counter()
+
+    phases = {
+        "read": t_read - t0,
+        "preprocess": t_preprocess - t_read,
+        "transcribe": t_transcribe - t_preprocess,
+        "publish": t_publish - t_transcribe,
+        "total": t_publish - t0,
+    }
+    for name, value in phases.items():
+        _analyze_phase_seconds.labels(phase=name).observe(value)
+
+    logger.info(
+        "conversation_analyze",
+        extra={
+            "session_id": sessionId,
+            "job_id": job_id,
+            "audio_bytes": len(audio_bytes),
+            "processed_bytes": len(processed_audio),
+            "user_text_chars": len(user_text),
+            **{f"phase_{k}_seconds": round(v, 4) for k, v in phases.items()},
+        },
+    )
 
     return ApiResponse.ok(ConversationAnalyzeResult(jobId=job_id))
 
