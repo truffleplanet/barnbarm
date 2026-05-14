@@ -17,3 +17,7 @@ node_modules
 .next/
 .DS_Store
 .env
+
+# Downloaded model assets (fetched via scripts/download-supertonic.mjs)
+public/models/**/onnx/
+public/models/**/voice_styles/
