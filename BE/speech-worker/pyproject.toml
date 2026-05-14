@@ -1,7 +1,7 @@
 [project]
-name = "ai-worker"
+name = "speech-worker"
 version = "0.1.0"
-description = "Production AI worker — runs bareun pipeline behind a transport-agnostic core."
+description = "Speech analysis worker — wav2vec2 phoneme ASR + scoring + feedback, behind Kafka."
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "aiokafka>=0.12.0",

@@ -255,10 +255,10 @@ team before importing.
   `normalize`
 - `AI/scripts/ai_demo_server.py` — reference HTTP wrapper (Phase 0+, Bareun AI 종합 데모)
 
-## Production worker (BE/ai-worker)
+## Production worker (BE/speech-worker)
 
 The actual serving worker — built in `AI/Feat/113-Integration` — is at
-[BE/ai-worker/](../../BE/ai-worker/). It wraps `PhonemeRecognizer` behind a
+[BE/speech-worker/](../../BE/speech-worker/). It wraps `PhonemeRecognizer` behind a
 transport-agnostic core (`app/core/pipeline.py`) so the same image can
 run as either a Kafka consumer (default, mirrors `mock-ai-worker`) or a
 FastAPI HTTP service (placeholder for RunPod Pod-HTTP / Serverless).

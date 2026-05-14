@@ -1,6 +1,6 @@
-# ai-worker 배포 인수인계
+# speech-worker 배포 인수인계
 
-대상: 인프라 운영자. 이 문서를 따라가면 `BE/ai-worker`를 RunPod Pod에 띄우고 운영 Kafka(GCP)와 연결할 수 있다. 코드/추론 로직은 [AI/docs/asr-serving-handoff.md](../../AI/docs/asr-serving-handoff.md) 참고.
+대상: 인프라 운영자. 이 문서를 따라가면 `BE/speech-worker`를 RunPod Pod에 띄우고 운영 Kafka(GCP)와 연결할 수 있다. 코드/추론 로직은 [AI/docs/asr-serving-handoff.md](../../AI/docs/asr-serving-handoff.md) 참고.
 
 ## 한눈에 — 전체 흐름
 
@@ -13,23 +13,23 @@
                                                     ▲ ▼
                                     ┌──────────────────────────┐
                                     │  RunPod Pod              │
-                                    │   ai-worker (Kafka csm)  │
+                                    │   speech-worker (Kafka csm)  │
                                     │   · wav2vec2 (HF baked)  │
                                     │   · 음소 진단 / 어댑터   │
                                     └──────────────────────────┘
 ```
 
-* **Kafka**: ai-service(EC2), ai-worker(RunPod) 모두 GCP Kafka 브로커 사용 (Infra/kafka, PLAINTEXT)
+* **Kafka**: ai-service(EC2), speech-worker(RunPod) 모두 GCP Kafka 브로커 사용 (Infra/kafka, PLAINTEXT)
 * **모델 weight**: 빌드 시점에 HF private repo에서 받아 `/models/asr`에 굽힘
-* **컨테이너 레지스트리**: Docker Hub private (`<user>/bareun-ai-worker`)
+* **컨테이너 레지스트리**: Docker Hub private (`<user>/bareun-speech-worker`)
 * **운영 모드**: RunPod **Pod** 단일. 자동 배포는 [Infra/runpod/deploy.py](../../Infra/runpod/deploy.py)가 SDK로 처리
 
 ## 인계 작업 1회성 셋업
 
 ### 1. Docker Hub
 
-- 계정 + private repo `bareun-ai-worker` 생성
-- repo 전체 경로: `<dh-user>/bareun-ai-worker`
+- 계정 + private repo `bareun-speech-worker` 생성
+- repo 전체 경로: `<dh-user>/bareun-speech-worker`
 
 ### 2. HuggingFace 토큰
 
@@ -44,55 +44,53 @@
 
 이 프로젝트의 Jenkins는 **JCasC(Jenkins Configuration as Code)** 패턴으로 운영됩니다 ([Infra/Jenkins/casc/jenkins.yaml](../../Infra/Jenkins/casc/jenkins.yaml)). 모든 자격은 `Infra/Jenkins/.env`에서 환경변수로 들어가 jenkins.yaml의 `${VAR}`로 치환됨. **Jenkins 볼륨이 날아가도 `.env`만 보존하면 자격 전체가 재구성됨**.
 
-ai-worker 배포에 필요한 항목 — `Infra/Jenkins/.env`에 다음 채움:
+RunPod 워커 배포 자격은 **하나의 공유 file credential `deploy_env_runpod`** 으로 통합돼 있음 (speech-worker / conversation-worker 둘 다 같은 .env에서 RUNPOD_API_KEY / HF_TOKEN / KAFKA_BOOTSTRAP_SERVERS / HF_GEMMA_* 를 가져옴). Pod별로 달라지는 값(`POD_NAME`, `POD_CONTAINER_DISK_GB`)은 Jenkinsfile stage에서 export.
+
+`Infra/Jenkins/.env`에 다음 채움:
 
 ```bash
-# ai-worker용 .env를 base64 인코딩한 값
-DEPLOY_ENV_AI_WORKER_B64=<base64>
+# 공유 runpod .env (speech-worker + conversation-worker) base64
+DEPLOY_ENV_RUNPOD_B64=<base64>
 
 # Docker Hub 자격
 DOCKERHUB_USERNAME=<dh-user>
 DOCKERHUB_PASSWORD=<dh-pat>     # 비밀번호 대신 PAT 권장
 ```
 
-`DEPLOY_ENV_AI_WORKER_B64` 만드는 절차:
+`DEPLOY_ENV_RUNPOD_B64` 만드는 절차:
 
 1. 로컬에서 `Infra/runpod/.env.example`을 복사해 `.env` 채움 (gitignore됨):
    ```
-   HF_TOKEN=hf_xxxxxxxxxxxxxxxxxxxxxxxx
    RUNPOD_API_KEY=rpa_xxxxxxxxxxxxxxxx
+   HF_TOKEN=hf_xxxxxxxxxxxxxxxx        # wav2vec2 + Gemma 둘 다 read 가능한 토큰
    KAFKA_BOOTSTRAP_SERVERS=1.2.3.4:9092
-   POD_NAME=bareun-ai-worker
-   POD_GPU_TYPE=NVIDIA L4
-   POD_CLOUD_TYPE=COMMUNITY
-   SURFACE_POLICY=l1_only
    ```
 2. base64 인코딩 (한 줄로):
    ```bash
    base64 -w 0 Infra/runpod/.env
    ```
-3. 출력을 `Infra/Jenkins/.env`의 `DEPLOY_ENV_AI_WORKER_B64=` 값에 붙임.
+3. 출력을 `Infra/Jenkins/.env`의 `DEPLOY_ENV_RUNPOD_B64=` 값에 붙임.
 4. Jenkins 컨테이너 재시작:
    ```bash
    cd Infra/Jenkins
    docker compose up -d --force-recreate jenkins
    ```
-5. JCasC가 자동으로 `deploy_env_ai_worker` (file) + `dockerhub-credentials` (usernamePassword) 등록.
+5. JCasC가 자동으로 `deploy_env_runpod` (file) + `dockerhub-credentials` (usernamePassword) 등록.
 
 이후 env 항목 추가/변경 시:
-- ai-worker용 `.env` 수정 → base64 다시 인코딩 → `Infra/Jenkins/.env`의 `DEPLOY_ENV_AI_WORKER_B64` 값만 교체 → Jenkins 재시작.
+- `Infra/runpod/.env` 수정 → base64 다시 인코딩 → `Infra/Jenkins/.env`의 `DEPLOY_ENV_RUNPOD_B64` 값만 교체 → Jenkins 재시작.
 - **Jenkins UI 콘솔 작업 0번**. Jenkinsfile도 건드릴 필요 없음.
 
-상태 점검: Jenkins UI → Credentials → `deploy_env_ai_worker` / `dockerhub-credentials` 두 항목 보임.
+상태 점검: Jenkins UI → Credentials → `deploy_env_runpod` / `dockerhub-credentials` 두 항목 보임.
 
 ### 5. 첫 Jenkins 빌드 트리거
 
-develop merge 시 `CD - Build & Deploy (ai-worker)` 스테이지 자동 실행:
+develop merge 시 `CD - Build & Deploy (speech-worker)` 스테이지 자동 실행:
 
 ```
 1. docker build (HF에서 모델 자동 다운로드 + 굽기, ~10분)
-2. docker push  <hub>/bareun-ai-worker:<commit-sha>, :latest
-3. python Infra/runpod/deploy.py --image <hub>/bareun-ai-worker:<commit-sha>
+2. docker push  <hub>/bareun-speech-worker:<commit-sha>, :latest
+3. python Infra/runpod/deploy.py --image <hub>/bareun-speech-worker:<commit-sha>
      → Pod 처음이면 create
      → 같은 image면 no-op
      → 다른 image면 stop + terminate + create
@@ -120,7 +118,7 @@ cd Infra/runpod
 ./control.sh status              # 현재 Pod 상태 확인
 ./control.sh start               # 지금 즉시 Pod 생성 (`:latest` 사용)
 ./control.sh stop                # Pod terminate
-./control.sh start --image truffleplanet/bareun-ai-worker:abc123  # 특정 tag로
+./control.sh start --image truffleplanet/bareun-speech-worker:abc123  # 특정 tag로
 ```
 
 전제: 같은 디렉토리에 `.env` (`RUNPOD_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`) 또는 셸 export. `python3` + venv면 자동 설치.
@@ -141,7 +139,7 @@ cd Infra/runpod
 
 #### CI/CD와의 정합성
 
-`Jenkinsfile`의 ai-worker 스테이지는 `deploy.py create --respect-hours`를 호출:
+`Jenkinsfile`의 speech-worker 스테이지는 `deploy.py create --respect-hours`를 호출:
 
 - **이미 Pod이 떠 있으면** (운영시간 내): 이미지 rotate (다운타임 ~30~60초)
 - **Pod이 없고 운영시간 외**: 이미지만 Docker Hub에 push하고 **Pod 생성은 건너뜀**. 다음 아침 9시 cron이 `:latest`로 자동으로 새 이미지를 받아 띄움.
@@ -160,14 +158,14 @@ RunPod 콘솔 → Pod 클릭 → Logs 탭. 실시간 tail / 검색.
 부팅 직후 정상 로그 시퀀스:
 1. `Loading PhonemeRecognizer checkpoint=/models/asr ... device=cuda`
 2. `PhonemeRecognizer ready (sample_rate=16000)`
-3. `ai-worker (kafka) consuming 'speech_request' group='ai-worker-group-speech' bootstrap=...`
+3. `speech-worker (kafka) consuming 'speech_request' group='speech-worker-group-speech' bootstrap=...`
 4. 첫 요청 시 `Received speech_request: jobId=...` → `Published to speech_response: jobId=...`
 
 ## 환경변수 정리
 
 ### `Infra/main_api/.env` (Jenkins credential `deploy_env_main_api`)
 
-이번 변경으로 추가할 항목 **없음**. `DEV_KAFKA_BOOTSTRAP_SERVERS` 기존 값 그대로 사용. ai-service가 같은 Kafka에 publish하면 RunPod ai-worker가 받음.
+이번 변경으로 추가할 항목 **없음**. `DEV_KAFKA_BOOTSTRAP_SERVERS` 기존 값 그대로 사용. ai-service가 같은 Kafka에 publish하면 RunPod speech-worker가 받음.
 
 ### Jenkins credentials
 
@@ -177,7 +175,7 @@ RunPod 콘솔 → Pod 클릭 → Logs 탭. 실시간 tail / 검색.
 
 `Infra/runpod/deploy.py`가 자동 주입. 수동 설정 불필요. 추가하려면 `deploy.py` 의 `_build_pod_env()`에 키 추가.
 
-### `BE/ai-worker/.env` (로컬 dev)
+### `BE/speech-worker/.env` (로컬 dev)
 
 운영 무관. 로컬에서 Kafka 직접 호출로 디버깅할 때만.
 

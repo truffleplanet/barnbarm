@@ -1,4 +1,4 @@
-"""ai-worker configuration.
+"""speech-worker configuration.
 
 Production target is **RunPod Pod + Kafka**. Only Kafka transport is
 shipped; the model loads once at startup and a single consumer drives
@@ -38,10 +38,10 @@ class Settings(BaseSettings):
     kafka_speech_response_topic: str = Field(
         default="speech_response", alias="KAFKA_SPEECH_RESPONSE_TOPIC"
     )
-    # ai-worker stays in its own consumer group so it won't conflict with
-    # mock-ai-worker when both are running (mock should opt out of speech
-    # via MOCK_SPEECH_ENABLED=false).
-    kafka_group_id: str = Field(default="ai-worker-group", alias="KAFKA_GROUP_ID")
+    # speech-worker stays in its own consumer group so it won't conflict
+    # with mock-ai-worker when both are running (mock should opt out of
+    # speech via MOCK_SPEECH_ENABLED=false).
+    kafka_group_id: str = Field(default="speech-worker-group", alias="KAFKA_GROUP_ID")
     kafka_auto_offset_reset: str = Field(
         default="earliest", alias="KAFKA_AUTO_OFFSET_RESET"
     )
@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     # Feedback surface policy. l1_only is the FP-defense default validated
     # in scoring-coverage-matrix.md §8.1.
     surface_policy: Literal["l1_only", "l1_plus_process", "all"] = Field(
-        default="l1_only", alias="SURFACE_POLICY"
+        default="l1_plus_process", alias="SURFACE_POLICY"
     )
     # Learner L1 fallback when the request doesn't supply one. None disables
     # L1 attach (process/generic still surface under l1_plus_process/all).

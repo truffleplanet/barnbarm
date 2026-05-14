@@ -5,9 +5,20 @@ RunPod Pod 운영용 IaC. `deploy.py`가 RunPod SDK로 Pod을 idempotent하게 �
 ## 한눈에
 
 - 운영 모드: **RunPod Pod** (Serverless 아님).
-- ai-worker 컨테이너는 Kafka consumer로 동작 — `Infra/main_api`의 ai-service가 publish, GCP Kafka가 큐, 이 Pod이 consume.
-- Pod 한 대로 충분 (저트래픽). Pod 다운 시 메시지는 Kafka에 쌓였다가 Pod 부팅 후 자동 소진.
-- 비용 절감은 **Pod stop/start** — 야간/주말에 콘솔 또는 cron으로 stop, 사용 시간엔 start.
+- 워커 컨테이너(`speech-worker` 또는 `conversation-worker`)는 Kafka consumer로 동작 — `Infra/main_api`의 ai-service가 publish, GCP Kafka가 큐, Pod이 consume.
+- Pod별 1대로 충분 (저트래픽). Pod 다운 시 메시지는 Kafka에 쌓였다가 Pod 부팅 후 자동 소진.
+- 비용 절감은 **terminate ↔ recreate** — 야간/주말 cron으로 stop, 운영시간 시작 시 새로 생성.
+
+## 두 Pod 운영 — speech-worker + conversation-worker
+
+`deploy.py`는 단일-Pod 도구이고 식별자는 `POD_NAME` env. 같은 스크립트로 두 Pod을 분리 관리한다.
+
+| 워커 | 이미지 | 토픽 | POD_NAME | 컨테이너 디스크 | health 포트 |
+|---|---|---|---|---|---|
+| speech-worker | `<dh>/bareun-speech-worker` | `speech_*` | `bareun-speech-worker` (기본) | 20GB | 8002 |
+| conversation-worker | `<dh>/bareun-conversation-worker` | `conversation_*` | `bareun-conversation-worker` | 30GB | 8003 |
+
+자격(`RUNPOD_API_KEY`, `HF_TOKEN`, `KAFKA_BOOTSTRAP_SERVERS`)은 하나의 공유 JCasC file credential `deploy_env_runpod` 으로 통합. Pod별로 다른 값(`POD_NAME`, `POD_CONTAINER_DISK_GB`)은 Jenkinsfile stage가 직접 export.
 
 ## 사용
 
@@ -16,52 +27,55 @@ RunPod Pod 운영용 IaC. `deploy.py`가 RunPod SDK로 Pod을 idempotent하게 �
 ```bash
 cd Infra/runpod
 uv venv && uv sync
-cp .env.example .env  # 채움
+cp .env.example .env  # RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS 채움
 set -a; source .env; set +a
 
-python deploy.py --image <dh-user>/bareun-ai-worker:latest
-# → 처음이면 create, 이후엔 image tag만 다르면 rotate, 같으면 no-op
+# speech-worker (기본)
+python deploy.py create --image <dh-user>/bareun-speech-worker:latest
+
+# conversation-worker — POD_NAME만 셸에서 override
+POD_NAME=bareun-conversation-worker POD_CONTAINER_DISK_GB=30 \
+    python deploy.py create --image <dh-user>/bareun-conversation-worker:latest
 ```
 
 ### Jenkins에서
 
-`Jenkinsfile`의 `CD - Build & Push (ai-worker)` 스테이지가 이미지 빌드/푸시 후
-`python Infra/runpod/deploy.py --image $IMAGE:$GIT_COMMIT`을 호출하도록 보강
-되어 있다. 자격(`RUNPOD_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`)은 Jenkins
-credential store에서 주입.
+`Jenkinsfile`의 `CD - Build & Deploy (speech-worker)` / `CD - Build & Deploy (conversation-worker)` 두 stage가 develop merge 시 병렬 실행. 두 stage 모두 같은 `deploy_env_runpod` credential을 받지만 stage 자체에서 `POD_NAME` / `POD_CONTAINER_DISK_GB` 를 export해 각자의 Pod을 다룬다.
 
-### Pod stop/start (비용 절감)
+### 수동 조작 — `control.sh`
 
 ```bash
-# stop만 (이미지/env 보존, 다시 start하면 그대로 부팅)
-python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
-    [runpod.stop_pod(p['id']) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
+./control.sh status                                       # speech Pod 상태
+./control.sh stop                                         # speech Pod terminate
+./control.sh start --image truffleplanet/bareun-speech-worker:abc123
 
-# start
-python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
-    [runpod.resume_pod(p['id'], gpu_count=1) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
+POD_NAME=bareun-conversation-worker ./control.sh status   # conversation Pod 조회
+POD_NAME=bareun-conversation-worker ./control.sh stop
 ```
 
-야간 자동 정지가 필요해지면 cron + 위 한 줄짜리 스크립트로 충분.
+`control.sh`는 `POD_NAME` 값에 따라 기본 IMAGE를 다르게 잡으므로 `--image` 생략 시에도 적절한 :latest 를 쓴다.
 
 ## 환경변수
 
-전체 목록은 `.env.example` 참조. 필수 두 가지:
+전체 목록은 `.env.example` 참조. 필수 3가지:
 
 | 변수 | 출처 |
 |---|---|
 | `RUNPOD_API_KEY` | RunPod 콘솔 → Settings → API Keys |
+| `HF_TOKEN` | speech용 wav2vec2 + conversation용 Gemma 둘 다 read 가능한 fine-grained token |
 | `KAFKA_BOOTSTRAP_SERVERS` | `Infra/main_api/.env`의 `DEV_KAFKA_BOOTSTRAP_SERVERS`와 동일 값 |
 
 ## 함정
 
-- **이미지 굽기 + Pod 재생성**: Pod의 running container는 image swap이 안 됨. `deploy.py`는 새 이미지가 들어오면 **stop + terminate + create**로 처리한다 — Kafka 큐에 쌓이는 동안 잠시 다운 (~30~60초). 발음 평가 응답이 그 동안 지연되지만 손실은 없음.
-- **stop_pod와 terminate_pod 차이**: stop은 상태 보존, terminate는 디스크까지 제거. `deploy.py`는 이미지 갱신 시 terminate로 가지만, 일상 stop/start는 stop만 쓰는 게 맞다.
-- **`POD_VOLUME_GB=0` 기본값**: 영속 볼륨 없음. 모델 가중치는 이미지에 굽혀 있으므로 Pod 재생성에 영향 없음. 추후 모델을 자주 swap하게 되면 볼륨 도입 + `MODEL_CHECKPOINT_DIR`을 볼륨 경로로 가리키면 됨.
-- **Community vs Secure**: 비용 차 약 2배. Community에서도 L4는 안정적으로 잡힌다. dev/launch는 Community, 사용자 트래픽 안정 후 검토.
+- **이미지 굽기 + Pod 재생성**: Pod의 running container는 image swap 불가. `deploy.py`는 새 이미지가 오면 **stop + terminate + create**로 처리 — 약 30~60초 다운타임 (Kafka에 큐잉되어 손실은 없음).
+- **stop_pod와 terminate_pod 차이**: stop은 상태 보존, terminate는 디스크까지 제거. `deploy.py`는 이미지 갱신 시 terminate; 야간 자동 정지도 terminate 패턴(stopped Pod이 며칠 후 resume 실패하는 사례 회피).
+- **`POD_VOLUME_GB=0`**: 영속 볼륨 없음. 모델 가중치는 이미지에 굽혀 있으므로 Pod 재생성에 영향 없음.
+- **POD_NAME 단일 출처**: 공유 .env에 POD_NAME 두면 두 stage가 같은 Pod을 두고 싸움. Jenkinsfile stage 또는 셸 prefix가 단일 출처.
+- **Community vs Secure**: 비용 차 약 2배. Community에서도 L4는 안정적. dev는 Community, 안정 후 Secure 검토.
 
 ## 관련
 
-- ai-worker 이미지 빌드: `BE/ai-worker/Dockerfile` (HuggingFace에서 모델 자동 다운로드)
-- 운영 절차 전반: `BE/ai-worker/DEPLOY.md`
+- speech-worker 이미지 빌드: `BE/speech-worker/Dockerfile`
+- conversation-worker 이미지 빌드: `BE/conversation-worker/Dockerfile`
+- 운영 절차 전반: `BE/speech-worker/DEPLOY.md`, `BE/conversation-worker/DEPLOY.md`
 - BE/AI 응답 컨트랙트: `AI/docs/be-ai-contract.md`

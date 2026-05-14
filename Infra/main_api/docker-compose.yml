@@ -118,7 +118,7 @@ services:
       - .env
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${DEV_KAFKA_BOOTSTRAP_SERVERS}
-      # speech 토픽은 RunPod-hosted ai-worker가 처리. mock은 conversation만.
+      # speech 토픽은 RunPod-hosted speech-worker가 처리. mock은 conversation만.
       MOCK_SPEECH_ENABLED: "false"
       MOCK_CONVERSATION_ENABLED: "true"
     ports:
