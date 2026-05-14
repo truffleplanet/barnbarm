@@ -17,7 +17,7 @@ Public API:
 Typical use::
 
     client = GemmaTutorClient(base_url="http://127.0.0.1:8000",
-                              model="gemma-4-e4b-gguf")
+                              model="gemma-4-e4b")
     session = TutorSession(SCENARIOS["restaurant"], client)
     print("Tutor:", session.opening())
     result = session.user_turn("두 명이요.")

@@ -1,8 +1,8 @@
 """conversation-worker configuration.
 
 Production target is **RunPod Pod + Kafka** — same operating model as
-``BE/speech-worker``. Only difference: this worker hosts a llama.cpp HTTP
-server (Gemma 4 E4B GGUF) as a subprocess, and bridges
+``BE/speech-worker``. Only difference: this worker hosts a vLLM HTTP
+server (Gemma 4 E4B-it) as a subprocess, and bridges
 ``conversation_request`` ↔ ``conversation_response``.
 """
 
@@ -53,22 +53,24 @@ class Settings(BaseSettings):
     # docker-compose.local without a port collision.
     health_port: int = Field(default=8003, alias="HEALTH_PORT")
 
-    # ---- llama.cpp server (subprocess inside this container) ----
-    llama_server_host: str = Field(default="127.0.0.1", alias="LLAMA_SERVER_HOST")
-    llama_server_port: int = Field(default=8000, alias="LLAMA_SERVER_PORT")
+    # ---- vLLM server (subprocess inside this container) ----
+    vllm_server_host: str = Field(default="127.0.0.1", alias="VLLM_SERVER_HOST")
+    vllm_server_port: int = Field(default=8000, alias="VLLM_SERVER_PORT")
     # Bound by the OpenAI client at runtime; the model NAME the client
-    # sends matches what llama-server registers via --alias.
-    llama_model_alias: str = Field(default="gemma-4-e4b-gguf", alias="LLAMA_MODEL_ALIAS")
-    # Path inside the container — Dockerfile bakes the GGUF here.
-    gemma_model_path: str = Field(
-        default="/models/gemma/model.gguf", alias="GEMMA_MODEL_PATH"
+    # sends matches what vllm registers via --served-model-name.
+    vllm_served_model_name: str = Field(
+        default="gemma-4-e4b", alias="VLLM_SERVED_MODEL_NAME"
     )
-    # -1 = offload all layers. Override for partial-CPU debug.
-    llama_n_gpu_layers: int = Field(default=-1, alias="LLAMA_N_GPU_LAYERS")
-    llama_ctx_size: int = Field(default=4096, alias="LLAMA_CTX_SIZE")
-    llama_parallel: int = Field(default=1, alias="LLAMA_PARALLEL")
-    # Readiness gate before Kafka consumer starts.
-    llama_startup_timeout_s: int = Field(default=120, alias="LLAMA_STARTUP_TIMEOUT_S")
+    # vLLM loads a HF snapshot directory, not a single file.
+    gemma_model_dir: str = Field(default="/models/gemma", alias="GEMMA_MODEL_DIR")
+    vllm_max_model_len: int = Field(default=8192, alias="VLLM_MAX_MODEL_LEN")
+    vllm_dtype: str = Field(default="bfloat16", alias="VLLM_DTYPE")
+    vllm_gpu_memory_utilization: float = Field(
+        default=0.90, alias="VLLM_GPU_MEMORY_UTILIZATION"
+    )
+    # Readiness gate before Kafka consumer starts. vLLM cold-start on L4
+    # for a 4B model is ~30-60s (weight load + CUDA graph capture).
+    vllm_startup_timeout_s: int = Field(default=300, alias="VLLM_STARTUP_TIMEOUT_S")
 
     # ---- Tutor generation knobs ----
     tutor_temperature: float = Field(default=0.7, alias="TUTOR_TEMPERATURE")

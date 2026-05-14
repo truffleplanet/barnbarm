@@ -16,14 +16,14 @@
                                   ┌──────────────────────────────────┐
                                   │  RunPod Pod (별개)               │
                                   │   conversation-worker            │
-                                  │   ├─ llama-server (subprocess)   │
-                                  │   │    Gemma 4 E4B GGUF, GPU     │
+                                  │   ├─ vllm (subprocess)           │
+                                  │   │    Gemma 4 E4B-it bf16, GPU  │
                                   │   └─ Kafka consumer / producer   │
                                   └──────────────────────────────────┘
 ```
 
 * **Kafka 토픽**: `conversation_request` / `conversation_response` (speech-worker는 `speech_*`)
-* **모델**: `google/gemma-4-E4B`의 GGUF가 빌드 시 `/models/gemma`에 굽힘
+* **모델**: `google/gemma-4-E4B-it`의 safetensors snapshot이 빌드 시 `/models/gemma`에 굽힘 (vLLM이 디렉토리에서 로드)
 * **컨테이너 레지스트리**: Docker Hub private (`<user>/bareun-conversation-worker`)
 * **Pod 이름**: `bareun-conversation-worker` (speech-worker Pod은 `bareun-speech-worker` — 같은 RunPod 계정에서 공존)
 
@@ -33,7 +33,7 @@ speech-worker와 자격을 공유하므로 추가 셋업은 두 가지뿐:
 
 ### A. HuggingFace 토큰 — Gemma 라이센스 동의
 
-1. https://huggingface.co/google/gemma-4-E4B 에서 **계정으로 라이센스 동의** (gated).
+1. https://huggingface.co/google/gemma-4-E4B-it 에서 **계정으로 라이센스 동의** (gated).
 2. 기존 `deploy_env_runpod` .env의 `HF_TOKEN`이 가리키는 fine-grained token에 이 repo **Read** 권한 추가. 토큰을 새로 발급할 필요 없음 — speech-worker도 같은 토큰을 사용.
 
 ### B. Docker Hub repo 생성
@@ -50,7 +50,7 @@ credential을 받지만 stage 자체에서 `POD_NAME` / `POD_CONTAINER_DISK_GB`
 를 export해 각자의 Pod을 다룬다.
 
 ```
-1. docker build (HF에서 Gemma GGUF 다운로드 + 굽기, ~5분)
+1. docker build (HF에서 Gemma safetensors snapshot 다운로드 + 굽기, ~5-10분 / ~16GB)
 2. docker push  <hub>/bareun-conversation-worker:<commit-sha>, :latest
 3. POD_NAME=bareun-conversation-worker python Infra/runpod/deploy.py create --image ... --respect-hours
      → conversation Pod만 rotate. speech Pod은 무관.
@@ -72,26 +72,28 @@ cron도 speech-worker 항목 옆에 `POD_NAME=` 접두만 다른 라인 추가.
 ## Pod 부팅 시 로그 시퀀스
 
 ```
-1. Starting conversation-worker kafka=... gemma=/models/gemma/model.gguf ...
-2. Starting llama-server: /app/llama-server --model /models/gemma/model.gguf ...
-3. llama-server pid=...
-4. llama-server ready at http://127.0.0.1:8000/health   # 보통 10~30초
-5. GemmaTutorClient bound to http://127.0.0.1:8000 (model=gemma-4-e4b-gguf)
+1. Starting conversation-worker kafka=... gemma=/models/gemma vllm=127.0.0.1:8000
+2. Starting vllm: /usr/local/bin/vllm serve /models/gemma --served-model-name gemma-4-e4b ...
+3. vllm pid=...
+4. vllm ready at http://127.0.0.1:8000/health   # 보통 30~60초 (weight load + CUDA graph)
+5. GemmaTutorClient bound to http://127.0.0.1:8000 (model=gemma-4-e4b)
 6. conversation-worker (kafka) consuming 'conversation_request' group='conversation-worker-group-conversation' ...
 ```
 
-`/actuator/health`(포트 8003)은 llama-server가 살아있어야 200을 반환한다.
+`/actuator/health`(포트 8003)은 vllm이 살아있어야 200을 반환한다.
 죽으면 503 → orchestrator가 Pod 재시작.
 
 ## 트러블슈팅 (speech-worker 문서에 없는 것만)
 
-- **`FileNotFoundError: GEMMA_MODEL_PATH does not exist: /models/gemma/model.gguf`**
+- **`FileNotFoundError: GEMMA_MODEL_DIR does not exist: /models/gemma`**
   - 빌드 시점 HF 다운로드 실패. Jenkins 로그에서 `huggingface-cli download` 단계 확인.
   - 99%는 `HF_TOKEN`이 Gemma 라이센스 동의 안 한 계정의 토큰. 위 §A 참조.
 
-- **`TimeoutError: llama-server not ready within 120s`**
-  - GGUF 로딩이 느린 경우. L4 24GB에서 4B Q4는 10~30초가 정상. 30초 넘어가면 GPU 미할당 의심.
-  - RunPod 콘솔에서 Pod의 GPU 표시 확인 — 0이면 `--n-gpu-layers 0`로 CPU 모드 진입했다는 뜻.
+- **`TimeoutError: vllm not ready within 300s`**
+  - vLLM cold-start가 느린 경우. L4 24GB에서 E4B bf16 + CUDA graph 캡처는 30~60초가 정상.
+    300초 넘어가면 GPU 미할당 또는 OOM 의심.
+  - RunPod 콘솔에서 Pod의 GPU 표시 확인. OOM이면 `VLLM_GPU_MEMORY_UTILIZATION`을 0.85로,
+    또는 `VLLM_MAX_MODEL_LEN`을 4096으로 낮춰 KV cache 예약을 줄인다.
 
 - **tutor 응답 매번 `pipeline failed` 또는 `tutor JSON parse failed`**
   - 모델이 JSON 모드를 못 따라가는 경우. `bareun_conversation.client`는 1회 재시도까지 한다.

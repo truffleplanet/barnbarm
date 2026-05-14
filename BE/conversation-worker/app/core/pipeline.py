@@ -28,18 +28,22 @@ _client: GemmaTutorClient | None = None
 
 
 def _get_client() -> GemmaTutorClient:
-    """Lazily build the OpenAI client. llama-server must be ready before
-    the first call — the lifespan in ``main.py`` guarantees that."""
+    """Lazily build the OpenAI client. vllm must be ready before the
+    first call — the lifespan in ``main.py`` guarantees that."""
     global _client
     if _client is None:
-        base_url = f"http://{settings.llama_server_host}:{settings.llama_server_port}"
+        base_url = f"http://{settings.vllm_server_host}:{settings.vllm_server_port}"
         _client = GemmaTutorClient(
             base_url=base_url,
-            model=settings.llama_model_alias,
+            model=settings.vllm_served_model_name,
             temperature=settings.tutor_temperature,
             max_tokens=settings.tutor_max_tokens,
         )
-        logger.info("GemmaTutorClient bound to %s (model=%s)", base_url, settings.llama_model_alias)
+        logger.info(
+            "GemmaTutorClient bound to %s (model=%s)",
+            base_url,
+            settings.vllm_served_model_name,
+        )
     return _client
 
 

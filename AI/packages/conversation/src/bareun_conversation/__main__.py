@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bareun_conversation")
     p.add_argument("--scenario", default="restaurant", choices=sorted(SCENARIOS.keys()))
     p.add_argument("--base-url", default="http://127.0.0.1:8000")
-    p.add_argument("--model", default="gemma-4-e4b-gguf")
+    p.add_argument("--model", default="gemma-4-e4b")
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--max-tokens", type=int, default=512)
     args = p.parse_args(argv)

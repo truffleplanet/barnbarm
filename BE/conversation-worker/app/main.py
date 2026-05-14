@@ -2,18 +2,16 @@
 
 Mirrors ``BE/speech-worker/app/main.py``. Boots a Kafka consumer behind a
 minimal FastAPI app for orchestrator probes. The extra wrinkle vs.
-speech-worker: this Pod also hosts a ``llama-server`` subprocess that must
-become ready before Kafka starts pulling messages, otherwise the very
-first conversation_request would race the model loader.
+speech-worker: this Pod also hosts a ``vllm`` subprocess that must become
+ready before Kafka starts pulling messages, otherwise the very first
+conversation_request would race the model loader.
 
 Boot order:
-    1. Fork ``llama-server`` (sync) — fast, returns once the process is
-       alive.
+    1. Fork ``vllm serve`` (sync) — returns once the process is alive.
     2. Poll ``/health`` until the model is loaded (async).
     3. Spawn ``run_kafka_worker`` task. Health endpoint flips to UP.
 
-Shutdown reverses: cancel consumer task → stop producer → SIGTERM
-llama-server.
+Shutdown reverses: cancel consumer task → stop producer → SIGTERM vllm.
 """
 
 from __future__ import annotations
@@ -26,7 +24,7 @@ import uvicorn
 from fastapi import FastAPI, Response
 
 from app.config.settings import settings
-from app.core import llama_server
+from app.core import vllm_server
 from app.transports.kafka_worker import run_kafka_worker
 
 logging.basicConfig(
@@ -39,17 +37,17 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting conversation-worker kafka=%s gemma=%s llama=%s:%s",
+        "Starting conversation-worker kafka=%s gemma=%s vllm=%s:%s",
         settings.kafka_bootstrap_servers,
-        settings.gemma_model_path,
-        settings.llama_server_host,
-        settings.llama_server_port,
+        settings.gemma_model_dir,
+        settings.vllm_server_host,
+        settings.vllm_server_port,
     )
-    llama_server.start()
+    vllm_server.start()
     try:
-        await llama_server.wait_until_ready()
+        await vllm_server.wait_until_ready()
     except Exception:
-        llama_server.stop()
+        vllm_server.stop()
         raise
 
     task = asyncio.create_task(run_kafka_worker())
@@ -58,7 +56,7 @@ async def lifespan(_: FastAPI):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        llama_server.stop()
+        vllm_server.stop()
         logger.info("conversation-worker stopped")
 
 
@@ -67,13 +65,13 @@ app = FastAPI(title="conversation-worker", version="0.1.0", lifespan=lifespan)
 
 @app.get("/actuator/health")
 async def health() -> Response:
-    # Only report UP when llama-server is still alive. If it died after
-    # boot the Pod should be considered unhealthy so the orchestrator
-    # restarts it rather than silently dropping conversation traffic.
-    if llama_server.is_alive():
+    # Only report UP when vllm is still alive. If it died after boot the
+    # Pod should be considered unhealthy so the orchestrator restarts it
+    # rather than silently dropping conversation traffic.
+    if vllm_server.is_alive():
         return Response(content='{"status":"UP"}', media_type="application/json")
     return Response(
-        content='{"status":"DOWN","reason":"llama-server not running"}',
+        content='{"status":"DOWN","reason":"vllm not running"}',
         media_type="application/json",
         status_code=503,
     )
