@@ -5,7 +5,11 @@ import { RotateCw } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
-import { type ConversationAnalysisCompletedResult, pollConversationAnalysis, requestConversationAnalysis } from "@/features/conversation/api/conversation-analysis-api";
+import {
+    type ConversationAnalysisCompletedResult,
+    pollConversationAnalysis,
+    requestConversationAnalysis,
+} from "@/features/conversation/api/conversation-analysis-api";
 import { createNextConversation } from "@/features/conversation/api/create-next-conversation-api";
 import { createConversationSession } from "@/features/conversation/api/create-conversation-api";
 import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
@@ -33,55 +37,6 @@ type ScenarioItem = ScenarioTemplate & {
 };
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
-const TEMP_USE_MOCK_CONVERSATION_RESULT = false;
-
-const MOCK_CONVERSATION_ANALYSIS_RESULT: ConversationAnalysisCompletedResult = {
-    status: "DONE",
-    userAnswer: "아이씨 아메리카노 한 잔이예요",
-    contextEvaluation: {
-        score: 44,
-        grade: "나쁨",
-        feedback: "이 상황에서는 좀 더 정중한 표현을 사용해보세요.",
-    },
-    pronunciationEvaluation: {
-        wordResults: [
-            {
-                original: "아이씨",
-                standardPronunciation: "아이씨",
-                userPronunciation: "아이씨",
-                isCorrect: true,
-                feedback: [],
-            },
-            {
-                original: "아메리카노",
-                standardPronunciation: "아메리카노",
-                userPronunciation: "아메리카노",
-                isCorrect: false,
-                feedback: [
-                    {
-                        type: "경음화",
-                        content: "앞 음절 받침 영향으로 된소리로 발음해야 합니다.",
-                    },
-                ],
-            },
-            {
-                original: "한",
-                standardPronunciation: "한",
-                userPronunciation: "한",
-                isCorrect: true,
-                feedback: [],
-            },
-            {
-                original: "잔이예요",
-                standardPronunciation: "자니예요",
-                userPronunciation: "잔이예요",
-                isCorrect: true,
-                feedback: [],
-            },
-        ],
-    },
-    nextQuestion: "아메리카노를 주문한 뒤 가격을 물어보는 상황입니다. 어떻게 말할까요?",
-};
 
 const groups: ScenarioTemplate[] = [
     { groupId: "shopping", groupLabel: "SHOPPING", title: "쇼핑/구매", description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다." },
@@ -123,13 +78,6 @@ function getPronunciationGrade(wordResults: PronunciationResultItem[]): Feedback
     return "중간";
 }
 
-function getPronunciationSummary(wordResults: PronunciationResultItem[]) {
-    if (wordResults.length === 0) return "발음 분석 결과가 아직 충분하지 않아요.";
-    const incorrectItem = wordResults.find((item) => !item.isCorrect);
-    if (!incorrectItem) return "전체적으로 발음이 정확하고 자연스럽습니다.";
-    return incorrectItem.feedback[0]?.content ?? "일부 단어의 발음을 다시 점검해 보세요.";
-}
-
 export default function ConversationPage() {
     const [view, setView] = useState<ViewState>("group");
     const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null);
@@ -160,6 +108,7 @@ export default function ConversationPage() {
     const pronunciationResults = analysisResult?.pronunciationEvaluation.wordResults ?? [];
     const contextGrade = analysisResult?.contextEvaluation.grade ?? "중간";
     const pronunciationGrade = useMemo(() => getPronunciationGrade(pronunciationResults), [pronunciationResults]);
+
     const resetEvaluationState = () => {
         setEvaluationError("");
         setEvaluationStatusText("");
@@ -236,7 +185,6 @@ export default function ConversationPage() {
         if (!selectedScenario || !analysisResult?.nextQuestion) return;
 
         setIsFetchingScenario(true);
-
         try {
             const response = await createNextConversation({
                 sessionId: selectedScenario.sessionId,
@@ -272,13 +220,12 @@ export default function ConversationPage() {
         setEvaluationStatusText("회화 분석을 요청하고 있어요.");
 
         try {
-            if (TEMP_USE_MOCK_CONVERSATION_RESULT) {
-                await new Promise((resolve) => window.setTimeout(resolve, 600));
-                await applyAnalysisResult(MOCK_CONVERSATION_ANALYSIS_RESULT);
-                return;
-            }
-
-            const requestResponse = await requestConversationAnalysis(selectedScenario.sessionId, recordedAudioBlob, recordedFileLabel, nextQuestionForRequest ?? undefined);
+            const requestResponse = await requestConversationAnalysis(
+                selectedScenario.sessionId,
+                recordedAudioBlob,
+                recordedFileLabel,
+                nextQuestionForRequest ?? undefined,
+            );
             setEvaluationStatusText("회화 분석 결과를 불러오고 있어요.");
 
             const finalResult = await pollConversationAnalysis(requestResponse.jobId, {
@@ -289,13 +236,9 @@ export default function ConversationPage() {
 
             await applyAnalysisResult(finalResult);
         } catch (error) {
-            if (TEMP_USE_MOCK_CONVERSATION_RESULT) {
-                await applyAnalysisResult(MOCK_CONVERSATION_ANALYSIS_RESULT);
-            } else {
-                const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
-                setEvaluationError(message);
-                setIsShowingEvaluationComplete(false);
-            }
+            const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
+            setEvaluationError(message);
+            setIsShowingEvaluationComplete(false);
         } finally {
             setIsEvaluating(false);
         }
@@ -311,7 +254,9 @@ export default function ConversationPage() {
                         <div className="space-y-3 text-center">
                             <p className="text-sm font-medium text-[var(--color-brown-300)]">실전 회화</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">상황별 회화를 선택해 보세요</h1>
-                            <p className="mx-auto max-w-3xl text-sm leading-7 text-[var(--color-text-secondary)]">카테고리를 선택하면 해당 회화 질문을 서버에서 바로 받아와 연습할 수 있습니다.</p>
+                            <p className="mx-auto max-w-3xl text-sm leading-7 text-[var(--color-text-secondary)]">
+                                카테고리를 선택하면 해당 회화 질문을 서버에서 바로 받아와 연습할 수 있습니다.
+                            </p>
                         </div>
 
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -352,7 +297,7 @@ export default function ConversationPage() {
                                     <RotateCw className={`h-4 w-4 ${isFetchingScenario ? "animate-spin" : ""}`} />
                                 </Button>
                             </div>
-                            <p className="mt-4 text-2xl font-bold font-pretendard leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
+                            <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
                         </div>
 
                         <div className="min-h-[420px]">
