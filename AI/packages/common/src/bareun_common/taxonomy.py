@@ -22,11 +22,16 @@ TAXONOMY_VERSION: Final[str] = "v0"
 
 
 class L1(StrEnum):
-    """Learner's first language. Prefix of every `L1Signature` member."""
+    """Learner's first language. Prefix of every `L1Signature` member.
 
-    ZH = "ZH"  # Mandarin Chinese
-    JA = "JA"  # Japanese
-    VI = "VI"  # Vietnamese
+    Values mirror BE's `NationalCode` enum names so the wire payload from
+    api-gateway → ai-service → Kafka can be passed through without
+    translation. Member identifiers (ZH/JA/VI) stay short for in-tree use.
+    """
+
+    ZH = "CHINA"      # Mandarin Chinese
+    JA = "JAPAN"      # Japanese
+    VI = "VIETNAM"    # Vietnamese
 
 
 # ---------- Part 0. Reading performance vs. valid attempt ----------
@@ -158,9 +163,9 @@ class VowelSubdomain(StrEnum):
 class L1Signature(StrEnum):
     """L1-specific error patterns at high fossilization risk.
 
-    Member name is `<L1>_<PATTERN>`; the value is identical. The `l1`
-    property exposes the prefix as an `L1` enum so it can be compared
-    against `user.l1` directly.
+    Member name is `<L1>_<PATTERN>`; the value is identical. The prefix
+    (`ZH`/`JA`/`VI`) is the `L1` *member name*, not its serialized value
+    (which mirrors BE's NationalCode: `CHINA`/`JAPAN`/`VIETNAM`).
     """
 
     # Mandarin (7)
@@ -194,4 +199,4 @@ class L1Signature(StrEnum):
 
     @property
     def l1(self) -> L1:
-        return L1(self.value.split("_", 1)[0])
+        return L1[self.value.split("_", 1)[0]]
