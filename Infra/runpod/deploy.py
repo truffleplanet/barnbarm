@@ -50,7 +50,9 @@ logger = logging.getLogger("runpod-deploy")
 
 
 DEFAULTS = {
-    "POD_NAME": "bareun-ai-worker",
+    # POD_NAME 기본값은 speech-worker. conversation-worker stage는
+    # Jenkinsfile에서 POD_NAME=bareun-conversation-worker 로 export해 override.
+    "POD_NAME": "bareun-speech-worker",
     "POD_GPU_TYPE": "NVIDIA L4",
     # SECURE = RunPod 데이터센터 (24/7 SLA, ~$0.80/hr L4).
     # COMMUNITY = 개인 호스트 풀 (저렴 ~$0.43/hr, 가용성 변동 큼).
@@ -59,7 +61,7 @@ DEFAULTS = {
     "POD_CONTAINER_DISK_GB": "20",
     "POD_VOLUME_GB": "0",
     "MODEL_DEVICE": "auto",
-    "SURFACE_POLICY": "l1_only",
+    "SURFACE_POLICY": "l1_plus_process",
     # 운영 시간 (KST). cron은 이 값과 일치하게 잡아둘 것.
     "OPERATING_HOUR_START": "9",
     "OPERATING_HOUR_END": "19",

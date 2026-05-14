@@ -49,9 +49,9 @@ Kafka 토픽 `speech_response` 페이로드 (현 mock과 동일):
 
 ## 어댑터 인터페이스 (구현 완료, `AI/Feat/113-Integration`)
 
-**실제 위치**: [BE/ai-worker/app/adapters/feedback_adapter.py](../../BE/ai-worker/app/adapters/feedback_adapter.py)
-+ [BE/ai-worker/app/adapters/labels.py](../../BE/ai-worker/app/adapters/labels.py).
-어댑터는 응답을 발행하는 worker 쪽에 두는 게 자연스럽다는 판단으로 ai-service가 아닌 ai-worker에 배치 (변경 사유: ai-service는 producer/consumer 라우팅만 담당, 변환은 worker의 책임).
+**실제 위치**: [BE/speech-worker/app/adapters/feedback_adapter.py](../../BE/speech-worker/app/adapters/feedback_adapter.py)
++ [BE/speech-worker/app/adapters/labels.py](../../BE/speech-worker/app/adapters/labels.py).
+어댑터는 응답을 발행하는 worker 쪽에 두는 게 자연스럽다는 판단으로 ai-service가 아닌 speech-worker에 배치 (변경 사유: ai-service는 producer/consumer 라우팅만 담당, 변환은 worker의 책임).
 
 ```python
 # 시그니처
@@ -182,7 +182,7 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 | 음성 → 음소 진단 (`DiagnosedError`) | [bareun_scoring.diagnosis](../packages/scoring/src/bareun_scoring/diagnosis.py) | 변경 없음 |
 | L1 시그니처 attach (`tags.l1_signature`) | [bareun_feedback.l1_signatures.attach_l1_signatures](../packages/feedback/src/bareun_feedback/l1_signatures.py) | 변경 없음 |
 | 한국어 메시지/하이라이트/드릴 (`FeedbackResult`) | [bareun_feedback.builder.build_feedback](../packages/feedback/src/bareun_feedback/builder.py) | 변경 없음 |
-| **`FeedbackResult` → `wordResults` 변환** | **[BE/ai-worker/app/adapters/feedback_adapter.py](../../BE/ai-worker/app/adapters/feedback_adapter.py)** | type 라벨 룩업 + word span 매핑. 구현 완료 |
+| **`FeedbackResult` → `wordResults` 변환** | **[BE/speech-worker/app/adapters/feedback_adapter.py](../../BE/speech-worker/app/adapters/feedback_adapter.py)** | type 라벨 룩업 + word span 매핑. 구현 완료 |
 | Kafka publish | [BE/ai-service/app/kafka/producer.py](../../BE/ai-service/app/kafka/producer.py) | 변경 없음 |
 | FE / core-service 처리 | 기존 코드 무수정 | wordResults 컨트랙트가 동일하기 때문 |
 
@@ -192,14 +192,14 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 
 | 항목 | 상태 |
 |---|---|
-| 어댑터 + 라벨 룩업 구현 (`BE/ai-worker/app/adapters/`) | ✅ |
+| 어댑터 + 라벨 룩업 구현 (`BE/speech-worker/app/adapters/`) | ✅ |
 | Worker 코어 파이프라인 — G2P → ASR → Scoring → L1 attach → Feedback → 어댑터 | ✅ |
 | 모델 싱글톤 로더 (lazy, 컨테이너 1회 로드) | ✅ |
 | Kafka transport (mock-ai-worker 패턴 1:1 대체) | ✅ |
 | HTTP transport (Serverless 가능성 열어두기, placeholder) | ✅ |
 | Transport-agnostic 코어 구조 (Kafka/HTTP/RunPod handler 재사용) | ✅ |
 | mock-ai-worker `MOCK_SPEECH_ENABLED` / `MOCK_CONVERSATION_ENABLED` 토글 | ✅ |
-| docker-compose.local.yaml에 ai-worker 서비스 추가 | ✅ |
+| docker-compose.local.yaml에 speech-worker 서비스 추가 | ✅ |
 | In-process E2E smoke (실 wav + 실 ASR + adapter) | ✅ — 12 words, ~5s CPU |
 | 도커 컨테이너 E2E (compose up) | ⏸ — 사용자 환경에서 확인 필요 (이 워크트리에 docker 없음) |
 | RunPod Pod 이미지 빌드 + 배포 | 후속 (`Infra/Feat/runpod-deploy`) |

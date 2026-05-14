@@ -48,7 +48,7 @@ class GemmaTutorClient:
     def __init__(
         self,
         base_url: str = "http://127.0.0.1:8000",
-        model: str = "gemma-4-e4b-gguf",
+        model: str = "gemma-4-e4b",
         api_key: str = "sk-noop",
         temperature: float = 0.7,
         max_tokens: int = 512,

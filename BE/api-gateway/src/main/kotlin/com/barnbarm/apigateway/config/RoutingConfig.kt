@@ -2,6 +2,7 @@ package com.barnbarm.apigateway.config
 
 import com.barnbarm.apigateway.filter.ATTR_USER_EMAIL
 import com.barnbarm.apigateway.filter.ATTR_USER_ID
+import com.barnbarm.apigateway.filter.ATTR_USER_NATIONAL_CODE
 import com.barnbarm.apigateway.filter.ATTR_USER_ROLE
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions
 import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions
@@ -22,11 +23,15 @@ class RoutingConfig(private val service: ServiceProperties) {
     private fun injectUserHeaders() = Function<ServerRequest, ServerRequest> { req ->
         val userId = req.servletRequest().getAttribute(ATTR_USER_ID) as? String
         if (userId != null) {
-            ServerRequest.from(req)
+            val builder = ServerRequest.from(req)
                 .header(ATTR_USER_ID, userId)
                 .header(ATTR_USER_ROLE, req.servletRequest().getAttribute(ATTR_USER_ROLE) as? String ?: "")
                 .header(ATTR_USER_EMAIL, req.servletRequest().getAttribute(ATTR_USER_EMAIL) as? String ?: "")
-                .build()
+            val nationalCode = req.servletRequest().getAttribute(ATTR_USER_NATIONAL_CODE) as? String
+            if (nationalCode != null) {
+                builder.header(ATTR_USER_NATIONAL_CODE, nationalCode)
+            }
+            builder.build()
         } else {
             req
         }

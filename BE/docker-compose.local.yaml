@@ -95,8 +95,8 @@ services:
     container_name: barnbarm-mock-ai-worker
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      # ai-worker handles speech now; mock keeps conversation until that
-      # path also gets a real worker.
+      # speech-worker handles speech now; mock keeps conversation until
+      # conversation-worker takes over too (MOCK_CONVERSATION_ENABLED=false).
       MOCK_SPEECH_ENABLED: "false"
       MOCK_CONVERSATION_ENABLED: "true"
     ports:
@@ -106,14 +106,13 @@ services:
         condition: service_started
     restart: unless-stopped
 
-  ai-worker:
+  speech-worker:
     build:
       # Build from repo root so AI/packages/ is reachable.
       context: ..
-      dockerfile: BE/ai-worker/Dockerfile
-    container_name: barnbarm-ai-worker
+      dockerfile: BE/speech-worker/Dockerfile
+    container_name: barnbarm-speech-worker
     environment:
-      AI_WORKER_TRANSPORT: kafka
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MODEL_CHECKPOINT_DIR: /models/asr
       MODEL_VOCAB_PATH: /models/vocab.json

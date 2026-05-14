@@ -271,7 +271,7 @@ def main() -> int:
         default="all",
         help="manifest source filter",
     )
-    parser.add_argument("--l1", choices=["ZH", "JA", "VI"], default=None)
+    parser.add_argument("--l1", choices=["CHINA", "JAPAN", "VIETNAM"], default=None)
     parser.add_argument(
         "--surface",
         choices=["l1_only", "l1_plus_process", "all"],

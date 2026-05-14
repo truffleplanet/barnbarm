@@ -24,8 +24,9 @@ class SpeechRequest(BaseModel):
     # Base64-encoded WAV bytes. Producers in ai-service publish to Kafka
     # in this form (see BE/ai-service/app/services/speech_service.py).
     audio: str
-    # Optional learner L1 (one of "VI" / "ZH" / "JA"). When absent we fall
-    # back to settings.default_l1 — None disables L1 attach.
+    # Optional learner L1 — values mirror BE's NationalCode enum names:
+    # "CHINA" / "JAPAN" / "VIETNAM". When absent we fall back to
+    # settings.default_l1 — None disables L1 attach.
     l1: str | None = None
     # Optional analysisType (carried by pronunciation_router but not used
     # by the model). Reserved so adapters can route variants later.

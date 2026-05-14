@@ -67,7 +67,7 @@ async def run_kafka_worker() -> None:
     await consumer.start()
     pending: set[asyncio.Task] = set()
     logger.info(
-        "ai-worker (kafka) consuming '%s' group='%s' bootstrap=%s",
+        "speech-worker (kafka) consuming '%s' group='%s' bootstrap=%s",
         settings.kafka_speech_request_topic,
         f"{settings.kafka_group_id}-speech",
         settings.kafka_bootstrap_servers,
@@ -85,4 +85,4 @@ async def run_kafka_worker() -> None:
         await asyncio.gather(*pending, return_exceptions=True)
         await consumer.stop()
         await stop_producer()
-        logger.info("ai-worker (kafka) stopped")
+        logger.info("speech-worker (kafka) stopped")

@@ -157,19 +157,21 @@ credentials:
               fileName: ".env"
               secretBytes: "${DEPLOY_ENV_MONITORING_B64}"
 
-          # ai-worker .env 파일 (RunPod Pod 배포용)
-          # HF_TOKEN, RUNPOD_API_KEY, KAFKA_BOOTSTRAP_SERVERS, POD_* 포함
+          # RunPod 워커 공유 .env 파일 (speech-worker + conversation-worker 둘 다 사용)
+          # 공통 자격(RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS)과
+          # 선택적 HF_GEMMA_* 빌드 인자 포함. Pod별로 다른 POD_NAME /
+          # POD_CONTAINER_DISK_GB 는 Jenkinsfile stage가 export.
           - file:
-              id: "deploy_env_ai_worker"
-              description: ".env for ai-worker (RunPod Pod rotate via Infra/runpod/deploy.py)"
+              id: "deploy_env_runpod"
+              description: ".env for RunPod workers (speech + conversation), rotated via Infra/runpod/deploy.py"
               fileName: ".env"
-              secretBytes: "${DEPLOY_ENV_AI_WORKER_B64}"
+              secretBytes: "${DEPLOY_ENV_RUNPOD_B64}"
 
-          # Docker Hub credentials (ai-worker 이미지 push용)
+          # Docker Hub credentials (speech-worker / conversation-worker 이미지 push 공통)
           - usernamePassword:
               scope: GLOBAL
               id: "dockerhub-credentials"
-              description: "Docker Hub user + PAT for ai-worker image push"
+              description: "Docker Hub user + PAT for worker image push"
               username: "${DOCKERHUB_USERNAME}"
               password: "${DOCKERHUB_PASSWORD}"
 

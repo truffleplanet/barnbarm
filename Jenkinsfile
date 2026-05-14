@@ -142,7 +142,7 @@ pipeline {
                     }
                 }
 
-                // Build the RunPod-hosted ai-worker image, push to Docker Hub,
+                // Build the RunPod-hosted worker images, push to Docker Hub,
                 // then call Infra/runpod/deploy.py via RunPod SDK to rotate
                 // the Pod (idempotent: no-op if image tag unchanged, otherwise
                 // stop + terminate + create new). The Pod itself has no Jenkins
@@ -152,11 +152,15 @@ pipeline {
                 // stages: one `deploy_env_*` file credential per service holds
                 // the .env. Docker Hub stays as a separate usernamePassword
                 // because Jenkins has first-class handling for that type.
-                stage('CD - Build & Deploy (ai-worker)') {
+                // speech-worker Pod: wav2vec2 phoneme ASR + scoring + feedback.
+                // Pod 식별값(POD_NAME, POD_CONTAINER_DISK_GB)은 stage가 직접 export,
+                // 공통 자격(RUNPOD_API_KEY/HF_TOKEN/KAFKA_BOOTSTRAP_SERVERS)은
+                // 공유 file credential `deploy_env_runpod`에서.
+                stage('CD - Build & Deploy (speech-worker)') {
                     agent { label 'ec2-agent' }
                     steps {
                         withCredentials([
-                            file(credentialsId: 'deploy_env_ai_worker', variable: 'ENV_FILE'),
+                            file(credentialsId: 'deploy_env_runpod', variable: 'ENV_FILE'),
                             usernamePassword(
                                 credentialsId: 'dockerhub-credentials',
                                 usernameVariable: 'DH_USER',
@@ -169,16 +173,16 @@ pipeline {
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
                                 git pull origin develop
 
-                                # ENV_FILE supplies HF_TOKEN, RUNPOD_API_KEY,
-                                # KAFKA_BOOTSTRAP_SERVERS, plus any Pod tuning
-                                # knobs documented in Infra/runpod/.env.example.
-                                # `set -a` exports every assignment to the
-                                # subshells below (docker build / python).
+                                # 공유 .env: RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS
+                                # (+ 선택적 HF_GEMMA_*; speech 빌드는 무시).
                                 set -a
                                 . "$ENV_FILE"
+                                # Pod 식별값은 stage 고유. .env에 두면 두 stage가 충돌.
+                                POD_NAME=bareun-speech-worker
+                                POD_CONTAINER_DISK_GB=20
                                 set +a
 
-                                IMAGE=$DH_USER/bareun-ai-worker
+                                IMAGE=$DH_USER/bareun-speech-worker
                                 IMAGE_TAG=$IMAGE:$GIT_COMMIT
 
                                 # ---- build + push ----
@@ -187,7 +191,7 @@ pipeline {
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
-                                    -f BE/ai-worker/Dockerfile \
+                                    -f BE/speech-worker/Dockerfile \
                                     .
                                 docker push "$IMAGE_TAG"
                                 docker push "$IMAGE:latest"
@@ -195,9 +199,7 @@ pipeline {
 
                                 # ---- rotate RunPod Pod via SDK ----
                                 # `--respect-hours`로 운영 시간(KST 9~19) 외에
-                                # Pod이 없으면 생성 건너뜀. 다음 아침 cron이
-                                # control.sh start로 :latest를 받아 띄움.
-                                # 이미 Pod이 떠 있으면 hours 무관하게 rotate.
+                                # Pod이 없으면 생성 건너뜀.
                                 cd Infra/runpod
                                 python3 -m venv .venv
                                 . .venv/bin/activate
@@ -208,9 +210,66 @@ pipeline {
                             '''
                         }
                     }
-                    post {
-                        always {
-                            sh 'rm -f /tmp/ai_worker_env'
+                }
+
+                // conversation-worker Pod: llama.cpp + Gemma 4 E4B GGUF.
+                // 같은 공유 .env를 사용하지만 POD_NAME / 디스크 크기 / Gemma 빌드
+                // 인자를 stage가 직접 셋팅하므로 speech Pod과 분리됨.
+                stage('CD - Build & Deploy (conversation-worker)') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        withCredentials([
+                            file(credentialsId: 'deploy_env_runpod', variable: 'ENV_FILE'),
+                            usernamePassword(
+                                credentialsId: 'dockerhub-credentials',
+                                usernameVariable: 'DH_USER',
+                                passwordVariable: 'DH_PASS'
+                            ),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ubuntu/deploy/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git pull origin develop
+
+                                set -a
+                                . "$ENV_FILE"
+                                # Pod 식별값 — speech stage와 다른 값.
+                                POD_NAME=bareun-conversation-worker
+                                # llama.cpp:server-cuda(~3GB) + deps(~500MB) + GGUF(~4GB).
+                                POD_CONTAINER_DISK_GB=30
+                                set +a
+
+                                IMAGE=$DH_USER/bareun-conversation-worker
+                                IMAGE_TAG=$IMAGE:$GIT_COMMIT
+
+                                # ---- build + push ----
+                                echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                                docker build \
+                                    --build-arg HF_TOKEN="$HF_TOKEN" \
+                                    --build-arg HF_GEMMA_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B}" \
+                                    --build-arg HF_GEMMA_FILE="${HF_GEMMA_FILE:-gemma-4-e4b.gguf}" \
+                                    --build-arg HF_REVISION="${HF_REVISION:-main}" \
+                                    -t "$IMAGE_TAG" \
+                                    -t "$IMAGE:latest" \
+                                    -f BE/conversation-worker/Dockerfile \
+                                    .
+                                docker push "$IMAGE_TAG"
+                                docker push "$IMAGE:latest"
+                                docker logout
+
+                                # ---- rotate RunPod Pod via SDK ----
+                                # POD_NAME=bareun-conversation-worker 로 export됐기 때문에
+                                # 같은 deploy.py가 conversation Pod만 rotate. speech Pod은
+                                # 다른 이름으로 살아있음.
+                                cd Infra/runpod
+                                python3 -m venv .venv
+                                . .venv/bin/activate
+                                pip install --quiet runpod
+                                python deploy.py create \
+                                    --image "$IMAGE_TAG" \
+                                    --respect-hours
+                            '''
                         }
                     }
                 }

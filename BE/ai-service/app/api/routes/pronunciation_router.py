@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Header, UploadFile
 
 from app.common.responses import ApiResponse, SuccessResponse
 from app.models.records import CreateRecordResult, RecordStatusResult
@@ -54,10 +54,13 @@ async def create_pronunciation_record(
             media_type="audio/wav",
         ),
     ],
+    x_user_national_code: Annotated[str | None, Header(alias="X-User-NationalCode")] = None,
 ) -> SuccessResponse[CreateRecordResult]:
     audio_bytes = await audio.read()
     processed_audio = preprocess_audio(audio_bytes)
-    job_id = await submit_pronunciation_job(inputText, analysisType, processed_audio)
+    job_id = await submit_pronunciation_job(
+        inputText, analysisType, processed_audio, l1=x_user_national_code
+    )
     return ApiResponse.ok(CreateRecordResult(jobId=job_id))
 
 
