@@ -194,11 +194,17 @@ pipeline {
                                 docker logout
 
                                 # ---- rotate RunPod Pod via SDK ----
+                                # `--respect-hours`로 운영 시간(KST 9~19) 외에
+                                # Pod이 없으면 생성 건너뜀. 다음 아침 cron이
+                                # control.sh start로 :latest를 받아 띄움.
+                                # 이미 Pod이 떠 있으면 hours 무관하게 rotate.
                                 cd Infra/runpod
                                 python3 -m venv .venv
                                 . .venv/bin/activate
                                 pip install --quiet runpod
-                                python deploy.py --image "$IMAGE_TAG"
+                                python deploy.py create \
+                                    --image "$IMAGE_TAG" \
+                                    --respect-hours
                             '''
                         }
                     }

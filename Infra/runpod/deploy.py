@@ -1,48 +1,44 @@
-"""Idempotent RunPod Pod deploy script.
+"""RunPod Pod 운영 스크립트 (subcommand 기반).
 
-Wraps the RunPod SDK so CI can roll a new image without anyone touching
-the RunPod web console. The script is **stateless** — it discovers the
-existing Pod by name rather than carrying a Pod ID file around, so it
-plays nicely with disposable CI agents.
+이 스크립트가 다루는 모든 동작은 idempotent + name-discovery 기반.
+Pod ID 파일을 들고 다니지 않으므로 disposable CI agent / 로컬 어디서나
+같은 결과.
 
-Usage::
+서브커맨드::
 
-    python deploy.py --image <dockerhub>/bareun-ai-worker:<tag>
+    deploy.py create --image <tag> [--respect-hours] [--dry-run]
+        지정한 이미지로 Pod 생성/갱신. Pod 없으면 create, 있고 이미지
+        같으면 no-op, 다르면 stop+terminate+create. CI/CD 메인 경로.
 
-Environment (required):
-    RUNPOD_API_KEY              RunPod API key with Pod write access.
-    KAFKA_BOOTSTRAP_SERVERS     Forwarded into the Pod env so the worker
-                                can reach GCP Kafka.
+    deploy.py stop
+        같은 이름의 Pod을 terminate. 야간 정지 cron이 호출.
 
-Environment (optional):
-    POD_NAME                    Pod name in RunPod, default "bareun-ai-worker".
-    POD_GPU_TYPE                GPU id, default "NVIDIA L4".
-    POD_CLOUD_TYPE              "COMMUNITY" (cheap) | "SECURE", default
-                                "COMMUNITY".
-    POD_CONTAINER_DISK_GB       Container disk size, default 20.
-    POD_VOLUME_GB               Persistent volume size, default 0 (off).
-    MODEL_DEVICE / SURFACE_POLICY / DEFAULT_L1
-                                Pass-through to the worker (see
-                                BE/ai-worker/.env.example).
+    deploy.py status
+        현재 Pod의 desiredStatus / image / GPU 등 한 줄 요약.
 
-Idempotency strategy:
-    1. List Pods, find one matching POD_NAME.
-    2. If found and image identical → exit (no-op).
-    3. If found and image differs → stop+terminate, then create new.
-    4. If not found → create new.
+운영 시간 (terminate↔recreate 패턴):
+    `create --respect-hours`는 운영 시간 외에 **Pod이 없으면** 생성을
+    건너뜀. CI가 야간에 빌드해도 Pod이 생기지 않고, 다음 아침 cron이
+    `:latest`로 자연스럽게 띄움. 이미 Pod이 떠 있으면 hours 체크 없이
+    이미지 rotate (운영 중 갱신은 항상 진행).
 
-The script intentionally treats Pod replacement as the only update path.
-RunPod's update API doesn't change a running container's image; a full
-rotate is the supported pattern.
+환경변수:
+    필수: RUNPOD_API_KEY, KAFKA_BOOTSTRAP_SERVERS (create에서만)
+    선택: POD_NAME / POD_GPU_TYPE / POD_CLOUD_TYPE / POD_CONTAINER_DISK_GB
+          / POD_VOLUME_GB / MODEL_DEVICE / SURFACE_POLICY
+    시간: OPERATING_HOUR_START (기본 9), OPERATING_HOUR_END (기본 19),
+          OPERATING_TZ (기본 Asia/Seoul)
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import logging
 import os
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 import runpod
 
@@ -53,8 +49,6 @@ logging.basicConfig(
 logger = logging.getLogger("runpod-deploy")
 
 
-# Defaults tuned for our workload — see ai-worker DEPLOY.md for the
-# rationale (L4 24GB fits wav2vec2 + 4× concurrency comfortably).
 DEFAULTS = {
     "POD_NAME": "bareun-ai-worker",
     "POD_GPU_TYPE": "NVIDIA L4",
@@ -66,10 +60,15 @@ DEFAULTS = {
     "POD_VOLUME_GB": "0",
     "MODEL_DEVICE": "auto",
     "SURFACE_POLICY": "l1_only",
-    # DEFAULT_L1 intentionally omitted — L1 belongs on the request
-    # payload, not the server. Falling back to a Pod-wide default would
-    # silently apply wrong L1 patterns to every request.
+    # 운영 시간 (KST). cron은 이 값과 일치하게 잡아둘 것.
+    "OPERATING_HOUR_START": "9",
+    "OPERATING_HOUR_END": "19",
+    "OPERATING_TZ": "Asia/Seoul",
+    # DEFAULT_L1 omitted — L1은 요청 페이로드 기준 (단일 출처).
 }
+
+
+# ---------- helpers ----------
 
 
 def _envv(key: str) -> str:
@@ -84,25 +83,28 @@ def _required(key: str) -> str:
     return val
 
 
+def _within_operating_hours() -> bool:
+    """현재 시각이 운영 시간 내인지. 기본 KST 9~19시."""
+    tz = ZoneInfo(_envv("OPERATING_TZ"))
+    now_hour = datetime.datetime.now(tz).hour
+    start = int(_envv("OPERATING_HOUR_START"))
+    end = int(_envv("OPERATING_HOUR_END"))
+    return start <= now_hour < end
+
+
 def _build_pod_env(image: str) -> dict[str, str]:
-    """Env vars injected into the Pod. Kafka bootstrap is the only
-    secret-ish piece — the HF token is already baked into the image so
-    the Pod runs with no HF access at all."""
+    """Pod 컨테이너 안에서 워커가 읽을 env. HF 토큰은 이미 이미지에
+    굽혀 있어 런타임엔 들어가지 않음."""
     return {
-        # Kafka — same value the EC2 ai-service uses for outbound.
         "KAFKA_BOOTSTRAP_SERVERS": _required("KAFKA_BOOTSTRAP_SERVERS"),
-        # Pipeline tuning — see ai-worker .env.example.
         "MODEL_DEVICE": _envv("MODEL_DEVICE"),
         "SURFACE_POLICY": _envv("SURFACE_POLICY"),
-        # Tracing — embed the deployed image tag so logs/metrics carry
-        # the version forward without a separate config push.
+        # 이미지 tag를 env에 박아두면 로그/메트릭에 버전이 묻어 나옴.
         "DEPLOYED_IMAGE": image,
     }
 
 
 def _find_pod_by_name(name: str) -> dict | None:
-    """RunPod SDK's `get_pods()` returns every Pod in the workspace;
-    we filter client-side because the SDK has no name filter."""
     for pod in runpod.get_pods():
         if pod.get("name") == name:
             return pod
@@ -110,8 +112,6 @@ def _find_pod_by_name(name: str) -> dict | None:
 
 
 def _pod_current_image(pod: dict) -> str | None:
-    """Image is buried under a couple of nested keys depending on SDK
-    version; try both shapes."""
     return (
         pod.get("imageName")
         or (pod.get("machine") or {}).get("imageName")
@@ -120,8 +120,8 @@ def _pod_current_image(pod: dict) -> str | None:
 
 
 def _wait_for_terminate(pod_id: str, timeout: int = 120) -> None:
-    """Block until the Pod is fully gone — RunPod sometimes accepts a
-    create call while the old Pod is still tearing down and races."""
+    """terminate 후 SDK가 잠시 동안 같은 Pod을 list에 보여주는 race
+    회피용 polling."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         existing = next(
@@ -133,7 +133,10 @@ def _wait_for_terminate(pod_id: str, timeout: int = 120) -> None:
     logger.warning("pod %s still present after %ds, proceeding anyway", pod_id, timeout)
 
 
-def create_pod(image: str) -> dict:
+# ---------- core actions ----------
+
+
+def _create_pod(image: str) -> dict:
     env = _build_pod_env(image)
     logger.info(
         "creating pod name=%s image=%s gpu=%s cloud=%s",
@@ -150,33 +153,26 @@ def create_pod(image: str) -> dict:
         container_disk_in_gb=int(_envv("POD_CONTAINER_DISK_GB")),
         volume_in_gb=int(_envv("POD_VOLUME_GB")),
         env=env,
-        # Keep ports closed by default — speech traffic comes over Kafka,
-        # not HTTP. /actuator/health is exposed only inside the container.
+        # Kafka 통신만 사용 — HTTP 포트 열지 않음.
         ports="",
     )
     logger.info("pod created id=%s", pod.get("id"))
     return pod
 
 
-def rotate_pod(existing: dict, image: str) -> dict:
+def _rotate_pod(existing: dict, image: str) -> dict:
     pod_id = existing["id"]
     logger.info("rotating pod %s → image=%s", pod_id, image)
     runpod.stop_pod(pod_id)
     runpod.terminate_pod(pod_id)
     _wait_for_terminate(pod_id)
-    return create_pod(image)
+    return _create_pod(image)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--image", required=True, help="full image ref incl. tag")
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="print what would happen without calling RunPod",
-    )
-    args = parser.parse_args()
+# ---------- subcommands ----------
 
+
+def cmd_create(args: argparse.Namespace) -> int:
     runpod.api_key = _required("RUNPOD_API_KEY")
     name = _envv("POD_NAME")
 
@@ -184,7 +180,17 @@ def main() -> int:
     current_image = _pod_current_image(existing) if existing else None
 
     if existing and current_image == args.image:
-        logger.info("pod %s already running image=%s — no-op", existing["id"], args.image)
+        logger.info("pod %s already at image=%s — no-op", existing["id"], args.image)
+        return 0
+
+    if not existing and args.respect_hours and not _within_operating_hours():
+        logger.info(
+            "no pod and outside operating hours (%s-%s %s) — skipping create. "
+            "Next morning's cron will pick up :latest.",
+            _envv("OPERATING_HOUR_START"),
+            _envv("OPERATING_HOUR_END"),
+            _envv("OPERATING_TZ"),
+        )
         return 0
 
     if args.dry_run:
@@ -192,11 +198,7 @@ def main() -> int:
         logger.info("[dry-run] %s pod name=%s image=%s", action, name, args.image)
         return 0
 
-    if existing:
-        pod = rotate_pod(existing, args.image)
-    else:
-        pod = create_pod(args.image)
-
+    pod = _rotate_pod(existing, args.image) if existing else _create_pod(args.image)
     logger.info(
         "deploy complete id=%s name=%s image=%s",
         pod.get("id"),
@@ -204,6 +206,67 @@ def main() -> int:
         args.image,
     )
     return 0
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    runpod.api_key = _required("RUNPOD_API_KEY")
+    name = _envv("POD_NAME")
+    existing = _find_pod_by_name(name)
+    if existing is None:
+        logger.info("no pod with name=%s — nothing to stop", name)
+        return 0
+    pod_id = existing["id"]
+    logger.info("terminating pod %s (name=%s)", pod_id, name)
+    if args.dry_run:
+        logger.info("[dry-run] would terminate %s", pod_id)
+        return 0
+    runpod.stop_pod(pod_id)
+    runpod.terminate_pod(pod_id)
+    _wait_for_terminate(pod_id)
+    logger.info("pod terminated id=%s", pod_id)
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    runpod.api_key = _required("RUNPOD_API_KEY")
+    name = _envv("POD_NAME")
+    existing = _find_pod_by_name(name)
+    if existing is None:
+        print(f"no pod with name={name}")
+        return 0
+    print(
+        f"id={existing.get('id')} "
+        f"name={existing.get('name')} "
+        f"status={existing.get('desiredStatus')} "
+        f"image={_pod_current_image(existing)} "
+        f"gpu={(existing.get('machine') or {}).get('gpuDisplayName') or '?'}"
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="deploy.py")
+    subs = parser.add_subparsers(dest="cmd", required=True)
+
+    p_create = subs.add_parser("create", help="create or rotate the Pod (idempotent)")
+    p_create.add_argument("--image", required=True, help="full image ref incl. tag")
+    p_create.add_argument(
+        "--respect-hours",
+        action="store_true",
+        help="if no Pod exists and outside operating hours, skip creation",
+    )
+    p_create.add_argument("--dry-run", action="store_true")
+    p_create.set_defaults(func=cmd_create)
+
+    p_stop = subs.add_parser("stop", help="terminate the Pod (cron evening / manual)")
+    p_stop.add_argument("--dry-run", action="store_true")
+    p_stop.set_defaults(func=cmd_stop)
+
+    p_status = subs.add_parser("status", help="show current Pod state")
+    p_status.set_defaults(func=cmd_status)
+
+    args = parser.parse_args()
+    return args.func(args)
 
 
 if __name__ == "__main__":

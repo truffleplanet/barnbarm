@@ -106,27 +106,52 @@ develop merge 시 `CD - Build & Deploy (ai-worker)` 스테이지 자동 실행:
 
 develop에 머지 → Jenkins 자동 실행 → Pod 자동 갱신. 콘솔 작업 0번.
 
-### 비용 절감 (stop/start)
+### 비용 절감 운영 — Terminate ↔ Recreate 패턴
 
-야간/주말 등 트래픽 0인 시간엔 Pod stop. 사용 시간엔 start.
+야간/주말 비용 절감을 위해 운영시간 외엔 Pod을 **terminate**(완전 정지)하고, 다음 아침 cron이 새로 **create**한다. Stop/Resume이 아닌 이유: RunPod의 stopped Pod이 며칠 후 resume 실패하는 사례(GPU 재할당 실패, 데이터센터 사정 등)를 회피하기 위함. Recreate는 매번 2~3분 부팅이지만 가용성 측면에서 훨씬 안정적.
+
+#### 수동 조작
+
+`Infra/runpod/control.sh` 한 줄로 모든 조작.
 
 ```bash
-# stop (상태 보존, 빠른 재개)
-python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
-    [runpod.stop_pod(p['id']) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
+cd Infra/runpod
 
-# start
-python -c "import runpod, os; runpod.api_key=os.environ['RUNPOD_API_KEY']; \
-    [runpod.resume_pod(p['id'], gpu_count=1) for p in runpod.get_pods() if p['name']=='bareun-ai-worker']"
+./control.sh status              # 현재 Pod 상태 확인
+./control.sh start               # 지금 즉시 Pod 생성 (`:latest` 사용)
+./control.sh stop                # Pod terminate
+./control.sh start --image truffleplanet/bareun-ai-worker:abc123  # 특정 tag로
 ```
 
-stop 동안 ai-service의 speech_request는 Kafka 큐에 쌓였다가 start 후 자동 소진. **요청 손실 없음**, 대기 시간만 늘어남.
+전제: 같은 디렉토리에 `.env` (`RUNPOD_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`) 또는 셸 export. `python3` + venv면 자동 설치.
 
-Cron 예시 — 매일 22:00 stop, 09:00 start (운영 안정화 후 도입 권장):
+운영자가 수동으로 누르는 `start`는 **운영시간 체크를 안 함** — 운영자 의지를 그대로 따름. 새벽에도 띄울 수 있음.
+
+#### 자동화 (EC2 crontab)
+
 ```cron
-0 22 * * * /path/to/runpod-stop.sh
-0  9 * * * /path/to/runpod-start.sh
+# 평일 9시 start, 19시 stop (KST)
+0  9 * * 1-5 /home/ubuntu/S14P31A302/Infra/runpod/control.sh start >> /var/log/runpod.log 2>&1
+0 19 * * 1-5 /home/ubuntu/S14P31A302/Infra/runpod/control.sh stop  >> /var/log/runpod.log 2>&1
+# 주말 0시에도 stop (혹시 떠있으면)
+0  0 * * 0,6 /home/ubuntu/S14P31A302/Infra/runpod/control.sh stop  >> /var/log/runpod.log 2>&1
 ```
+
+처음 등록 시: `ubuntu` 유저로 `crontab -e`. 로그는 `tail -f /var/log/runpod.log`로 모니터링.
+
+#### CI/CD와의 정합성
+
+`Jenkinsfile`의 ai-worker 스테이지는 `deploy.py create --respect-hours`를 호출:
+
+- **이미 Pod이 떠 있으면** (운영시간 내): 이미지 rotate (다운타임 ~30~60초)
+- **Pod이 없고 운영시간 외**: 이미지만 Docker Hub에 push하고 **Pod 생성은 건너뜀**. 다음 아침 9시 cron이 `:latest`로 자동으로 새 이미지를 받아 띄움.
+- **Pod이 없고 운영시간 내**: 즉시 새 Pod 생성
+
+야간 머지가 cron schedule을 침범하지 않음.
+
+#### Stop 동안 트래픽
+
+ai-service의 speech_request는 Kafka 큐에 쌓였다가 다음날 9시 Pod 시작 후 자동 소진. **요청 손실 0**. Kafka retention (기본 7일) 안에 들어오면 됨.
 
 ### Pod 로그 확인
 
@@ -178,6 +203,12 @@ RunPod 콘솔 → Pod 클릭 → Logs 탭. 실시간 tail / 검색.
 
 - **`deploy.py` 가 rotate 후 새 Pod가 즉시 healthy 안 됨**
   - 모델 굽힌 이미지라 첫 ASR 호출 시 transformers init + CUDA warmup ~10초. 정상.
+
+- **콘솔에서 stop된 Pod이 resume 안 됨 (며칠 후)**
+  - GPU 가용성 문제 or 데이터센터에서 stopped Pod이 evict됨. 정상이며, 본 운영 패턴(terminate↔recreate)이 이 문제를 회피하기 위해 채택됨. 콘솔에서 stop된 Pod을 terminate한 후 `./control.sh start` 호출 → 새 Pod 생성. 동작 무관.
+
+- **cron이 안 도는 듯**
+  - `tail /var/log/runpod.log` 확인. cron이 실행은 했는데 실패한다면 보통 `.env` 미발견 또는 `RUNPOD_API_KEY` 미설정. `Infra/runpod/.env`가 EC2 deploy 디렉토리에 있는지 확인. 또는 cron 환경엔 PATH가 좁아 `python3` 못 찾으면 절대 경로(`/usr/bin/python3`) 명시.
 
 ## 후속 작업 시점
 
