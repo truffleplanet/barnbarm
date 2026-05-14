@@ -12,16 +12,17 @@ type ConversationAnalyzeErrorStatus = "ERROR";
 type ConversationAnalyzeDoneStatus = "DONE";
 
 export type ConversationAnalysisCompletedResult = {
+    status?: "DONE";
     userAnswer: string;
     contextEvaluation: {
         score: number;
-        grade: "좋음" | "중간" | "보완 필요";
+        grade: "좋음" | "중간" | "보완 필요" | "나쁨";
         feedback: string;
     };
     pronunciationEvaluation: {
         wordResults: PronunciationResultItem[];
     };
-    nextQuestion: string;
+    nextQuestion: string | null;
 };
 
 type ConversationAnalyzeResult =
@@ -112,7 +113,7 @@ export async function pollConversationAnalysis(
 
         const doneStatus = getDoneStatus(result);
         if (doneStatus) {
-            throw new Error("회화 분석이 완료되었지만 결과 본문이 없어요. 응답 형식을 확인해 주세요.");
+            throw new Error("회화 분석은 완료됐지만 결과 본문이 없어요. 응답 형식을 확인해 주세요.");
         }
 
         const status = getPendingStatus(result);

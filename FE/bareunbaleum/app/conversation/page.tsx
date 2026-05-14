@@ -1,10 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Lightbulb } from "lucide-react";
-
 import { Header } from "@/components/shared/header";
-import { Mascot } from "@/components/shared/mascot";
 import { Button } from "@/components/ui/button";
 import {
     type ConversationAnalysisCompletedResult,
@@ -18,7 +15,7 @@ import type { PronunciationResultItem } from "@/features/speech/types/pronunciat
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { showErrorToast } from "@/lib/toast";
 
-type FeedbackLevel = "좋음" | "중간" | "보완 필요";
+type FeedbackLevel = "좋음" | "중간" | "보완 필요" | "나쁨";
 type ViewState = "group" | "practice" | "result";
 type ConversationCategory = "SHOPPING" | "EMERGENCY" | "DIRECTIONS" | "TRANSPORTATION" | "MEDICAL" | "ACCOMMODATION" | "BANKING" | "WORK_AND_SCHOOL" | "LEISURE";
 type GroupId = "shopping" | "emergency" | "directions" | "transportation" | "medical" | "accommodation" | "banking" | "work_and_school" | "leisure";
@@ -37,6 +34,55 @@ type ScenarioItem = ScenarioTemplate & {
 };
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
+const TEMP_USE_MOCK_CONVERSATION_RESULT = true;
+
+const MOCK_CONVERSATION_ANALYSIS_RESULT: ConversationAnalysisCompletedResult = {
+    status: "DONE",
+    userAnswer: "아이씨 아메리카노 한 잔이예요",
+    contextEvaluation: {
+        score: 44,
+        grade: "나쁨",
+        feedback: "이 상황에서는 좀 더 정중한 표현을 사용해보세요.",
+    },
+    pronunciationEvaluation: {
+        wordResults: [
+            {
+                original: "아이씨",
+                standardPronunciation: "아이씨",
+                userPronunciation: "아이씨",
+                isCorrect: true,
+                feedback: [],
+            },
+            {
+                original: "아메리카노",
+                standardPronunciation: "아메리카노",
+                userPronunciation: "아메리카노",
+                isCorrect: false,
+                feedback: [
+                    {
+                        type: "경음화",
+                        content: "앞 음절 받침 영향으로 된소리로 발음해야 합니다.",
+                    },
+                ],
+            },
+            {
+                original: "한",
+                standardPronunciation: "한",
+                userPronunciation: "한",
+                isCorrect: true,
+                feedback: [],
+            },
+            {
+                original: "잔이예요",
+                standardPronunciation: "자니예요",
+                userPronunciation: "잔이예요",
+                isCorrect: true,
+                feedback: [],
+            },
+        ],
+    },
+    nextQuestion: null,
+};
 
 const groups: ScenarioTemplate[] = [
     { groupId: "shopping", groupLabel: "SHOPPING", title: "쇼핑/구매", description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다." },
@@ -62,6 +108,7 @@ const levelTone: Record<FeedbackLevel, string> = {
     좋음: "bg-[#e8f6ec] text-[#2f8f4e]",
     중간: "bg-[#fff3df] text-[#c07b1f]",
     "보완 필요": "bg-[#fdeaea] text-[#d45c5c]",
+    나쁨: "bg-[#fdeaea] text-[#d45c5c]",
 };
 
 function createScenarioFromApi(groupId: GroupId, sessionId: number, question: string): ScenarioItem {
@@ -73,7 +120,7 @@ function getPronunciationGrade(wordResults: PronunciationResultItem[]): Feedback
     if (wordResults.length === 0) return "중간";
     const correctCount = wordResults.filter((item) => item.isCorrect).length;
     if (correctCount === wordResults.length) return "좋음";
-    if (correctCount === 0) return "보완 필요";
+    if (correctCount === 0) return "나쁨";
     return "중간";
 }
 
@@ -88,7 +135,6 @@ export default function ConversationPage() {
     const [view, setView] = useState<ViewState>("group");
     const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null);
     const [selectedScenario, setSelectedScenario] = useState<ScenarioItem | null>(null);
-    const [showHint, setShowHint] = useState(false);
     const [isFetchingScenario, setIsFetchingScenario] = useState(false);
     const [isEvaluating, setIsEvaluating] = useState(false);
     const [isShowingEvaluationComplete, setIsShowingEvaluationComplete] = useState(false);
@@ -113,10 +159,8 @@ export default function ConversationPage() {
     } = useAudioRecorder();
 
     const pronunciationResults = analysisResult?.pronunciationEvaluation.wordResults ?? [];
-    const contextGrade = (analysisResult?.contextEvaluation.grade as FeedbackLevel | undefined) ?? "중간";
+    const contextGrade = analysisResult?.contextEvaluation.grade ?? "중간";
     const pronunciationGrade = useMemo(() => getPronunciationGrade(pronunciationResults), [pronunciationResults]);
-    const pronunciationSummary = useMemo(() => getPronunciationSummary(pronunciationResults), [pronunciationResults]);
-
     const resetEvaluationState = () => {
         setEvaluationError("");
         setEvaluationStatusText("");
@@ -126,15 +170,24 @@ export default function ConversationPage() {
     };
 
     const resetPracticeUi = () => {
-        setShowHint(false);
         resetRecorder();
         resetEvaluationState();
     };
 
+    const applyAnalysisResult = async (result: ConversationAnalysisCompletedResult) => {
+        setEvaluationStatusText("회화 분석이 완료됐어요.");
+        setIsShowingEvaluationComplete(true);
+        await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
+
+        handleConfirmRecording();
+        setAnalysisResult(result);
+        setNextQuestionForRequest(result.nextQuestion);
+        setIsShowingEvaluationComplete(false);
+        setView("result");
+    };
+
     const getEvaluationStatusText = (status: string) => {
-        if (status === "TRANSCRIBING") return "회화 답변을 텍스트로 정리하고 있어요.";
-        if (status === "EVALUATING") return "발음과 맥락을 평가하고 있어요.";
-        if (status === "DONE") return "회화 분석이 완료됐어요.";
+        if (status === "PENDING") return "회화 분석을 진행하고 있어요.";
         return "회화 분석 결과를 불러오고 있어요.";
     };
 
@@ -170,7 +223,6 @@ export default function ConversationPage() {
     const handleRetry = () => {
         handleRetryRecording();
         resetEvaluationState();
-        setShowHint(false);
         setView("practice");
     };
 
@@ -186,7 +238,6 @@ export default function ConversationPage() {
         setSelectedScenario({ ...selectedScenario, prompt: analysisResult.nextQuestion });
         handleRetryRecording();
         resetEvaluationState();
-        setShowHint(false);
         setView("practice");
     };
 
@@ -203,6 +254,12 @@ export default function ConversationPage() {
         setEvaluationStatusText("회화 분석을 요청하고 있어요.");
 
         try {
+            if (TEMP_USE_MOCK_CONVERSATION_RESULT) {
+                await new Promise((resolve) => window.setTimeout(resolve, 600));
+                await applyAnalysisResult(MOCK_CONVERSATION_ANALYSIS_RESULT);
+                return;
+            }
+
             const requestResponse = await requestConversationAnalysis(
                 selectedScenario.sessionId,
                 recordedAudioBlob,
@@ -217,19 +274,15 @@ export default function ConversationPage() {
                 },
             });
 
-            setEvaluationStatusText("회화 분석이 완료됐어요.");
-            setIsShowingEvaluationComplete(true);
-            await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
-
-            handleConfirmRecording();
-            setAnalysisResult(finalResult);
-            setNextQuestionForRequest(finalResult.nextQuestion);
-            setIsShowingEvaluationComplete(false);
-            setView("result");
+            await applyAnalysisResult(finalResult);
         } catch (error) {
-            const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
-            setEvaluationError(message);
-            setIsShowingEvaluationComplete(false);
+            if (TEMP_USE_MOCK_CONVERSATION_RESULT) {
+                await applyAnalysisResult(MOCK_CONVERSATION_ANALYSIS_RESULT);
+            } else {
+                const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
+                setEvaluationError(message);
+                setIsShowingEvaluationComplete(false);
+            }
         } finally {
             setIsEvaluating(false);
         }
@@ -290,13 +343,7 @@ export default function ConversationPage() {
                             <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
                         </div>
 
-                        <div className="grid min-h-[420px] gap-6 md:grid-cols-[0.9fr_1.1fr]">
-                            <div className="flex flex-col items-center justify-end rounded-[28px] bg-[var(--color-primary-100)] px-8 py-10">
-                                <div className="rounded-[24px] bg-transparent px-4 py-2">
-                                    <Mascot mood="encouraging" size="lg" className="scale-[1.2]" />
-                                </div>
-                            </div>
-
+                        <div className="min-h-[420px]">
                             <SpeechRecordingPanel
                                 hasRecorded={hasRecorded}
                                 isEvaluating={isEvaluating}
@@ -331,43 +378,38 @@ export default function ConversationPage() {
                             <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
                         </div>
 
-                        <div className="grid gap-6 md:grid-cols-[0.9fr_1.1fr]">
-                            <div className="flex flex-col items-center justify-end rounded-[28px] bg-[var(--color-primary-100)] px-8 py-10 text-center">
-                                <Mascot mood="happy" size="lg" className="scale-[1.2]" />
-                                <div className="mt-8 flex flex-wrap justify-center gap-3">
+                        <div className="grid gap-6 md:grid-cols-2">
+                            <section className="space-y-5 rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)] md:p-8">
+                                <div className="flex flex-wrap gap-3">
                                     <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[contextGrade]}`}>맥락 {contextGrade}</span>
-                                    <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[pronunciationGrade]}`}>발음 {pronunciationGrade}</span>
-                                </div>
-                            </div>
-
-                            <div className="space-y-5 rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
-                                <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-6">
-                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">내가 말한 문장</p>
-                                    <p className="mt-3 text-3xl font-bold text-[var(--color-text-primary)]">{analysisResult.userAnswer}</p>
                                 </div>
 
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
-                                        <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 점수</p>
-                                        <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.contextEvaluation.score}점</p>
-                                    </div>
-                                    <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
-                                        <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음 요약</p>
-                                        <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{pronunciationGrade}</p>
-                                    </div>
+                                <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
+                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 점수</p>
+                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.contextEvaluation.score}점</p>
                                 </div>
 
                                 <div className="rounded-[24px] border-l-4 border-[var(--color-warning)] bg-[var(--color-warning)]/10 px-6 py-6">
-                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">총평</p>
+                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 총평</p>
                                     <p className="mt-3 text-sm leading-7 text-[var(--color-text-primary)]">{analysisResult.contextEvaluation.feedback}</p>
+                                </div>
 
-                                    <div className="mt-5">
-                                        <Button variant="outline" onClick={() => setShowHint((prev) => !prev)} className="gap-2 border-[var(--color-brown-200)] text-[var(--color-brown-400)]">
-                                            <Lightbulb className="h-4 w-4" />
-                                            발음 팁 보기
-                                        </Button>
-                                        {showHint ? <p className="mt-4 text-sm leading-7 text-[var(--color-text-secondary)]">{pronunciationSummary}</p> : null}
+                                {analysisResult.nextQuestion ? (
+                                    <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-5">
+                                        <p className="text-sm font-medium text-[var(--color-text-secondary)]">다음 질문</p>
+                                        <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.nextQuestion}</p>
                                     </div>
+                                ) : null}
+                            </section>
+
+                            <section className="space-y-5 rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)] md:p-8">
+                                <div className="flex flex-wrap gap-3">
+                                    <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[pronunciationGrade]}`}>발음 {pronunciationGrade}</span>
+                                </div>
+
+                                <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
+                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음 요약</p>
+                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{pronunciationGrade}</p>
                                 </div>
 
                                 {pronunciationResults.length > 0 ? (
@@ -377,27 +419,25 @@ export default function ConversationPage() {
                                     </div>
                                 ) : null}
 
-                                {analysisResult.nextQuestion ? (
-                                    <div className="rounded-[24px] bg-[var(--color-primary-100)] px-6 py-5">
-                                        <p className="text-sm font-medium text-[var(--color-text-secondary)]">다음 질문</p>
-                                        <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.nextQuestion}</p>
-                                    </div>
-                                ) : null}
+                            </section>
+                        </div>
 
-                                <div className="flex flex-wrap gap-3">
-                                    <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
-                                        다시 연습하기
-                                    </Button>
-                                    {analysisResult.nextQuestion ? (
-                                        <Button variant="outline" onClick={handleMoveToNextQuestion} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
-                                            다음 질문으로
-                                        </Button>
-                                    ) : null}
-                                    <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
-                                        처음으로
-                                    </Button>
-                                </div>
-                            </div>
+                        <div className="flex flex-wrap gap-3">
+                            <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
+                                다시 연습하기
+                            </Button>
+                            {analysisResult.nextQuestion ? (
+                                <Button
+                                    variant="outline"
+                                    onClick={handleMoveToNextQuestion}
+                                    className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                                >
+                                    다음 질문으로
+                                </Button>
+                            ) : null}
+                            <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
+                                처음으로
+                            </Button>
                         </div>
                     </section>
                 )}
