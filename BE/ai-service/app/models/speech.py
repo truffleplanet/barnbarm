@@ -47,8 +47,13 @@ class PhonemeResult(BaseModel):
 
     canonical: str
     realized: str | None = None
-    isCorrect: bool
-    syllableIndex: int
+    # ai-service ingests LLM-augmentation inputs that may omit these (e.g. a
+    # WordFeedbackContext built from a partial diagnosis). speech-worker keeps
+    # them required at the producer side; here we default so partial dicts
+    # don't reject. False/0 matches the "error site" usage where most callers
+    # only emit phonemeResults for errors anyway.
+    isCorrect: bool = False
+    syllableIndex: int = 0
     errorForm: str | None = None
     l1Signature: str | None = None
 
