@@ -54,7 +54,7 @@ def build_feedback(
     *,
     errors: list[DiagnosedError],
     input_text: str,
-    surface_policy: SurfacePolicy = "l1_only",
+    surface_policy: SurfacePolicy = "l1_plus_process",
 ) -> FeedbackResult:
     """Render messages, highlights, and drills for one utterance.
 
@@ -69,14 +69,14 @@ def build_feedback(
     ``surface_policy`` controls which diagnoses become user-facing
     feedback — a defense against ASR-noise false positives:
 
-      - ``"l1_only"`` (default, conservative): only errors with a matched
+      - ``"l1_only"`` (conservative): only errors with a matched
         :class:`L1Signature` produce messages/highlights/drills. Native
         FP audit showed the L1 matcher rate (~14%) is far closer to the
         true learner-error floor than the raw ≥1-error rate (~52%).
-      - ``"l1_plus_process"``: also surface :class:`PhonologicalProcess`
-        diagnoses (NASALIZATION/LATERALIZATION/etc.). Useful for
-        practice modes where we want to teach Korean rules even when no
-        L1 signature fires.
+      - ``"l1_plus_process"`` (default, WS1): also surface
+        :class:`PhonologicalProcess` diagnoses (NASALIZATION /
+        LATERALIZATION / ...). LLM 보강 경로가 룰 침묵 시 채워주므로
+        false positive 비용이 낮아진 만큼 default를 한 단계 완화.
       - ``"all"``: surface everything, including generic Domain×Form
         fallbacks. Best for debugging, riskiest for end users.
     """
@@ -120,7 +120,15 @@ def _should_surface(err: DiagnosedError, policy: SurfacePolicy) -> bool:
 
 
 def _render_message(err: DiagnosedError, input_text: str) -> FeedbackMessage | None:
-    """Pick the highest-priority template that fits and fill its slots."""
+    """Pick the highest-priority template that fits and fill its slots.
+
+    The returned FeedbackMessage carries the full diagnosis context
+    (error_form / error_domain / l1_signature / phonological_process /
+    canonical / realized / posterior / syllable_index) so downstream
+    consumers — most notably the LLM augmentation path in
+    BE/ai-service — can branch on classification without re-running
+    diagnosis.
+    """
     template = _pick_template(err.tags)
     if template is None:
         return None
@@ -131,7 +139,18 @@ def _render_message(err: DiagnosedError, input_text: str) -> FeedbackMessage | N
         realized=render_phoneme(err.op.realized),
         syllable=syllable,
     )
-    return FeedbackMessage(text=text, severity=_severity_for(err))
+    return FeedbackMessage(
+        text=text,
+        severity=_severity_for(err),
+        error_form=err.tags.error_form,
+        error_domain=err.tags.error_domain,
+        l1_signature=err.tags.l1_signature,
+        phonological_process=err.tags.phonological_process,
+        canonical=err.op.canon,
+        realized=err.op.realized,
+        posterior=err.asr_posterior,
+        syllable_index=err.canonical_syllable_index,
+    )
 
 
 def _pick_template(tags) -> str | None:

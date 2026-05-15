@@ -192,9 +192,10 @@ RunPod 콘솔 → Pod 클릭 → Logs 탭. 실시간 tail / 검색.
   - 가장 흔한 원인: 오디오 base64 디코딩 실패 (ai-service 측이 wav 아닌 컨테이너로 인코딩) → soundfile 에러.
   - 두 번째: GPU OOM (L4 24GB는 충분하지만 잠재 leak 확인).
 
-- **모든 word가 `(불명확)` + `읽기 오류`**
+- **모든 word가 `userPronunciation=""` + `notice.type="reading_performance"`** (WS1 이후)
   - utterance 가드 트리거. canonical/realized 음소 길이 차이 큼.
   - 마이크 품질 / SNR / 사용자가 다른 문장 읽음 등이 원인. 해결책은 모델/임계값 영역.
+  - WS1 이전 버전이라면 동일 증상이 `userPronunciation="(불명확)"` + `feedback[0].type="읽기 오류"`로 나타남.
 
 - **Jenkins `deploy.py` 에서 `runpod.get_pods()` 가 비어있다는데 콘솔엔 Pod 존재**
   - `RUNPOD_API_KEY`가 다른 workspace 키. 콘솔에서 키 발급 시 올바른 workspace에 있는지 확인.

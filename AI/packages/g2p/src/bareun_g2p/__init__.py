@@ -14,11 +14,14 @@ from bareun_g2p.frontend import (
     to_g2p_result,
 )
 from bareun_g2p.k_sampa import hangul_to_ksampa
+from bareun_g2p.k_sampa_inverse import ksampa_to_hangul, ksampa_to_hangul_candidates
 
 __all__ = [
     "g2pk_phoneme_seq",
     "g2pk_pronunciation",
     "hangul_to_ksampa",
+    "ksampa_to_hangul",
+    "ksampa_to_hangul_candidates",
     "pronunciation_to_jamo",
     "reset_g2pk_cache",
     "to_g2p_result",

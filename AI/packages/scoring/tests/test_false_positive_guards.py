@@ -92,7 +92,8 @@ def test_short_canonical_skipped_with_reason():
 
 def test_large_length_deviation_skipped():
     """canonical 6 vs realized 2 → 67% 차이. reading-performance 의심,
-    per-phoneme 진단보다 'undefined' 응답이 안전."""
+    per-phoneme 진단보다 'undefined' 응답이 안전. 학습자 모드 기본값
+    (MAX_LEN_DEVIATION=1.0)에서는 통과되므로 명시 override로 가드 의도 검증."""
     canon = ["hh", "aa", "nn", "k0", "uu", "k0"]
     real = ["aa", "nn"]
     diag = diagnose_utterance(
@@ -101,6 +102,7 @@ def test_large_length_deviation_skipped():
         realized_timestamps=_ts(real),
         canonical_pronunciation="한국",
         rule_traces=[],
+        max_len_deviation=0.5,
     )
     assert diag.errors == []
     assert diag.skipped_reason is not None
@@ -169,8 +171,14 @@ def test_posterior_attached_to_kept_error():
     assert diag.errors[0].asr_posterior == 0.85
 
 
-def test_default_min_posterior_constant_is_conservative():
-    """The default threshold should err on the side of suppressing
-    diagnoses, not over-firing. Sanity check the constant stays in the
-    range the FP audit calibrated it to (0.5–0.7)."""
-    assert 0.5 <= DEFAULT_MIN_POSTERIOR <= 0.7
+def test_default_min_posterior_constant_is_in_learner_band():
+    """The threshold should stay in the learner-calibrated band.
+
+    WS1 relaxed the constant from the native FP-audit value (0.55) down to
+    the WS6-aligned learner hypothesis (0.35). The acceptable band is
+    0.25–0.45: below 0.25 we re-enable ASR-confusion FPs the gate exists
+    to catch; above 0.45 we silently drop genuine L2 substitutions whose
+    posterior is naturally lower than native-speaker tokens. The WS6
+    sweep report may move the value within this band once empirical data
+    is available; the test exists to catch accidental reversion."""
+    assert 0.25 <= DEFAULT_MIN_POSTERIOR <= 0.45

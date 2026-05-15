@@ -45,6 +45,24 @@ L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
     L1Signature.VI_INITIAL_PLAIN_VOICED: "어두 평음",
     L1Signature.VI_TENSE_CONSONANT_FAILURE: "경음 발음",
     L1Signature.VI_DIPHTHONG_UI_FAILURE: "ㅢ 발음",
+    # WS3 expansion — ZH
+    L1Signature.ZH_CODA_NASAL_MERGE_N_NG: "종성 ㄴ·ㅇ 구분",
+    L1Signature.ZH_LIQUID_NASAL_CONFUSION: "ㄹ·ㄴ 구분",
+    L1Signature.ZH_ASPIRATION_DEFICIT: "격음 발음",
+    L1Signature.ZH_VOWEL_EO_EU_CONFUSION: "ㅓ·ㅡ 구분",
+    L1Signature.ZH_FINAL_STOP_RELEASE: "종성 마무리",
+    # WS3 expansion — JA
+    L1Signature.JA_CODA_NASAL_TO_N: "종성 비음",
+    L1Signature.JA_HEAVY_ASPIRATION: "평음 발음",
+    L1Signature.JA_TENSE_AS_PLAIN: "경음 발음",
+    L1Signature.JA_VOWEL_WI_MERGER: "ㅟ 발음",
+    L1Signature.JA_INITIAL_PLAIN_VOICING: "어두 평음",
+    # WS3 expansion — VI
+    L1Signature.VI_CODA_OBSTRUENT_GLOTTAL: "종성 폐쇄음",
+    L1Signature.VI_ASPIRATION_DEFICIT: "격음 발음",
+    L1Signature.VI_DIPHTHONG_SIMPLIFICATION: "이중모음 활음",
+    L1Signature.VI_SIBILANT_FRICATIVE_FAILURE: "ㅅ 발음",
+    L1Signature.VI_VOWEL_QUALITY_LAX: "모음 또렷이",
 }
 
 

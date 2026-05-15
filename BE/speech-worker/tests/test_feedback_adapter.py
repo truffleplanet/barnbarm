@@ -3,6 +3,12 @@
 These tests exercise the adapter without the ASR model — fixtures are
 built by running G2P + diagnose_utterance + build_feedback directly,
 matching the recorded shape that pipeline.py would hand to the adapter.
+
+WS1 contract additions:
+* "(불명확)" sentinel is gone — see ``test_skipped_reason_no_unclear_label``.
+* userPronunciation is sliced from ``recognized_text`` — see
+  ``test_recognized_text_slicing`` / ``test_recognized_text_mismatch_*``.
+* phonemeResults is attached to wordResult when errors exist.
 """
 
 from __future__ import annotations
@@ -136,7 +142,7 @@ def test_process_message_surfaces_under_l1_plus_process():
 
 
 def test_l1_only_hides_process_diagnoses():
-    """기본 정책에서는 process-only 오류가 wordResults에도 안 나타나야."""
+    """l1_only 정책에서는 process-only 오류가 wordResults에도 안 나타나야."""
     text = "국물"
     canonical = ["k0", "uu", "ng", "mm", "uu", "ll"]
     realized = ["k0", "uu", "k0", "mm", "uu", "ll"]
@@ -158,19 +164,32 @@ def test_l1_only_hides_process_diagnoses():
         rule_traces=rule_traces,
     )
     enriched = attach_l1_signatures(diag.errors, L1.VI)
-    fb = build_feedback(errors=enriched, input_text=text)  # l1_only default
+    # explicit l1_only; default is now l1_plus_process.
+    fb = build_feedback(errors=enriched, input_text=text, surface_policy="l1_only")
     results = to_word_results(
-        input_text=text, g2p=g2p, diagnosed=enriched, feedback=fb
+        input_text=text,
+        g2p=g2p,
+        diagnosed=enriched,
+        feedback=fb,
+        surface_policy="l1_only",
     )
     assert len(results) == 1
     assert results[0].isCorrect is True
     assert results[0].feedback == []
 
 
-def test_skipped_reason_marks_all_words_unclear():
-    """utterance guard 발사 → 모든 word `(불명확)`, 첫 word에만 안내 메시지."""
+# ---------------------------------------------------------------------------
+# WS1: "(불명확)" 제거 + recognized_text slicing + notice 분리
+# ---------------------------------------------------------------------------
+
+
+def test_skipped_reason_no_unclear_label():
+    """utterance guard 발사 → 모든 word `(불명확)` 라벨 사용 금지.
+
+    Notice는 첫 word에 부착, recognized_text가 비어 있으면 모든 word의
+    ``userPronunciation``은 빈 문자열. 어떤 문자열에도 "불명확"이 나오면 안 됨.
+    """
     g2p = to_g2p_result("안녕하세요")
-    # Empty diagnosed list with a skip — represents the alignment guard.
     results = to_word_results(
         input_text="안녕하세요",
         g2p=g2p,
@@ -180,8 +199,134 @@ def test_skipped_reason_marks_all_words_unclear():
     )
     assert len(results) == 1
     assert results[0].isCorrect is False
-    assert results[0].userPronunciation == "(불명확)"
-    assert results[0].feedback[0].type == "읽기 오류"
+    # 가장 중요한 보장: "(불명확)" 문자열 절대 금지.
+    assert results[0].userPronunciation == ""
+    assert "불명확" not in results[0].userPronunciation
+    # 사유는 notice 필드로 분리.
+    assert results[0].notice is not None
+    assert results[0].notice.type == "reading_performance"
+    assert "또박" in results[0].notice.message  # READING_PERF_DEFAULT_CONTENT 사용
+    # skipped 분기에서는 per-phoneme feedback 없음.
+    assert results[0].feedback == []
+
+
+def test_skipped_reason_with_recognized_text_slices_per_word():
+    """skipped_reason이라도 recognized_text가 있으면 word별 slice 사용."""
+    g2p = to_g2p_result("어머니가 시장에 간다")
+    results = to_word_results(
+        input_text="어머니가 시장에 간다",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=build_feedback(errors=[], input_text="어머니가 시장에 간다"),
+        skipped_reason="length_deviation",
+        recognized_text="어무니가 시잔에 간다",
+    )
+    assert len(results) == 3
+    assert results[0].userPronunciation == "어무니가"
+    assert results[1].userPronunciation == "시잔에"
+    assert results[2].userPronunciation == "간다"
+    # notice는 첫 word에만.
+    assert results[0].notice is not None
+    assert results[1].notice is None
+    assert results[2].notice is None
+    # "(불명확)" 라벨 어디에도 없어야.
+    for r in results:
+        assert "불명확" not in r.userPronunciation
+
+
+def test_recognized_text_slicing_normal_path():
+    """일반 경로에서도 userPronunciation은 recognized_text의 word slice."""
+    text = "달 물"
+    canonical = hangul_to_ksampa(to_g2p_result(text).pronunciation)
+    realized = ["t0", "aa", "ll", "mm", "uu", "ll"]
+    g2p = to_g2p_result(text)
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="달 물",  # 사용자가 정확히 발음
+    )
+    assert results[0].userPronunciation == "달"
+    assert results[1].userPronunciation == "물"
+
+
+def test_recognized_text_empty_fallback_to_empty_string():
+    """recognized_text가 비어 있으면 userPronunciation도 빈 문자열.
+
+    절대 tok/std로 폴백하면 안 된다는 점이 WS1 핵심 보장.
+    """
+    g2p, diag = _diagnose_with_realized("달", ["t0", "aa"])  # ㄹ 탈락
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달", surface_policy="l1_only")
+    results = to_word_results(
+        input_text="달",
+        g2p=g2p,
+        diagnosed=enriched,
+        feedback=fb,
+        recognized_text="",  # WS2 아직 미머지
+    )
+    assert results[0].userPronunciation == ""
+    # 옛 폴백("달" 자체)이었다면 == "달"일 텐데 그래선 안 됨.
+    assert results[0].userPronunciation != "달"
+    assert results[0].userPronunciation != g2p.pronunciation
+
+
+def test_recognized_text_token_mismatch_attaches_to_first_word():
+    """recognized_text 토큰 수가 input_text와 다르면 전체를 첫 word에."""
+    g2p = to_g2p_result("어머니가 간다")
+    results = to_word_results(
+        input_text="어머니가 간다",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=build_feedback(errors=[], input_text="어머니가 간다"),
+        recognized_text="어무니가간다",  # 공백 없이 한 덩어리
+    )
+    assert results[0].userPronunciation == "어무니가간다"
+    assert results[1].userPronunciation == ""
+    # 어디에도 "(불명확)" 없어야.
+    for r in results:
+        assert "불명확" not in r.userPronunciation
+
+
+def test_phoneme_results_attached_to_word_with_errors():
+    """단어에 진단 오류가 있으면 phonemeResults에 채워져 wordResult에 부착."""
+    g2p, diag = _diagnose_with_realized("달", ["t0", "aa"])  # ㄹ 탈락
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달", surface_policy="l1_only")
+    results = to_word_results(
+        input_text="달", g2p=g2p, diagnosed=enriched, feedback=fb
+    )
+    assert len(results) == 1
+    word = results[0]
+    assert word.phonemeResults is not None
+    assert len(word.phonemeResults) == 1
+    pr = word.phonemeResults[0]
+    # OMISSION → realized=None, isCorrect=False.
+    assert pr.isCorrect is False
+    assert pr.realized is None
+    # errorForm should match the diagnosed form.
+    assert pr.errorForm == "OMISSION"
+    # VI L1 sig should propagate.
+    assert pr.l1Signature == L1Signature.VI_CODA_LIQUID_LOSS.value
+
+
+def test_phoneme_results_none_when_no_errors():
+    """정상 발음 word는 phonemeResults=None (FE 분기용)."""
+    g2p, diag = _diagnose_with_realized("달", ["t0", "aa", "ll"])
+    fb = build_feedback(errors=diag.errors, input_text="달")
+    results = to_word_results(
+        input_text="달", g2p=g2p, diagnosed=diag.errors, feedback=fb
+    )
+    assert results[0].phonemeResults is None
 
 
 def test_empty_input_text_returns_empty():
@@ -218,3 +363,5 @@ def test_correct_pronunciation_all_words_pass(text):
     assert len(results) == len(text.split())
     assert all(r.isCorrect for r in results)
     assert all(r.feedback == [] for r in results)
+    # phonemeResults=None for all-correct.
+    assert all(r.phonemeResults is None for r in results)

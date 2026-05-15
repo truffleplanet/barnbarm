@@ -128,12 +128,49 @@ def test_generic_fallback_when_neither_l1_nor_process_matches():
     assert "ㄱ" in fb.messages[0].text
 
 
-def test_default_policy_is_l1_only_and_hides_process_and_generic():
-    """Under default policy, non-L1 diagnoses are not surfaced.
+def test_l1_only_policy_hides_process_and_generic():
+    """Under the conservative l1_only policy, non-L1 diagnoses are not
+    surfaced.
 
-    This is the FP-defense default — process- and generic-only errors get
-    no message/highlight/drill. UI can still query the raw diagnosis if it
-    wants to render them as "minor" hints with explicit policy override.
+    This is the FP-defense floor — process- and generic-only errors get
+    no message/highlight/drill. WS3's new default is l1_plus_process (the
+    LLM augmentation path on the BE side absorbs the increased surfacing
+    risk), so the conservative behavior is now opt-in via explicit policy.
+    UI can still query the raw diagnosis if it wants to render them as
+    "minor" hints.
+    """
+    from bareun_common.schemas import RuleTrace
+
+    canon = ["k0", "uu", "ng", "mm", "uu", "ll"]
+    real = ["k0", "uu", "k0", "mm", "uu", "ll"]  # 비음화 미적용
+    rule_traces = [
+        RuleTrace(
+            rule_id=PhonologicalProcess.NASALIZATION.value,
+            name="비음화",
+            before="국물",
+            after="궁물",
+            char_span=(0, 1),
+        )
+    ]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="궁물",
+        rule_traces=rule_traces,
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb_l1_only = build_feedback(
+        errors=enriched, input_text="국물", surface_policy="l1_only"
+    )
+    assert fb_l1_only.messages == []
+    assert fb_l1_only.highlights == []
+    assert fb_l1_only.drills == []
+
+
+def test_default_policy_is_l1_plus_process_and_surfaces_processes():
+    """WS3 default policy = l1_plus_process. PhonologicalProcess
+    diagnoses now surface without needing an explicit policy override.
     """
     from bareun_common.schemas import RuleTrace
 
@@ -157,9 +194,8 @@ def test_default_policy_is_l1_only_and_hides_process_and_generic():
     )
     enriched = attach_l1_signatures(diag.errors, L1.VI)
     fb_default = build_feedback(errors=enriched, input_text="국물")
-    assert fb_default.messages == []
-    assert fb_default.highlights == []
-    assert fb_default.drills == []
+    assert fb_default.messages, "default policy should surface process diagnoses"
+    assert any("비음화" in m.text for m in fb_default.messages)
 
 
 def test_drill_dedupe_within_utterance():
@@ -193,6 +229,48 @@ def test_no_errors_returns_empty_feedback():
     assert fb.messages == []
     assert fb.highlights == []
     assert fb.drills == []
+
+
+def test_feedback_message_carries_diagnosis_context():
+    """WS3: FeedbackMessage must carry the diagnosis context fields
+    (error_form / error_domain / l1_signature / canonical / realized /
+    posterior / syllable_index) so the downstream LLM augmentation path
+    can read them without re-running diagnosis."""
+    diag = diagnose_utterance(
+        canonical_phonemes=["t0", "aa", "ll", "k0", "ii"],
+        realized_phonemes=["t0", "aa", "k0", "ii"],
+        realized_timestamps=_ts(["t0", "aa", "k0", "ii"]),
+        canonical_pronunciation="달기",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달기")
+    assert len(fb.messages) == 1
+    msg = fb.messages[0]
+    # Coda ㄹ omission for a VI learner → VI_CODA_LIQUID_LOSS.
+    assert msg.l1_signature == L1Signature.VI_CODA_LIQUID_LOSS
+    assert msg.error_form is not None  # OMISSION
+    assert msg.canonical == "ll"
+    assert msg.realized is None  # OMISSION has no realized phoneme
+    assert msg.syllable_index == 0  # error landed on 달
+
+
+def test_feedback_message_context_for_substitution():
+    """SUBSTITUTION error carries both canonical and realized as K-SAMPA."""
+    diag = diagnose_utterance(
+        canonical_phonemes=["vv", "mm", "vv", "nn", "ii"],
+        realized_phonemes=["oo", "mm", "oo", "nn", "ii"],
+        realized_timestamps=_ts(["oo", "mm", "oo", "nn", "ii"]),
+        canonical_pronunciation="어머니",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.ZH)
+    fb = build_feedback(errors=enriched, input_text="어머니")
+    assert fb.messages
+    msg = fb.messages[0]
+    assert msg.l1_signature == L1Signature.ZH_VOWEL_EO_O_MERGER
+    assert msg.canonical == "vv"
+    assert msg.realized == "oo"
 
 
 def test_severity_high_confidence_substitution_is_warn():
