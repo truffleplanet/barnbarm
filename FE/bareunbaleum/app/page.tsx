@@ -1,13 +1,14 @@
-﻿"use client";
+"use client";
 
-import { useRouter } from "next/navigation";
-import { Header } from "@/components/shared/header";
-import { SearchInput } from "@/features/speech/components/speech-search-input";
-import { Mascot } from "@/components/shared/mascot";
-import { TypeChip } from "@/features/pronunciation/components/type-chip";
-import { SituationCard } from "@/features/conversation/components/situation-card";
-import { ArrowRight, BookOpen, MessageCircle, Gamepad2, Search } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, BookOpen, MessageCircle, Search } from "lucide-react";
+
+import { Mascot } from "@/components/shared/mascot";
+import { Header } from "@/components/shared/header";
+import { SituationCard } from "@/features/conversation/components/situation-card";
+import { TypeChip } from "@/features/pronunciation/components/type-chip";
+import { SearchInput } from "@/features/speech/components/speech-search-input";
 
 const features = [
     {
@@ -30,13 +31,6 @@ const features = [
         icon: MessageCircle,
         href: "/conversation",
         color: "var(--color-success)",
-    },
-    {
-        title: "발음 게임",
-        description: "재미있는 게임으로 발음 실력을 키워보세요",
-        icon: Gamepad2,
-        href: "/games",
-        color: "var(--color-warning)",
     },
 ];
 
@@ -64,45 +58,41 @@ export default function HomePage() {
             <Header />
 
             <main className="mx-auto max-w-5xl px-4 py-8">
-                {/* Hero section */}
-                <section className="text-center py-12">
-                    <div className="flex justify-center mb-6">
+                <section className="py-12 text-center">
+                    <div className="mb-6 flex justify-center">
                         <Mascot mood="happy" size="lg" />
                     </div>
-                    <h1 className="text-3xl md:text-4xl font-bold text-[var(--color-text-primary)] mb-4 text-balance">오늘은 어떤 발음을 공부해 볼까요~?</h1>
-                    <p className="text-lg text-[var(--color-text-secondary)] mb-8">외국인을 위한 친절한 한국어 발음 학습 서비스</p>
+                    <h1 className="mb-4 text-balance text-3xl font-bold text-[var(--color-text-primary)] md:text-4xl">오늘은 어떤 발음을 공부해 볼까요?</h1>
+                    <p className="mb-8 text-lg text-[var(--color-text-secondary)]">외국인을 위한 친절한 한국어 발음 학습 서비스</p>
                     <SearchInput onSubmit={handleSearch} placeholder="발음을 학습할 문장을 입력하세요" className="mx-auto" />
                 </section>
 
-                {/* Feature cards */}
                 <section className="py-12">
-                    <h2 className="text-xl font-bold text-[var(--color-text-primary)] mb-6 text-center">학습 방법 선택</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <h2 className="mb-6 text-center text-xl font-bold text-[var(--color-text-primary)]">학습 방법 선택</h2>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {features.map((feature) => (
                             <Link
                                 key={feature.href}
                                 href={feature.href}
-                                className="group p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-primary-400)] hover:shadow-lg transition-all"
+                                className="group rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-all hover:border-[var(--color-primary-400)] hover:shadow-lg"
                             >
-                                <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4" style={{ backgroundColor: feature.color }}>
+                                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl" style={{ backgroundColor: feature.color }}>
                                     <feature.icon className="h-6 w-6 text-[var(--color-brown-500)]" />
                                 </div>
-                                <h3 className="font-bold text-[var(--color-text-primary)] mb-2 group-hover:text-[var(--color-primary-500)] transition-colors">{feature.title}</h3>
+                                <h3 className="mb-2 font-bold text-[var(--color-text-primary)] transition-colors group-hover:text-[var(--color-primary-500)]">{feature.title}</h3>
                                 <p className="text-sm text-[var(--color-text-secondary)]">{feature.description}</p>
-                                <div className="flex items-center gap-1 mt-4 text-sm font-medium text-[var(--color-primary-500)]">
+                                <div className="mt-4 flex items-center gap-1 text-sm font-medium text-[var(--color-primary-500)]">
                                     시작하기
-                                    <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                                 </div>
                             </Link>
                         ))}
                     </div>
                 </section>
 
-                {/* Quick access sections */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-12">
-                    {/* Quick pronunciation types */}
-                    <section className="p-6 rounded-2xl bg-[var(--color-primary-100)] border border-[var(--color-primary-300)]">
-                        <div className="flex items-center justify-between mb-4">
+                <div className="grid grid-cols-1 gap-8 py-12 md:grid-cols-2">
+                    <section className="rounded-2xl border border-[var(--color-primary-300)] bg-[var(--color-primary-100)] p-6">
+                        <div className="mb-4 flex items-center justify-between">
                             <h3 className="font-bold text-[var(--color-text-primary)]">인기 발음 유형</h3>
                             <Link href="/types" className="text-sm font-medium text-[var(--color-primary-500)] hover:underline">
                                 전체 보기
@@ -117,9 +107,8 @@ export default function HomePage() {
                         </div>
                     </section>
 
-                    {/* Quick situations */}
-                    <section className="p-6 rounded-2xl bg-[var(--color-brown-100)] border border-[var(--color-brown-200)]">
-                        <div className="flex items-center justify-between mb-4">
+                    <section className="rounded-2xl border border-[var(--color-brown-200)] bg-[var(--color-brown-100)] p-6">
+                        <div className="mb-4 flex items-center justify-between">
                             <h3 className="font-bold text-[var(--color-text-primary)]">인기 상황 회화</h3>
                             <Link href="/conversation" className="text-sm font-medium text-[var(--color-primary-500)] hover:underline">
                                 전체 보기
@@ -135,9 +124,8 @@ export default function HomePage() {
                     </section>
                 </div>
 
-                {/* Stats/info section */}
                 <section className="py-12 text-center">
-                    <div className="grid grid-cols-3 gap-4 max-w-lg mx-auto">
+                    <div className="mx-auto grid max-w-lg grid-cols-3 gap-4">
                         <div className="p-4">
                             <p className="text-3xl font-bold text-[var(--color-primary-500)]">50+</p>
                             <p className="text-sm text-[var(--color-text-secondary)]">발음 규칙</p>
@@ -154,7 +142,6 @@ export default function HomePage() {
                 </section>
             </main>
 
-            {/* Footer */}
             <footer className="border-t border-[var(--color-border)] py-8">
                 <div className="mx-auto max-w-5xl px-4 text-center text-sm text-[var(--color-text-secondary)]">
                     <p>© 2024 한국어 발음 연습. 외국인 학습자를 위한 친절한 발음 학습 서비스</p>
