@@ -19,6 +19,8 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.config.settings import settings
 from app.transports.kafka_worker import run_kafka_worker
@@ -50,9 +52,33 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="speech-worker", version="0.1.0", lifespan=lifespan)
 
 
-@app.get("/actuator/health")
+@app.get("/actuator/health", tags=["health"])
 async def health() -> dict[str, str]:
+    """Liveness probe — RunPod / docker-compose용."""
     return {"status": "UP"}
+
+
+@app.get("/actuator/live", tags=["health"])
+async def liveness() -> dict[str, str]:
+    """Liveness check — 컨테이너가 살아 있는지만 확인."""
+    return {"status": "UP"}
+
+
+@app.get("/actuator/ready", tags=["health"])
+async def readiness() -> dict[str, str]:
+    """Readiness check — 모델 로드 완료 여부 확인."""
+    from app.core.pipeline import _worker_model_loaded
+
+    wav2vec_ready = _worker_model_loaded.labels(model="wav2vec")._value.get() == 1.0
+    status = "UP" if wav2vec_ready else "STARTING"
+    return {"status": status}
+
+
+@app.get("/metrics", tags=["observability"])
+async def metrics() -> Response:
+    """Prometheus scrape endpoint — bareun_worker_* 메트릭 노출."""
+    data = generate_latest()
+    return Response(content=data, media_type=CONTENT_TYPE_LATEST)
 
 
 if __name__ == "__main__":

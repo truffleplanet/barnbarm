@@ -83,4 +83,10 @@ async def get_recognizer():
         _recognizer = rec
         _vocab = rec.vocab
         logger.info("PhonemeRecognizer ready (sample_rate=%d)", rec.sample_rate)
+
+        # 모델 로드 완료 → gauge 1로 설정
+        from app.core.pipeline import _worker_model_loaded
+
+        _worker_model_loaded.labels(model="wav2vec").set(1)
+
         return _recognizer, _vocab

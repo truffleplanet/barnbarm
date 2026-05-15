@@ -1,8 +1,10 @@
 import base64
+import time
 import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, UploadFile
+from prometheus_client import Counter, Histogram
 
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
@@ -23,6 +25,42 @@ from app.services.speech_service import (
     refine_script,
 )
 from app.services.vad_service import preprocess_audio
+
+# ── Prometheus 메트릭 ─────────────────────────────────────────────────────────
+# POST /speech/records — 단계별 지연 (짧은 작업, 0.005~5초)
+_SHORT_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0)
+_speech_create_duration = Histogram(
+    "bareun_speech_create_duration_seconds",
+    "Wall-clock duration of POST /speech/records phases.",
+    labelnames=("phase",),
+    buckets=_SHORT_BUCKETS,
+)
+_speech_records_total = Counter(
+    "bareun_speech_records_total",
+    "Total POST /speech/records requests.",
+    labelnames=("result",),
+)
+
+# GET /speech/records/{job_id} — 단계별 지연 (매우 짧은 I/O 위주)
+_speech_get_duration = Histogram(
+    "bareun_speech_get_duration_seconds",
+    "Wall-clock duration of GET /speech/records/{job_id} phases.",
+    labelnames=("phase",),
+    buckets=_SHORT_BUCKETS,
+)
+# schemaVersion 경로 분포 (enum 값: explicit / auto_promote / legacy)
+_speech_schema_version_total = Counter(
+    "bareun_speech_schema_version_total",
+    "Count of speech records resolved by schemaVersion source.",
+    labelnames=("source",),
+)
+# LLM augmentation 결과 분포 (enum 값: rule / llm / fallback)
+_speech_augment_source_total = Counter(
+    "bareun_speech_augment_source_total",
+    "Per-word augmentation source distribution from augment_word_results.",
+    labelnames=("source",),
+)
+# ─────────────────────────────────────────────────────────────────────────────
 
 speech_router = APIRouter(prefix="/speech", tags=["Speech"])
 
@@ -94,24 +132,38 @@ async def create_record(
         ),
     ],
 ) -> SuccessResponse[CreateRecordResult]:
-    audio_bytes = await audio.read()
-    processed_audio = preprocess_audio(audio_bytes)
-    job_id = str(uuid.uuid4())
+    t0 = time.perf_counter()
+    try:
+        audio_bytes = await audio.read()
+        t_validate = time.perf_counter()
+        _speech_create_duration.labels(phase="validate").observe(t_validate - t0)
 
-    await set_job_result(job_id, {"status": "PENDING"})
+        processed_audio = preprocess_audio(audio_bytes)
+        t_preprocess = time.perf_counter()
+        _speech_create_duration.labels(phase="preprocess_audio").observe(t_preprocess - t_validate)
 
-    await publish(
-        settings.kafka_topics.speech_request,
-        {
-            "jobId": job_id,
-            # WS4 — phoneme-level 응답을 받기 위해 신규 schemaVersion 명시.
-            "schemaVersion": CURRENT_SCHEMA_VERSION,
-            "inputText": inputText,
-            "audio": base64.b64encode(processed_audio).decode("utf-8"),
-        },
-    )
+        job_id = str(uuid.uuid4())
+        await set_job_result(job_id, {"status": "PENDING"})
 
-    return ApiResponse.ok(CreateRecordResult(jobId=job_id))
+        await publish(
+            settings.kafka_topics.speech_request,
+            {
+                "jobId": job_id,
+                # WS4 — phoneme-level 응답을 받기 위해 신규 schemaVersion 명시.
+                "schemaVersion": CURRENT_SCHEMA_VERSION,
+                "inputText": inputText,
+                "audio": base64.b64encode(processed_audio).decode("utf-8"),
+            },
+        )
+        t_publish = time.perf_counter()
+        _speech_create_duration.labels(phase="publish").observe(t_publish - t_preprocess)
+        _speech_create_duration.labels(phase="total").observe(t_publish - t0)
+
+        _speech_records_total.labels(result="ok").inc()
+        return ApiResponse.ok(CreateRecordResult(jobId=job_id))
+    except Exception:
+        _speech_records_total.labels(result="error").inc()
+        raise
 
 
 @speech_router.get(
@@ -129,20 +181,60 @@ async def get_record(job_id: str) -> SuccessResponse[Any]:
     — augmentation is idempotent and tolerant of already-augmented input
     (rule-source feedback is preserved through subsequent runs).
     """
+    t0 = time.perf_counter()
     job = await get_job_result(job_id)
+    t_redis = time.perf_counter()
+    _speech_get_duration.labels(phase="redis_read").observe(t_redis - t0)
+
     if job is None or job.get("status") == "PENDING":
         return ApiResponse.ok(RecordStatusResult(status="PENDING"))
+
+    # schemaVersion 경로 카운터 — LS3 schemaVersion 분기와 대응
+    schema_source = job.get("_schema_source")  # LS3가 주입할 필드(없으면 redis raw 참조)
+    if schema_source is None:
+        raw_version = job.get("schemaVersion")
+        if raw_version is None:
+            schema_source = "legacy"
+        elif raw_version == 1:
+            schema_source = "legacy"
+        elif isinstance(raw_version, int) and raw_version >= 2:
+            # job에 schemaVersion이 명시되어 있으면 explicit; consumer가 auto_promote한
+            # 경우는 _schema_source 필드로 구분 (LS3가 주입). 여기서는 명시값으로 간주.
+            schema_source = "explicit"
+        else:
+            schema_source = "legacy"
+    _speech_schema_version_total.labels(source=schema_source).inc()
+
     # WS3 + WS4 결합:
     #   (a) WS3 augment_word_results — 룰 메시지에 LLM 보강을 덧붙여 빈 피드백 방지.
     #   (b) WS4 WordPronunciationResult 통과 — 신규 optional 필드(phonemeResults/notice/
     #       diagnosis context)가 응답 스키마에 명시적으로 포함되고, exclude_none으로
     #       누락 필드는 키 자체를 빼서 구버전 FE 호환성 유지.
     raw_word_results = job.get("wordResults", [])
+    t_before_augment = time.perf_counter()
     augmented = await augment_word_results(raw_word_results)
+    t_augment = time.perf_counter()
+    _speech_get_duration.labels(phase="augment").observe(t_augment - t_before_augment)
+
+    # augmentation source 분포 카운터 — 단어별 source 필드 집계
+    for w in augmented:
+        if isinstance(w, dict):
+            src = w.get("source", "rule")
+        else:
+            src = getattr(w, "source", None) or "rule"
+        # enum 방어: rule / llm / fallback 외 값은 fallback으로 처리
+        if src not in ("rule", "llm", "fallback"):
+            src = "fallback"
+        _speech_augment_source_total.labels(source=src).inc()
+
     word_results = [
         WordPronunciationResult.model_validate(
             w if isinstance(w, dict) else w.model_dump(mode="json")
         ).model_dump(mode="json", exclude_none=True)
         for w in augmented
     ]
+    t_serialize = time.perf_counter()
+    _speech_get_duration.labels(phase="serialize").observe(t_serialize - t_augment)
+    _speech_get_duration.labels(phase="total").observe(t_serialize - t0)
+
     return ApiResponse.ok(word_results)

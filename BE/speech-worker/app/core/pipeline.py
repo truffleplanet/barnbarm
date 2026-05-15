@@ -25,8 +25,10 @@ import asyncio
 import base64
 import io
 import logging
+import time
 
 import numpy as np
+from prometheus_client import Counter, Gauge, Histogram
 
 from app.adapters.feedback_adapter import to_word_results
 from app.config.settings import settings
@@ -40,6 +42,39 @@ from app.core.models import (
 from app.core.recognizer import get_recognizer
 
 logger = logging.getLogger(__name__)
+
+# ── Prometheus 메트릭 ─────────────────────────────────────────────────────────
+# pipeline 5단계 지연 — 각 단계는 수초~수십 초 범위이므로 긴 bucket 사용
+_PIPELINE_BUCKETS = (0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0)
+_worker_phase_duration = Histogram(
+    "bareun_worker_phase_duration_seconds",
+    "Wall-clock duration of each pipeline phase.",
+    labelnames=("phase",),
+    buckets=_PIPELINE_BUCKETS,
+)
+# 스킵 이유 분포 (cardinality 낮음 — skipped_reason은 enum 수준)
+_worker_skipped_total = Counter(
+    "bareun_worker_skipped_total",
+    "Total utterances skipped in pipeline, by reason.",
+    labelnames=("reason",),
+)
+# 단계별 오류 분포 (phase × error_type — 두 축 모두 enum 수준으로 cardinality 제한)
+_worker_errors_total = Counter(
+    "bareun_worker_errors_total",
+    "Total pipeline errors, by phase and error_type.",
+    labelnames=("phase", "error_type"),
+)
+# 모델 로드 상태 gauge (0/1)
+_worker_model_loaded = Gauge(
+    "bareun_worker_model_loaded",
+    "Whether the named model is loaded and ready (1=loaded, 0=not loaded).",
+    labelnames=("model",),
+)
+# 초기값 0으로 설정 — recognizer.py 로드 완료 시 1로 설정
+_worker_model_loaded.labels(model="wav2vec").set(0)
+_worker_model_loaded.labels(model="whisper").set(0)
+_worker_model_loaded.labels(model="forced_align").set(0)
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 _HANGUL_LO = 0xAC00
@@ -226,55 +261,106 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
 
-    g2p_out = to_g2p_result(req.inputText)
-    canonical_phonemes = hangul_to_ksampa(g2p_out.pronunciation)
+    # ── G2P 단계 ────────────────────────────────────────────────────────────
+    t_g2p_start = time.perf_counter()
+    try:
+        g2p_out = to_g2p_result(req.inputText)
+        canonical_phonemes = hangul_to_ksampa(g2p_out.pronunciation)
+    except Exception as exc:
+        _worker_errors_total.labels(phase="g2p", error_type=type(exc).__name__).inc()
+        raise
+    finally:
+        _worker_phase_duration.labels(phase="g2p").observe(time.perf_counter() - t_g2p_start)
 
+    # ── ASR 단계 ────────────────────────────────────────────────────────────
     audio, sr = _decode_audio(req.audio, target_sr=rec.sample_rate)
-    # ASR is CPU/GPU-bound; push off the loop so concurrent Kafka messages
-    # can interleave (loading is already executor'd in get_recognizer).
-    loop = asyncio.get_running_loop()
-    asr_out = await loop.run_in_executor(
-        None, lambda: rec.transcribe_full(audio, sample_rate=sr)
-    )
+    t_asr_start = time.perf_counter()
+    try:
+        # ASR is CPU/GPU-bound; push off the loop so concurrent Kafka messages
+        # can interleave (loading is already executor'd in get_recognizer).
+        loop = asyncio.get_running_loop()
+        asr_out = await loop.run_in_executor(
+            None, lambda: rec.transcribe_full(audio, sample_rate=sr)
+        )
+    except Exception as exc:
+        _worker_errors_total.labels(phase="asr", error_type=type(exc).__name__).inc()
+        raise
+    finally:
+        _worker_phase_duration.labels(phase="asr").observe(time.perf_counter() - t_asr_start)
 
     # WS2: fill ASRResult.recognized_text with surface Hangul reconstructed
     # from the K-SAMPA phoneme tokens. Downstream (feedback_adapter) slices
     # this string per-word for the userPronunciation field. Empty when the
     # recognizer produced no tokens — the adapter falls back gracefully.
-    asr_out.result.recognized_text = ksampa_to_hangul(
-        asr_out.result.phoneme_tokens,
-        asr_out.result.timestamps,
-    )
 
-    diag = diagnose_utterance(
-        canonical_phonemes=canonical_phonemes,
-        realized_phonemes=asr_out.result.phoneme_tokens,
-        realized_timestamps=asr_out.result.timestamps,
-        canonical_pronunciation=g2p_out.pronunciation,
-        rule_traces=g2p_out.rule_traces,
-        realized_posteriors=asr_out.result.phoneme_posteriors,
-        logits=asr_out.logits,
-        emission_frames=asr_out.emission_frames,
-        vocab=vocab,
-    )
+    # ── Forced-align / recognized_text 재구성 단계 ──────────────────────────
+    t_align_start = time.perf_counter()
+    try:
+        asr_out.result.recognized_text = ksampa_to_hangul(
+            asr_out.result.phoneme_tokens,
+            asr_out.result.timestamps,
+        )
+    except Exception as exc:
+        _worker_errors_total.labels(phase="forced_align", error_type=type(exc).__name__).inc()
+        raise
+    finally:
+        _worker_phase_duration.labels(phase="forced_align").observe(
+            time.perf_counter() - t_align_start
+        )
 
-    l1 = _resolve_l1(req)
-    enriched = attach_l1_signatures(diag.errors, l1) if l1 else diag.errors
+    # ── Scoring 단계 ─────────────────────────────────────────────────────────
+    t_scoring_start = time.perf_counter()
+    try:
+        diag = diagnose_utterance(
+            canonical_phonemes=canonical_phonemes,
+            realized_phonemes=asr_out.result.phoneme_tokens,
+            realized_timestamps=asr_out.result.timestamps,
+            canonical_pronunciation=g2p_out.pronunciation,
+            rule_traces=g2p_out.rule_traces,
+            realized_posteriors=asr_out.result.phoneme_posteriors,
+            logits=asr_out.logits,
+            emission_frames=asr_out.emission_frames,
+            vocab=vocab,
+        )
+    except Exception as exc:
+        _worker_errors_total.labels(phase="scoring", error_type=type(exc).__name__).inc()
+        raise
+    finally:
+        _worker_phase_duration.labels(phase="scoring").observe(
+            time.perf_counter() - t_scoring_start
+        )
 
-    feedback = build_feedback(
-        errors=enriched,
-        input_text=req.inputText,
-        surface_policy=settings.surface_policy,
-    )
+    # 스킵된 발화 카운터 — skipped_reason이 있으면 기록
+    if diag.skipped_reason:
+        _worker_skipped_total.labels(reason=str(diag.skipped_reason)).inc()
 
-    word_results = to_word_results(
-        input_text=req.inputText,
-        g2p=g2p_out,
-        diagnosed=enriched,
-        feedback=feedback,
-        surface_policy=settings.surface_policy,
-        skipped_reason=diag.skipped_reason,
-    )
+    # ── Feedback 단계 ────────────────────────────────────────────────────────
+    t_feedback_start = time.perf_counter()
+    try:
+        l1 = _resolve_l1(req)
+        enriched = attach_l1_signatures(diag.errors, l1) if l1 else diag.errors
+
+        feedback = build_feedback(
+            errors=enriched,
+            input_text=req.inputText,
+            surface_policy=settings.surface_policy,
+        )
+
+        word_results = to_word_results(
+            input_text=req.inputText,
+            g2p=g2p_out,
+            diagnosed=enriched,
+            feedback=feedback,
+            surface_policy=settings.surface_policy,
+            skipped_reason=diag.skipped_reason,
+        )
+    except Exception as exc:
+        _worker_errors_total.labels(phase="feedback", error_type=type(exc).__name__).inc()
+        raise
+    finally:
+        _worker_phase_duration.labels(phase="feedback").observe(
+            time.perf_counter() - t_feedback_start
+        )
 
     # WS3: attach phonemeResults + diagnostic context to wordResults so
     # the downstream LLM augmentation in ai-service has classification
