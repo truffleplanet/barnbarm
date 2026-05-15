@@ -10,6 +10,7 @@ import com.barnbarm.coreservice.domain.user.repository.UserPracticeRepository
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.response.ErrorCode
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -19,32 +20,56 @@ class SpeechService(
     private val userPracticeRepository: UserPracticeRepository,
 ) {
 
+    private val log = LoggerFactory.getLogger(SpeechService::class.java)
+
     @Transactional
     fun saveBookmark(userId: Long, request: SaveBookmarkRequest) {
-        val user = userRepository.findById(userId)
-            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
-
-        val practice = UserPractice(
-            user = user,
-            originalText = request.original,
-            standardPronunciation = request.standardPronunciation,
-            userPronunciation = request.userPronunciation,
-            // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
-            // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
-            feedbackJson = buildFeedbackJson(request),
+        val feedbackCount = request.feedback.size
+        log.info(
+            "saveBookmark.start userId={} feedbackCount={}",
+            userId,
+            feedbackCount,
         )
 
-        request.feedback.forEach { item ->
-            practice.feedbacks.add(
-                UserPracticeFeedback(
-                    practice = practice,
-                    pronunciationType = item.type,
-                    content = item.content,
-                )
-            )
-        }
+        try {
+            val user = userRepository.findById(userId)
+                .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
 
-        userPracticeRepository.save(practice)
+            val practice = UserPractice(
+                user = user,
+                originalText = request.original,
+                standardPronunciation = request.standardPronunciation,
+                userPronunciation = request.userPronunciation,
+                // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
+                // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
+                feedbackJson = buildFeedbackJson(request),
+            )
+
+            request.feedback.forEach { item ->
+                practice.feedbacks.add(
+                    UserPracticeFeedback(
+                        practice = practice,
+                        pronunciationType = item.type,
+                        content = item.content,
+                    )
+                )
+            }
+
+            val saved = userPracticeRepository.save(practice)
+            log.info(
+                "saveBookmark.done userId={} userPracticeId={}",
+                userId,
+                saved.id,
+            )
+        } catch (e: Exception) {
+            log.error(
+                "saveBookmark.failed userId={} reason={}",
+                userId,
+                e.message,
+                e,
+            )
+            throw e
+        }
     }
 
     @Transactional(readOnly = true)

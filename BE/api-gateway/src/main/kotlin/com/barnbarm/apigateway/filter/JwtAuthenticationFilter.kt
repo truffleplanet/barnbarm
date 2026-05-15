@@ -1,9 +1,13 @@
 package com.barnbarm.apigateway.filter
 
 import com.barnbarm.apigateway.jwt.JwtProvider
+import io.jsonwebtoken.ExpiredJwtException
+import io.jsonwebtoken.MalformedJwtException
+import io.jsonwebtoken.security.SecurityException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
@@ -20,6 +24,8 @@ const val ATTR_USER_NATIONAL_CODE = "X-User-NationalCode"
 class JwtAuthenticationFilter(
     private val jwtProvider: JwtProvider,
 ) : OncePerRequestFilter() {
+
+    private val log = LoggerFactory.getLogger(JwtAuthenticationFilter::class.java)
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -42,7 +48,38 @@ class JwtAuthenticationFilter(
                 if (claims.nationalCode != null) {
                     request.setAttribute(ATTR_USER_NATIONAL_CODE, claims.nationalCode)
                 }
+            } catch (e: ExpiredJwtException) {
+                // contracts §4.2 WARN: 자동 복구 가능 (인증 실패, 재로그인 유도)
+                log.warn(
+                    "JWT expired userId={} path={}",
+                    e.claims?.subject,
+                    request.requestURI,
+                )
+                SecurityContextHolder.clearContext()
+            } catch (e: SecurityException) {
+                // 서명 검증 실패 — 위변조 가능성
+                log.warn(
+                    "JWT signature invalid path={} reason={}",
+                    request.requestURI,
+                    e.message,
+                )
+                SecurityContextHolder.clearContext()
+            } catch (e: MalformedJwtException) {
+                // 형식 불량 토큰
+                log.warn(
+                    "JWT malformed path={} reason={}",
+                    request.requestURI,
+                    e.message,
+                )
+                SecurityContextHolder.clearContext()
             } catch (e: Exception) {
+                // 그 외 미분류 JWT 오류 — 원인 확인 필요
+                log.warn(
+                    "JWT parse failed (unclassified) path={} reason={}",
+                    request.requestURI,
+                    e.message,
+                    e,
+                )
                 SecurityContextHolder.clearContext()
             }
         }

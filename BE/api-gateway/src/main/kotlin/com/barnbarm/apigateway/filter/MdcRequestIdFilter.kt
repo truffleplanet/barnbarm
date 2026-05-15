@@ -7,22 +7,24 @@ import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.util.UUID
 
 /**
- * LS0 stub — see ``AI/docs/logging-contracts.md``.
+ * LS2 — requestId 발급 / MDC 주입 필터 (api-gateway 진입 지점).
  *
- * 외부 클라이언트 진입 지점. 헤더 ``X-Request-Id`` 가 있고 형식 통과하면 채택,
- * 없거나 위배하면 신규 UUIDv4 발급. 응답 헤더에 echo + downstream(core-service)
- * 호출 시 헤더 유지 (Spring Cloud Gateway routing 이 헤더를 자동 전파).
+ * 외부 클라이언트로부터 ``X-Request-Id`` 헤더를 받아 형식 검증 후 MDC 에 ``requestId`` 로 저장.
+ * 형식 위배 시 신규 UUIDv4 발급 + WARN 로그. 응답 헤더에 echo.
+ * Spring Cloud Gateway routing 이 요청 헤더를 그대로 downstream(core-service)에 전달하므로
+ * ``X-Request-Id`` 는 gateway → core-service 로 자동 propagate 된다.
  *
- * 본 stub 은 컴파일 통과만 보장한다. ``@Component`` / ``@Order`` 활성화,
- * application*.yaml 등록, downstream 헤더 전파 확인은 **LS2** 가 수행한다.
+ * ``@Order(Ordered.HIGHEST_PRECEDENCE)`` — 다른 모든 필터보다 먼저 실행해 MDC 를 채워야 함.
+ * 의존 필터 순서: MdcRequestIdFilter(HIGHEST) → JwtAuthenticationFilter → MultipartLoggingFilter(HIGHEST+10)
  *
- * api-gateway 는 ``spring-cloud-starter-gateway-server-webmvc`` 의 **servlet**
- * 스택 (WebFlux 아님) — ``OncePerRequestFilter`` 사용 가능.
+ * logging-contracts §1.3 준수.
  */
+@Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class MdcRequestIdFilter : OncePerRequestFilter() {
 
