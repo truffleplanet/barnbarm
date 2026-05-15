@@ -30,6 +30,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
+
 # ---- project imports (lazy after Hydra-free working dir setup) -------------
 
 REPO_AI = Path(__file__).resolve().parents[1]
@@ -112,6 +116,14 @@ def _run_reading_gate(whisper, canonical_text: str, wav: Path):
             audio_duration=info.duration,
         )
     except Exception as e:  # pragma: no cover — Whisper rare failures
+        logger.warning(
+            "reading-gate Whisper failed",
+            exc_info=True,
+            extra={
+                "wav_name": wav.name,
+                "error_type": type(e).__name__,
+            },
+        )
         print(f"[reading-gate] error on {wav.name}: {e}")
         return None
 

@@ -20,8 +20,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.settings import TTSSecrets
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -47,7 +50,15 @@ class QwenTTSBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"qwen3-tts:{self.config.model}:dashscope:{md.version('dashscope')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "dashscope version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "dashscope",
+                    "error_type": type(e).__name__,
+                },
+            )
             return f"qwen3-tts:{self.config.model}:dashscope:unknown"
 
     def _ensure_client(self):
@@ -56,12 +67,30 @@ class QwenTTSBackend(TTSBackend):
         try:
             import dashscope
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "Qwen3-TTS API init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "dashscope",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "dashscope is required for Qwen3-TTS. Install with: uv pip install dashscope"
             ) from e
         try:
             import requests
         except ImportError as e:  # pragma: no cover
+            logger.error(
+                "Qwen3-TTS API init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "requests",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError("requests is required to fetch Qwen3-TTS audio URLs") from e
 
         secrets = TTSSecrets()
@@ -70,6 +99,15 @@ class QwenTTSBackend(TTSBackend):
             dashscope.base_http_api_url = "https://dashscope-intl.aliyuncs.com/api/v1"
         self._dashscope = dashscope
         self._requests = requests
+        logger.info(
+            "Qwen3-TTS API client initialized",
+            extra={
+                "backend": self.name,
+                "model": self.config.model,
+                "voice": self.config.voice,
+                "language_type": self.config.language_type,
+            },
+        )
 
     def synthesize(
         self,
@@ -92,20 +130,56 @@ class QwenTTSBackend(TTSBackend):
                 stream=False,
             )
         except Exception as e:
+            logger.warning(
+                "Qwen3-TTS API call failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "model": self.config.model,
+                    "voice": voice_id or self.config.voice,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"Qwen3-TTS call failed: {e}") from e
 
         status_code = getattr(response, "status_code", None)
         if status_code and status_code != 200:
+            logger.warning(
+                "Qwen3-TTS API returned non-200",
+                extra={
+                    "backend": self.name,
+                    "status_code": int(status_code),
+                    "model": self.config.model,
+                },
+            )
             raise BackendError(f"Qwen3-TTS call failed: status={status_code} resp={response}")
 
         url = _extract_audio_url(response)
         if not url:
+            logger.warning(
+                "Qwen3-TTS API response missing audio url",
+                extra={
+                    "backend": self.name,
+                    "model": self.config.model,
+                    "status_code": int(status_code) if status_code else None,
+                },
+            )
             raise BackendError(f"Qwen3-TTS response missing audio url: {response}")
 
         try:
             resp = self._requests.get(url, timeout=60)
             resp.raise_for_status()
         except Exception as e:
+            logger.warning(
+                "Qwen3-TTS audio URL download failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "model": self.config.model,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"Qwen3-TTS audio download failed: {e}") from e
         return resp.content
 

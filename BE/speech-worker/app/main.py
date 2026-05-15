@@ -14,29 +14,33 @@ is RunPod **Pod** + Kafka, so anything else is dead complexity.
 from __future__ import annotations
 
 import asyncio
-import logging
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from app.common.logging import configure_logging, get_logger
 from app.config.settings import settings
 from app.transports.kafka_worker import run_kafka_worker
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
-)
-logger = logging.getLogger(__name__)
+# Structured JSON logging per AI/docs/logging-contracts.md.
+# Honor BAREUN_LOG_LEVEL for ad-hoc DEBUG runs without code changes.
+configure_logging(level=os.getenv("BAREUN_LOG_LEVEL", "INFO"), json=True)
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting speech-worker kafka=%s checkpoint=%s device=%s",
-        settings.kafka_bootstrap_servers,
-        settings.model_checkpoint_dir,
-        settings.model_device,
+        "speech-worker.starting",
+        extra={
+            "kafkaBootstrap": settings.kafka_bootstrap_servers,
+            "checkpoint": settings.model_checkpoint_dir,
+            "device": settings.model_device,
+        },
     )
     task = asyncio.create_task(run_kafka_worker())
     try:
@@ -44,15 +48,39 @@ async def lifespan(_: FastAPI):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        logger.info("speech-worker stopped")
+        logger.info("speech-worker.stopped")
 
 
 app = FastAPI(title="speech-worker", version="0.1.0", lifespan=lifespan)
 
 
-@app.get("/actuator/health")
+@app.get("/actuator/health", tags=["health"])
 async def health() -> dict[str, str]:
+    """Liveness probe — RunPod / docker-compose용."""
     return {"status": "UP"}
+
+
+@app.get("/actuator/live", tags=["health"])
+async def liveness() -> dict[str, str]:
+    """Liveness check — 컨테이너가 살아 있는지만 확인."""
+    return {"status": "UP"}
+
+
+@app.get("/actuator/ready", tags=["health"])
+async def readiness() -> dict[str, str]:
+    """Readiness check — 모델 로드 완료 여부 확인."""
+    from app.core.pipeline import _worker_model_loaded
+
+    wav2vec_ready = _worker_model_loaded.labels(model="wav2vec")._value.get() == 1.0
+    status = "UP" if wav2vec_ready else "STARTING"
+    return {"status": status}
+
+
+@app.get("/metrics", tags=["observability"])
+async def metrics() -> Response:
+    """Prometheus scrape endpoint — bareun_worker_* 메트릭 노출."""
+    data = generate_latest()
+    return Response(content=data, media_type=CONTENT_TYPE_LATEST)
 
 
 if __name__ == "__main__":

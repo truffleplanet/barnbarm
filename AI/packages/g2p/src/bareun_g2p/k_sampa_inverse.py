@@ -22,9 +22,12 @@ K-SAMPA로 떨어뜨린다. 본 모듈은 그 결과 시퀀스(또는 wav2vec2 A
 
 from __future__ import annotations
 
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import PhonemeTimestamp
 
 from bareun_g2p.k_sampa import CODA, NUCLEUS, ONSET
+
+logger = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Forward-table jamo indices (Hangul 조합 공식 입력)
@@ -142,7 +145,12 @@ _CODA_CANDIDATES: dict[str, list[str]] = {
 
 
 def _verify_inverse_tables_consistent() -> None:
-    """정방향 테이블과 역방향 preferred 테이블의 키 집합 sanity check."""
+    """정방향 테이블과 역방향 preferred 테이블의 키 집합 sanity check.
+
+    불일치 시 WARN 로그(어느 테이블의 어느 항목인지 명시) + RuntimeError 발생.
+    silent fallback 금지 — 자모 round-trip이 깨진 상태로 모듈 import 되면
+    프로덕션에서 surface form 복원이 silent하게 잘못된 한글 출력.
+    """
     forward_onset_ksampa = {v for v in ONSET.values() if v is not None}
     forward_nucleus_ksampa = set(NUCLEUS.values())
     forward_coda_ksampa = set(CODA.values())
@@ -152,17 +160,53 @@ def _verify_inverse_tables_consistent() -> None:
     inverse_coda = set(_CODA_PREFERRED)
 
     if forward_onset_ksampa != inverse_onset:
-        missing = forward_onset_ksampa - inverse_onset
-        extra = inverse_onset - forward_onset_ksampa
-        raise RuntimeError(f"ONSET inverse table out of sync. missing={missing} extra={extra}")
+        missing = sorted(forward_onset_ksampa - inverse_onset)
+        extra = sorted(inverse_onset - forward_onset_ksampa)
+        logger.warning(
+            "k_sampa_inverse table mismatch — ONSET",
+            extra={
+                "table": "ONSET",
+                "missing": missing,
+                "extra": extra,
+                "forward_size": len(forward_onset_ksampa),
+                "inverse_size": len(inverse_onset),
+            },
+        )
+        raise RuntimeError(
+            f"ONSET inverse table out of sync. missing={missing} extra={extra}"
+        )
     if forward_nucleus_ksampa != inverse_nucleus:
-        missing = forward_nucleus_ksampa - inverse_nucleus
-        extra = inverse_nucleus - forward_nucleus_ksampa
-        raise RuntimeError(f"NUCLEUS inverse table out of sync. missing={missing} extra={extra}")
+        missing = sorted(forward_nucleus_ksampa - inverse_nucleus)
+        extra = sorted(inverse_nucleus - forward_nucleus_ksampa)
+        logger.warning(
+            "k_sampa_inverse table mismatch — NUCLEUS",
+            extra={
+                "table": "NUCLEUS",
+                "missing": missing,
+                "extra": extra,
+                "forward_size": len(forward_nucleus_ksampa),
+                "inverse_size": len(inverse_nucleus),
+            },
+        )
+        raise RuntimeError(
+            f"NUCLEUS inverse table out of sync. missing={missing} extra={extra}"
+        )
     if forward_coda_ksampa != inverse_coda:
-        missing = forward_coda_ksampa - inverse_coda
-        extra = inverse_coda - forward_coda_ksampa
-        raise RuntimeError(f"CODA inverse table out of sync. missing={missing} extra={extra}")
+        missing = sorted(forward_coda_ksampa - inverse_coda)
+        extra = sorted(inverse_coda - forward_coda_ksampa)
+        logger.warning(
+            "k_sampa_inverse table mismatch — CODA",
+            extra={
+                "table": "CODA",
+                "missing": missing,
+                "extra": extra,
+                "forward_size": len(forward_coda_ksampa),
+                "inverse_size": len(inverse_coda),
+            },
+        )
+        raise RuntimeError(
+            f"CODA inverse table out of sync. missing={missing} extra={extra}"
+        )
 
 
 _verify_inverse_tables_consistent()

@@ -10,6 +10,10 @@ import com.barnbarm.coreservice.domain.user.repository.UserPracticeRepository
 import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.response.ErrorCode
+import io.micrometer.core.instrument.Counter
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Timer
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -17,34 +21,93 @@ import org.springframework.transaction.annotation.Transactional
 class SpeechService(
     private val userRepository: UserRepository,
     private val userPracticeRepository: UserPracticeRepository,
+    private val meterRegistry: MeterRegistry,
 ) {
+
+    private val log = LoggerFactory.getLogger(SpeechService::class.java)
+
+    // ── Prometheus 메트릭 ────────────────────────────────────────────────────
+    // saveBookmark 지연 타이머 — Spring이 seconds 단위 histogram으로 노출
+    private val saveBookmarkTimer: Timer = Timer.builder("bareun_core_save_bookmark_duration_seconds")
+        .description("Wall-clock duration of SpeechService.saveBookmark")
+        .register(meterRegistry)
+
+    // 북마크 결과 카운터 — result: ok | error | duplicate
+    private val bookmarkOkCounter: Counter = Counter.builder("bareun_core_bookmark_total")
+        .tag("result", "ok")
+        .description("Total saveBookmark calls by result")
+        .register(meterRegistry)
+    private val bookmarkErrorCounter: Counter = Counter.builder("bareun_core_bookmark_total")
+        .tag("result", "error")
+        .description("Total saveBookmark calls by result")
+        .register(meterRegistry)
+    private val bookmarkDuplicateCounter: Counter = Counter.builder("bareun_core_bookmark_total")
+        .tag("result", "duplicate")
+        .description("Total saveBookmark calls by result")
+        .register(meterRegistry)
+    // ─────────────────────────────────────────────────────────────────────────
 
     @Transactional
     fun saveBookmark(userId: Long, request: SaveBookmarkRequest) {
-        val user = userRepository.findById(userId)
-            .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
-
-        val practice = UserPractice(
-            user = user,
-            originalText = request.original,
-            standardPronunciation = request.standardPronunciation,
-            userPronunciation = request.userPronunciation,
-            // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
-            // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
-            feedbackJson = buildFeedbackJson(request),
+        val feedbackCount = request.feedback.size
+        log.info(
+            "saveBookmark.start userId={} feedbackCount={}",
+            userId,
+            feedbackCount,
         )
 
-        request.feedback.forEach { item ->
-            practice.feedbacks.add(
-                UserPracticeFeedback(
-                    practice = practice,
-                    pronunciationType = item.type,
-                    content = item.content,
-                )
-            )
-        }
+        saveBookmarkTimer.record<Unit> {
+            try {
+                val user = userRepository.findById(userId)
+                    .orElseThrow { BusinessException(ErrorCode.USER_NOT_FOUND) }
 
-        userPracticeRepository.save(practice)
+                val practice = UserPractice(
+                    user = user,
+                    originalText = request.original,
+                    standardPronunciation = request.standardPronunciation,
+                    userPronunciation = request.userPronunciation,
+                    // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
+                    // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
+                    feedbackJson = buildFeedbackJson(request),
+                )
+
+                request.feedback.forEach { item ->
+                    practice.feedbacks.add(
+                        UserPracticeFeedback(
+                            practice = practice,
+                            pronunciationType = item.type,
+                            content = item.content,
+                        )
+                    )
+                }
+
+                val saved = userPracticeRepository.save(practice)
+                log.info(
+                    "saveBookmark.done userId={} userPracticeId={}",
+                    userId,
+                    saved.id,
+                )
+                bookmarkOkCounter.increment()
+            } catch (e: BusinessException) {
+                // 중복/권한 등 비즈니스 예외는 duplicate 카운터
+                bookmarkDuplicateCounter.increment()
+                log.warn(
+                    "saveBookmark.business_error userId={} code={}",
+                    userId,
+                    e.message,
+                )
+                throw e
+            } catch (e: Exception) {
+                bookmarkErrorCounter.increment()
+                log.error(
+                    "saveBookmark.failed userId={} reason={}",
+                    userId,
+                    e.message,
+                    e,
+                )
+                throw e
+            }
+        }
     }
 
     @Transactional(readOnly = true)

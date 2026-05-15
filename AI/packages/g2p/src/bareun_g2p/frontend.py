@@ -24,8 +24,11 @@ from __future__ import annotations
 
 import re
 
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import G2PResult, RuleTrace
 from bareun_common.taxonomy import PhonologicalProcess
+
+logger = get_logger(__name__)
 
 _MORPH_TAG_RE = re.compile(r"/[EJPB]")
 
@@ -47,6 +50,14 @@ def _g2pk():
 
             from bareun_g2p.engine import install_patches
         except ImportError as e:  # pragma: no cover — exercised at runtime
+            logger.error(
+                "g2pk2 init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "missing_package": "g2pk2",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "g2pk2 is required for g2p_pron/jamo conversion. "
                 "Install with: uv sync --extra ai-demo  (or bareun-g2p[frontend])"
@@ -56,6 +67,7 @@ def _g2pk():
         # self.rule2text. Idempotent.
         install_patches()
         _g2pk_instance = G2p()
+        logger.info("g2pk2 initialized")
     return _g2pk_instance
 
 

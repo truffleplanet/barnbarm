@@ -42,6 +42,7 @@ from bareun_common.audio import (
     load_wav,
     normalize,
 )
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import ASRResult, PhonemeTimestamp
 
 from bareun_asr.decoding import (
@@ -49,6 +50,8 @@ from bareun_asr.decoding import (
     ctc_greedy_decode_with_frames,
     emission_posteriors,
 )
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -242,6 +245,21 @@ class PhonemeRecognizer:
             raise ValueError(f"expected 1D mono waveform, got shape {audio.shape}")
 
         opts = options or TranscribeOptions()
+        # utterance-unit entry log — duration_s lets operators correlate
+        # with audio_norm/posterior outliers without dumping the buffer.
+        audio_len_samples = int(len(audio))
+        audio_duration_s = round(audio_len_samples / float(self.sample_rate), 3)
+        t_start = time.time()
+        logger.info(
+            "asr.transcribe start",
+            extra={
+                "audio_duration_s": audio_duration_s,
+                "audio_samples": audio_len_samples,
+                "sample_rate": int(self.sample_rate),
+                "device": str(self.device),
+            },
+        )
+
         audio_norm = normalize(audio, self.normalize_mode)
 
         inputs = self.processor(
@@ -293,6 +311,25 @@ class PhonemeRecognizer:
             timestamps=timestamps,
             vocab_version=self.vocab_version,
             phoneme_posteriors=kept_posteriors,
+        )
+
+        # utterance-unit exit log — emit summary stats only (no token list).
+        elapsed_ms = int((time.time() - t_start) * 1000)
+        mean_posterior = (
+            round(float(sum(kept_posteriors) / len(kept_posteriors)), 3)
+            if kept_posteriors
+            else None
+        )
+        logger.info(
+            "asr.transcribe done",
+            extra={
+                "phoneme_count": len(kept_tokens),
+                "frames": int(logits_np.shape[0]),
+                "mean_posterior": mean_posterior,
+                "elapsed_ms": elapsed_ms,
+                "audio_duration_s": audio_duration_s,
+                "logits_saved": bool(logits_path_str),
+            },
         )
         return result, logits_np, kept_frames
 

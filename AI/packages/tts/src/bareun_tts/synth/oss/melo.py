@@ -20,7 +20,10 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -48,7 +51,15 @@ class MeloTTSBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"melo-tts-kr:{md.version('melo')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "melo version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "melo",
+                    "error_type": type(e).__name__,
+                },
+            )
             return "melo-tts-kr:unknown"
 
     def _resolved_device(self) -> str:
@@ -65,6 +76,16 @@ class MeloTTSBackend(TTSBackend):
 
             from melo.api import TTS
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "MeloTTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "melo",
+                    "language": self.config.language,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "melo is required for MeloTTS. Install with: "
                 'uv pip install "melo @ git+https://github.com/myshell-ai/MeloTTS.git" '
@@ -73,6 +94,15 @@ class MeloTTSBackend(TTSBackend):
         try:
             import soundfile as sf
         except ImportError as e:  # pragma: no cover
+            logger.error(
+                "MeloTTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "soundfile",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError("soundfile required") from e
 
         self._torch = torch
@@ -82,6 +112,15 @@ class MeloTTSBackend(TTSBackend):
         spk2id = self._model.hps.data.spk2id
         self._speaker_id = spk2id[self.config.language]
         self._sample_rate = int(self._model.hps.data.sampling_rate)
+        logger.info(
+            "MeloTTS model loaded",
+            extra={
+                "backend": self.name,
+                "language": self.config.language,
+                "device": device,
+                "sample_rate": self._sample_rate,
+            },
+        )
 
     def synthesize(
         self,
@@ -104,11 +143,29 @@ class MeloTTSBackend(TTSBackend):
                 speed=self.config.speed,
                 quiet=True,
             )
-        except TypeError:
+        except TypeError as e:
             # Older MeloTTS versions require an output_path. Use an in-memory
             # temp-file-free codepath: synthesize → read back bytes.
+            logger.debug(
+                "MeloTTS tts_to_file rejected output_path=None — using legacy tts() path",
+                extra={
+                    "backend": self.name,
+                    "fallback": "legacy_tts",
+                    "error_type": type(e).__name__,
+                },
+            )
             audio = self._model.tts(text, self._speaker_id, speed=self.config.speed)
         except Exception as e:
+            logger.warning(
+                "MeloTTS synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "language": self.config.language,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"MeloTTS synthesis failed: {e}") from e
 
         if audio is None:

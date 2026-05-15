@@ -60,6 +60,16 @@ scrape_configs:
           instance: 'main-ec2'
           service: 'ai-service'
 
+  # Speech Worker (RunPod L4 — host 변경 시 아래 target 수정)
+  # speech-worker는 /metrics 에서 prometheus_client 포맷으로 노출
+  - job_name: 'speech-worker'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['${SPEECH_WORKER_HOST:-localhost}:${SPEECH_WORKER_PORT:-8001}']
+        labels:
+          instance: 'runpod-l4'
+          service: 'speech-worker'
+
   # Kafka Exporter (kafka VM, GCP 내부 IP 10.178.0.4)
   - job_name: 'kafka'
     static_configs:

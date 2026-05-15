@@ -28,6 +28,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from bareun_common.logging_util import get_logger
 from eval_golden import (  # noqa: E402
     DEFAULT_VOCAB,
     GOLDEN_DIR,
@@ -38,6 +39,8 @@ from eval_golden import (  # noqa: E402
     load_manifest,
     resolve_default_checkpoint,
 )
+
+logger = get_logger(__name__)
 
 
 MIN_POSTERIORS = [0.20, 0.30, 0.35, 0.40, 0.45, 0.55]
@@ -219,6 +222,7 @@ def main() -> int:
     grid: dict[tuple[float, str], dict[str, dict[str, float]]] = {}
     n_combinations = 0
     diagnose_calls = 0
+    n_cache_skipped = 0
     for mp in MIN_POSTERIORS:
         for sp in SURFACE_POLICIES:
             n_combinations += 1
@@ -226,6 +230,17 @@ def main() -> int:
             for r in rows:
                 cached = cache.get(r["id"])
                 if cached is None:
+                    n_cache_skipped += 1
+                    logger.warning(
+                        "sweep_thresholds skip — cache miss",
+                        extra={
+                            "sample_id": r.get("id"),
+                            "learner_profile": r.get("learner_profile"),
+                            "min_posterior": mp,
+                            "surface_policy": sp,
+                            "reason": "cache_miss",
+                        },
+                    )
                     continue
                 diagnosed.append(
                     diagnose_one_cached(
@@ -238,6 +253,16 @@ def main() -> int:
                 )
                 diagnose_calls += 1
             grid[(mp, sp)] = aggregate(diagnosed)
+            logger.info(
+                "sweep_thresholds cell done",
+                extra={
+                    "min_posterior": mp,
+                    "surface_policy": sp,
+                    "rows_processed": len(diagnosed),
+                    "cell_index": n_combinations,
+                    "total_cells": len(MIN_POSTERIORS) * len(SURFACE_POLICIES),
+                },
+            )
 
     # Auxiliary sweep over the utterance-level guards (length deviation,
     # error rate). All three rows use min_posterior = recommended-ish 0.40
@@ -263,6 +288,15 @@ def main() -> int:
             )
             diagnose_calls += 1
         guard_grid[label] = aggregate(diagnosed)
+        logger.info(
+            "sweep_thresholds guard cell done",
+            extra={
+                "profile": label,
+                "max_len_deviation": kwargs["max_len_deviation"],
+                "max_error_rate": kwargs["max_error_rate"],
+                "rows_processed": len(diagnosed),
+            },
+        )
     sweep_elapsed = time.time() - t_sweep
     print(
         f"sweep: {n_combinations} primary cells + {len(GUARD_PROFILES)} guard rows "

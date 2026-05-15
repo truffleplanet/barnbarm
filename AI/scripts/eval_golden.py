@@ -42,6 +42,10 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
+
 REPO_AI = Path(__file__).resolve().parents[1]
 GOLDEN_DIR = REPO_AI / "data" / "golden"
 GOLDEN_MANIFEST = GOLDEN_DIR / "manifest.jsonl"
@@ -331,7 +335,19 @@ def diagnose_one_cached(
     if l1_value:
         try:
             enriched = attach_l1_signatures(diag.errors, L1(_l1_to_taxonomy_value(l1_value)))
-        except (ValueError, KeyError):
+        except (ValueError, KeyError) as e:
+            # Unknown L1 code → keep raw errors (no L1 signatures attached).
+            # WARN with sample id so operators can spot manifests with
+            # unexpected learner_profile values.
+            logger.warning(
+                "attach_l1_signatures failed — unknown L1, using raw errors",
+                exc_info=True,
+                extra={
+                    "sample_id": row.get("id"),
+                    "l1_value": l1_value,
+                    "error_type": type(e).__name__,
+                },
+            )
             enriched = diag.errors
 
     feedback = build_feedback(

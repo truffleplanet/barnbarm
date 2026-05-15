@@ -10,6 +10,7 @@ import type {
     SpeechRecordResult,
 } from "@/features/speech/types/pronunciation-result";
 import type { SpeechScriptCorrectionRequest, SpeechScriptCorrectionResponse } from "@/features/speech/types/script-correction";
+import { reportError, reportInfo } from "@/lib/reporter";
 
 export async function correctSpeechScript(body: SpeechScriptCorrectionRequest) {
     return api.post<SpeechScriptCorrectionResponse, SpeechScriptCorrectionRequest>(SPEECH_ENDPOINTS.scripts, body);
@@ -61,15 +62,23 @@ function isPendingStatus(result: SpeechRecordResult): boolean {
 
 export async function pollSpeechRecord(
     jobId: string,
-    options?: { intervalMs?: number; timeoutMs?: number; onProgress?: (status: string) => void },
+    options?: {
+        intervalMs?: number;
+        timeoutMs?: number;
+        onProgress?: (status: string, meta: { elapsedMs: number; iteration: number }) => void;
+    },
 ) {
     const intervalMs = options?.intervalMs ?? 1500;
     const timeoutMs = options?.timeoutMs ?? 30000;
     const startedAt = Date.now();
+    let lastReportedStatus: string | null = null;
+    let iteration = 0;
 
     while (Date.now() - startedAt < timeoutMs) {
+        const elapsedMs = Date.now() - startedAt;
         const response = await getSpeechRecord(jobId);
         const { result } = response;
+        iteration += 1;
 
         if (isCompletedResult(result)) {
             return result;
@@ -80,10 +89,31 @@ export async function pollSpeechRecord(
         }
 
         const status = typeof result === "string" ? result : result.status;
-        options?.onProgress?.(status);
+
+        // status 전환 시점에만 onProgress + reportInfo (throttle)
+        if (status !== lastReportedStatus) {
+            lastReportedStatus = status;
+            options?.onProgress?.(status, { elapsedMs, iteration });
+            reportInfo("poll status transition", {
+                context: "speech-poll",
+                jobId,
+                status,
+                elapsedMs,
+                iteration,
+            });
+        }
 
         await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
     }
 
-    throw new Error("발음 분석 결과를 기다리는 시간이 초과됐어요.");
+    const elapsedMs = Date.now() - startedAt;
+    const timeoutErr = new Error("발음 분석 결과를 기다리는 시간이 초과됐어요.");
+    reportError(timeoutErr, {
+        context: "speech-poll",
+        jobId,
+        elapsedMs,
+        lastStatus: lastReportedStatus ?? "unknown",
+        code: "poll_timeout",
+    });
+    throw timeoutErr;
 }

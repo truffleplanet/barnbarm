@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import ForcedAlignSpan
+
+logger = get_logger(__name__)
 
 # Span score below which forced alignment couldn't confidently place the
 # canonical phoneme — the canonical was acoustically marginal / absent.
@@ -51,7 +54,19 @@ def ctc_forced_align(
     try:
         import torch
         import torchaudio  # noqa: F401
-    except ImportError:
+    except ImportError as e:
+        # torchaudio missing — CPU-only env without optional dep. Logged once
+        # at WARN so operators can see why DISTORTION gate is disabled, but
+        # caller path is unaffected (returns None → scoring skips the gate).
+        logger.warning(
+            "forced_align skipped — torchaudio unavailable",
+            exc_info=True,
+            extra={
+                "canonical_len": len(canonical_phonemes),
+                "error_type": type(e).__name__,
+                "reason": "torchaudio_import_failed",
+            },
+        )
         return None
 
     # Resolve canonical phonemes to token IDs.
@@ -59,6 +74,15 @@ def ctc_forced_align(
     for ph in canonical_phonemes:
         tid = vocab.get(ph)
         if tid is None:
+            logger.warning(
+                "forced_align skipped — canonical phoneme missing from vocab",
+                extra={
+                    "canonical_len": len(canonical_phonemes),
+                    "missing_phoneme": ph,
+                    "vocab_size": len(vocab),
+                    "reason": "vocab_mismatch",
+                },
+            )
             return None
         target_ids.append(tid)
 
@@ -66,6 +90,15 @@ def ctc_forced_align(
     N = len(target_ids)
     # CTC minimum: blank between every pair of tokens → T ≥ 2N − 1.
     if T < max(1, 2 * N - 1):
+        logger.debug(
+            "forced_align skipped — audio too short for CTC alignment",
+            extra={
+                "frames": int(T),
+                "canonical_len": int(N),
+                "min_frames_required": int(max(1, 2 * N - 1)),
+                "reason": "frames_below_minimum",
+            },
+        )
         return None
 
     import torch
@@ -83,10 +116,32 @@ def ctc_forced_align(
             log_probs_t, targets_t, input_lengths, target_lengths, blank=blank_id
         )
         spans_for_batch0 = alignments[0]  # list[TokenSpan] for the single item
-    except Exception:
+    except Exception as e:
+        # torchaudio internal failure (CUDA OOM, kernel error, etc.) — fall back
+        # to phoneme-only diagnosis. Caller observes the same None contract but
+        # the failure cause is now traceable.
+        logger.warning(
+            "forced_align failed — falling back to phoneme-only diagnosis",
+            exc_info=True,
+            extra={
+                "canonical_len": int(N),
+                "frames": int(T),
+                "error_type": type(e).__name__,
+                "reason": "torchaudio_runtime_error",
+            },
+        )
         return None
 
     if len(spans_for_batch0) != N:
+        logger.warning(
+            "forced_align returned mismatched span count",
+            extra={
+                "expected_spans": int(N),
+                "got_spans": int(len(spans_for_batch0)),
+                "frames": int(T),
+                "reason": "span_count_mismatch",
+            },
+        )
         return None
 
     return [

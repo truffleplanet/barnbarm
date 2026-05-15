@@ -26,13 +26,14 @@ new callers should use :func:`augment_word_results`.
 from __future__ import annotations
 
 import json
-import logging
+import time
 from functools import lru_cache
 from typing import Any
 
 from g2pk2 import G2p
 from pydantic import ValidationError
 
+from app.common.logging import get_logger
 from app.models.speech import (
     PhonemeResult,
     PronunciationResult,
@@ -43,7 +44,29 @@ from app.models.speech import (
 )
 from app.services.google_genai_client import generate_text
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
+
+
+def _classify_llm_parse_failure(raw: str, items: list[dict[str, Any]]) -> str:
+    """Classify why ``_parse_llm_json`` produced an empty/short item list.
+
+    Returned values are stable enums for log aggregation:
+    - "empty": LLM returned blank / whitespace only
+    - "non_json": the response has no balanced JSON fragment
+    - "malformed": JSON parsed but items list ended up empty (schema drift)
+    """
+    if not raw or not raw.strip():
+        return "empty"
+    stripped = raw.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.split("```", 2)[-1].lstrip("json").strip()
+    if not stripped:
+        return "empty"
+    if "{" not in stripped and "[" not in stripped:
+        return "non_json"
+    if not items:
+        return "malformed"
+    return "ok"
 
 
 _SPELL_CHECK_SYSTEM_INSTRUCTION = (
@@ -372,8 +395,14 @@ async def augment_word_results(
     and absorbed: every word still ends up with at least one feedback
     entry via :func:`_fallback_feedback`.
     """
+    logger.info(
+        "augment.start",
+        extra={"wordCount": len(word_results)},
+    )
+
     # Normalize wordResults → list[WordPronunciationResult]
     normalized: list[WordPronunciationResult] = []
+    dropped = 0
     for w in word_results:
         if isinstance(w, WordPronunciationResult):
             normalized.append(w)
@@ -381,8 +410,20 @@ async def augment_word_results(
         try:
             normalized.append(WordPronunciationResult.model_validate(w))
         except ValidationError as exc:
-            logger.warning("dropping malformed wordResult: %s", exc)
+            dropped += 1
+            logger.warning(
+                "augment.drop_malformed_word",
+                extra={"errorCount": len(exc.errors())},
+            )
     if not normalized:
+        logger.info(
+            "augment.done",
+            extra={
+                "wordCount": 0,
+                "dropped": dropped,
+                "sources": {"rule": 0, "llm": 0, "fallback": 0},
+            },
+        )
         return []
 
     # Build per-word LLM context.
@@ -409,6 +450,7 @@ async def augment_word_results(
     grouped_llm: dict[int, list[WordFeedback]] = {}
     if needs_llm:
         prompt = _build_llm_payload(contexts)
+        started = time.perf_counter()
         try:
             raw = await generate_text(
                 prompt=prompt,
@@ -416,21 +458,54 @@ async def augment_word_results(
                 temperature=0.2,
                 max_output_tokens=2048,
             )
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0)
             items = _parse_llm_json(raw)
-            grouped_llm = _coerce_llm_items_to_feedback(items, contexts)
+            parse_status = _classify_llm_parse_failure(raw, items)
+            if parse_status == "ok":
+                grouped_llm = _coerce_llm_items_to_feedback(items, contexts)
+                logger.info(
+                    "augment.llm_ok",
+                    extra={
+                        "latencyMs": elapsed_ms,
+                        "itemsParsed": len(items),
+                        "wordsCovered": len(grouped_llm),
+                    },
+                )
+            else:
+                logger.warning(
+                    "augment.llm_parse_fail",
+                    extra={
+                        "latencyMs": elapsed_ms,
+                        "failureMode": parse_status,
+                        "rawLength": len(raw) if raw else 0,
+                    },
+                )
         except Exception as exc:  # noqa: BLE001 — broad catch by design
             # Any LLM failure (quota, transport, JSON) falls through to
             # rule + fallback; never bubble up to break the request.
-            logger.warning("LLM augmentation failed, using rule fallback: %s", exc)
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0)
+            logger.warning(
+                "augment.llm_http_fail",
+                exc_info=True,
+                extra={
+                    "latencyMs": elapsed_ms,
+                    "errorType": type(exc).__name__,
+                },
+            )
 
     # Combine rule + LLM per word.
     augmented: list[WordPronunciationResult] = []
+    source_counts = {"rule": 0, "llm": 0, "fallback": 0}
     for i, (orig, ctx) in enumerate(zip(normalized, contexts)):
         combined = list(ctx.ruleFeedback)
         combined.extend(grouped_llm.get(i, []))
         if not combined:
             combined = _fallback_feedback(ctx)
         combined = _dedupe_feedback(combined)
+        # Tally per-feedback source for the summary log.
+        for fb in combined:
+            key = fb.source if fb.source in source_counts else "rule"
+            source_counts[key] += 1
         augmented.append(
             WordPronunciationResult(
                 original=orig.original,
@@ -442,6 +517,16 @@ async def augment_word_results(
                 notice=orig.notice,
             )
         )
+
+    logger.info(
+        "augment.done",
+        extra={
+            "wordCount": len(augmented),
+            "dropped": dropped,
+            "llmInvoked": needs_llm,
+            "sources": source_counts,
+        },
+    )
     return augmented
 
 
@@ -465,6 +550,7 @@ async def _generate_word_feedback(
         diagnosis=[],
     )
     prompt = _build_llm_payload([ctx])
+    started = time.perf_counter()
     try:
         response = await generate_text(
             prompt=prompt,
@@ -472,14 +558,24 @@ async def _generate_word_feedback(
             temperature=0.2,
             max_output_tokens=1024,
         )
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0)
         items = _parse_llm_json(response)
         grouped = _coerce_llm_items_to_feedback(items, [ctx])
         out = grouped.get(0, [])
         if not out:
             out = _fallback_feedback(ctx)
+        logger.info(
+            "augment.legacy_llm_ok",
+            extra={"latencyMs": elapsed_ms, "itemsParsed": len(items)},
+        )
         return out
     except Exception as exc:  # noqa: BLE001 — never silently empty
-        logger.warning("legacy _generate_word_feedback fallback: %s", exc)
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0)
+        logger.warning(
+            "augment.legacy_llm_fail",
+            exc_info=True,
+            extra={"latencyMs": elapsed_ms, "errorType": type(exc).__name__},
+        )
         return _fallback_feedback(ctx)
 
 

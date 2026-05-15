@@ -13,15 +13,16 @@ the history the producer hands us.
 from __future__ import annotations
 
 import asyncio
-import logging
+import time
 
 from bareun_conversation import GemmaTutorClient, TutorParseError
 
+from app.common.logging import get_logger
 from app.config.settings import settings
 from app.core.models import ConversationRequest, ConversationResponse, TutorEvaluation
 from app.core.prompt import build_system_message
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 _client: GemmaTutorClient | None = None
@@ -40,9 +41,11 @@ def _get_client() -> GemmaTutorClient:
             max_tokens=settings.tutor_max_tokens,
         )
         logger.info(
-            "GemmaTutorClient bound to %s (model=%s)",
-            base_url,
-            settings.vllm_served_model_name,
+            "tutor.client_bound",
+            extra={
+                "baseUrl": base_url,
+                "model": settings.vllm_served_model_name,
+            },
         )
     return _client
 
@@ -78,10 +81,23 @@ async def process_conversation_request(req: ConversationRequest) -> Conversation
     messages = _build_messages(req)
     client = _get_client()
 
+    started = time.perf_counter()
+
     def _run() -> tuple[str, object]:
         return client.complete(messages)
 
     _raw, parsed = await asyncio.to_thread(_run)
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0)
+    logger.info(
+        "tutor.complete_ok",
+        extra={
+            "latencyMs": elapsed_ms,
+            "messageCount": len(messages),
+            "userTextChars": len(req.userText),
+            "score": parsed.score,
+        },
+    )
+
     # bareun_conversation.TutorEvalResult.description → mock contract의 `feedback`로 리네임.
     # `grade`는 score에서 파생 (LLM이 별도로 등급을 내지 않음).
     return ConversationResponse(

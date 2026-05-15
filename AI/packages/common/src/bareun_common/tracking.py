@@ -10,6 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
+
 
 class ExperimentTracker(Protocol):
     def start_run(
@@ -46,10 +50,26 @@ class NullTracker:
 
 
 def get_tracker(backend: str = "wandb") -> ExperimentTracker:
-    """Factory — returns a tracker instance. W&B implementation deferred."""
+    """Factory — returns a tracker instance.
+
+    The ``wandb`` backend is a planned integration; until it lands we fall
+    back to :class:`NullTracker` with a single INFO log so callers don't
+    silently lose tracking calls. Pass ``backend="null"`` to opt in
+    explicitly and skip the warning.
+    """
     if backend == "null":
         return NullTracker()
     if backend == "wandb":
         # Lazy import so bareun_common itself does not require wandb at import time.
-        raise NotImplementedError("WandbTracker not implemented yet")
+        # Real implementation deferred to a follow-up round; until then degrade
+        # to NullTracker so train/eval scripts keep running without W&B.
+        logger.info(
+            "WandbTracker disabled — using NullTracker fallback",
+            extra={
+                "requested_backend": "wandb",
+                "effective_backend": "null",
+                "reason": "wandb_backend_not_implemented",
+            },
+        )
+        return NullTracker()
     raise ValueError(f"Unknown tracker backend: {backend}")

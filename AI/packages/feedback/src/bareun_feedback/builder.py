@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import (
     DrillPair,
     FeedbackMessage,
@@ -43,6 +44,8 @@ from bareun_feedback.templates import (
     PROCESS_MESSAGES,
     render_phoneme,
 )
+
+logger = get_logger(__name__)
 
 # ASR posterior at/above this we treat the diagnosis as "confident".
 _HIGH_CONFIDENCE = 0.75
@@ -86,7 +89,12 @@ def build_feedback(
 
     seen_drill_keys: set[L1Signature | PhonologicalProcess] = set()
 
+    # per-error loop is the hot path — keep DEBUG-and-up out, emit summary
+    # below at the function exit (utterance-unit).
+    l1_matched_count = 0
     for err in errors:
+        if err.tags.l1_signature is not None:
+            l1_matched_count += 1
         if not _should_surface(err, surface_policy):
             continue
         msg = _render_message(err, input_text)
@@ -101,6 +109,17 @@ def build_feedback(
         if drill is not None:
             drills.append(drill)
 
+    logger.info(
+        "feedback.build done",
+        extra={
+            "error_count": len(errors),
+            "message_count": len(messages),
+            "highlight_count": len(highlights),
+            "drill_count": len(drills),
+            "l1_matched_count": l1_matched_count,
+            "surface_policy": surface_policy,
+        },
+    )
     return FeedbackResult(messages=messages, highlights=highlights, drills=drills)
 
 

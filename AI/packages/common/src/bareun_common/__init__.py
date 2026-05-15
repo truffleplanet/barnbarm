@@ -1,4 +1,10 @@
-"""Shared utilities and I/O contracts for Bareun AI modules."""
+"""Shared utilities and I/O contracts for Bareun AI modules.
+
+Sub-modules:
+- ``schemas`` — inter-service Pydantic data contracts (LS0 frozen)
+- ``logging_util`` — structured logging helpers (LS0 stub; import explicitly)
+- ``taxonomy`` — error taxonomy enums
+"""
 
 from bareun_common.schemas import (
     ASRResult,

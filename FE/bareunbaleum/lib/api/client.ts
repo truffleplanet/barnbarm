@@ -1,6 +1,7 @@
 ﻿import { USER_ENDPOINTS } from "./endpoints";
 import type { ApiErrorPayload, ApiResponse, NormalizedApiError } from "./types";
 import { clearAuthTokens, getAccessToken, getRefreshToken, setAuthTokens } from "@/lib/auth/token-store";
+import { reportError, reportInfo } from "@/lib/reporter";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
 
@@ -225,8 +226,12 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
         );
 
         if (response.status === 401 && auth && path !== USER_ENDPOINTS.refresh) {
+            reportInfo("token refresh started", { context: "api-client", method, path });
+
             const newAccessToken = await refreshAccessToken(timeoutMs);
             finalHeaders.Authorization = `Bearer ${newAccessToken}`;
+
+            reportInfo("token refresh completed", { context: "api-client", method, path });
 
             ({ response, data } = await fetchWithTimeout(
                 requestUrl,
@@ -241,30 +246,45 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
         }
 
         if (!response.ok) {
-            throw normalizeError(response.status, toApiErrorPayload(data));
+            const requestId = response.headers.get("X-Request-Id") ?? undefined;
+            const err = normalizeError(response.status, toApiErrorPayload(data));
+            reportError(err, {
+                context: "api-client",
+                method,
+                path,
+                status: err.status,
+                code: err.code ?? undefined,
+                requestId,
+            });
+            throw err;
         }
 
         return data as TResponse;
     } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
-            throw {
+            const timeoutErr: NormalizedApiError = {
                 status: 0,
                 code: "TIMEOUT",
                 message: "요청 시간이 초과되었습니다.",
                 details: null,
-            } satisfies NormalizedApiError;
+            };
+            reportError(timeoutErr, { context: "api-client", method, path, code: "TIMEOUT" });
+            throw timeoutErr;
         }
 
         if (isNormalizedApiError(error)) {
+            // already reported at throw site above; re-throw as-is
             throw error;
         }
 
-        throw {
+        const networkErr: NormalizedApiError = {
             status: 0,
             code: "NETWORK_ERROR",
             message: "네트워크 오류가 발생했습니다.",
             details: error,
-        } satisfies NormalizedApiError;
+        };
+        reportError(networkErr, { context: "api-client", method, path, code: "NETWORK_ERROR" });
+        throw networkErr;
     }
 }
 

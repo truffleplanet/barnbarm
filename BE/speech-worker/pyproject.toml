@@ -17,6 +17,7 @@ dependencies = [
     "bareun-asr",
     "bareun-scoring",
     "bareun-feedback",
+    "prometheus-client>=0.20.0",
 ]
 
 [project.optional-dependencies]

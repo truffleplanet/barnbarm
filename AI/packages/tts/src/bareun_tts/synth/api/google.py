@@ -11,8 +11,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.settings import TTSSecrets
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -43,7 +46,15 @@ class GoogleTTSBackend(TTSBackend):
             import google.cloud.texttospeech as tts  # noqa: F401
 
             return f"google-cloud-texttospeech:{md.version('google-cloud-texttospeech')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "google-cloud-texttospeech version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "google-cloud-texttospeech",
+                    "error_type": type(e).__name__,
+                },
+            )
             return "google-cloud-texttospeech:unknown"
 
     def _ensure_client(self):
@@ -52,6 +63,15 @@ class GoogleTTSBackend(TTSBackend):
         try:
             from google.cloud import texttospeech
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "Google TTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "google-cloud-texttospeech",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "google-cloud-texttospeech is required. Install with: uv sync --extra api-google"
             ) from e
@@ -60,6 +80,14 @@ class GoogleTTSBackend(TTSBackend):
         os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", creds)
         self._texttospeech = texttospeech
         self._client = texttospeech.TextToSpeechClient()
+        logger.info(
+            "Google TTS client initialized",
+            extra={
+                "backend": self.name,
+                "voice_name": self.config.voice_name,
+                "language_code": self.config.language_code,
+            },
+        )
         return self._client
 
     def synthesize(
@@ -91,6 +119,17 @@ class GoogleTTSBackend(TTSBackend):
                 audio_config=audio_config,
             )
         except Exception as e:
+            logger.warning(
+                "Google TTS synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "voice_name": voice_id or self.config.voice_name,
+                    "language_code": self.config.language_code,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"Google TTS synthesis failed: {e}") from e
         return response.audio_content
 
