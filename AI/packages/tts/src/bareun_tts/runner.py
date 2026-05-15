@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.eval import RunRecord, match_variant
 from bareun_tts.eval.metrics import cer, per_jamo
 from bareun_tts.eval.whisper_scorer import WhisperScorer
@@ -21,6 +22,8 @@ from bareun_tts.eval_loader import load_suite
 from bareun_tts.eval_schemas import TTSTestCase, TTSTestSuite
 from bareun_tts.g2p_frontend import prepare_input
 from bareun_tts.synth import InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -47,6 +50,7 @@ def _load_completed_ids(jsonl_path: Path) -> set[str]:
     if not jsonl_path.exists():
         return set()
     seen: set[str] = set()
+    malformed = 0
     with jsonl_path.open(encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -55,7 +59,18 @@ def _load_completed_ids(jsonl_path: Path) -> set[str]:
             try:
                 seen.add(json.loads(line)["case_id"])
             except (json.JSONDecodeError, KeyError):
+                # Skip malformed line; tally for one summary WARN at end.
+                malformed += 1
                 continue
+    if malformed:
+        logger.warning(
+            "TTS jsonl loader skipped malformed lines",
+            extra={
+                "jsonl_path": str(jsonl_path),
+                "malformed_count": malformed,
+                "valid_count": len(seen),
+            },
+        )
     return seen
 
 
@@ -82,17 +97,53 @@ def run(cfg: RunConfig) -> Path:
 
     scorer = cfg.whisper or WhisperScorer()
 
+    logger.info(
+        "tts.runner start",
+        extra={
+            "backend": cfg.backend.name,
+            "input_mode": cfg.input_mode,
+            "suite_path": str(cfg.suite_path),
+            "priority_filter": cfg.priority_filter,
+            "case_count": len(cases),
+            "completed_count": len(completed),
+        },
+    )
+
+    failure_count = 0
+    success_count = 0
     with jsonl_path.open("a", encoding="utf-8") as fp:
         for case in cases:
             if case.case_id in completed:
                 continue
             try:
                 record = _run_single_case(case, cfg, out_dir, scorer)
+                success_count += 1
             except Exception as e:
+                logger.warning(
+                    "tts.runner case failed",
+                    exc_info=True,
+                    extra={
+                        "backend": cfg.backend.name,
+                        "case_id": case.case_id,
+                        "input_mode": cfg.input_mode,
+                        "error_type": type(e).__name__,
+                    },
+                )
                 record = _failure_record(case, cfg, scorer, str(e))
+                failure_count += 1
             fp.write(record.model_dump_json() + "\n")
             fp.flush()
 
+    logger.info(
+        "tts.runner done",
+        extra={
+            "backend": cfg.backend.name,
+            "input_mode": cfg.input_mode,
+            "success_count": success_count,
+            "failure_count": failure_count,
+            "jsonl_path": str(jsonl_path),
+        },
+    )
     return jsonl_path
 
 

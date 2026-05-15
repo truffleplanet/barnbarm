@@ -31,11 +31,13 @@ DISTORTION detection is skipped and behavior is identical to v1.
 from __future__ import annotations
 
 import math
+import time
 import unicodedata
 from dataclasses import dataclass
 from os import getenv
 from typing import Literal
 
+from bareun_common.logging_util import get_logger
 from bareun_common.schemas import (
     DiagnosisTags,
     ForcedAlignSpan,
@@ -71,6 +73,8 @@ from bareun_scoring.phoneme_features import (
     is_consonant,
     is_vowel,
 )
+
+logger = get_logger(__name__)
 
 
 SyllablePosition = Literal["onset", "nucleus", "coda"]
@@ -292,6 +296,8 @@ def diagnose_utterance(
             f"realized_phonemes ({len(realized_phonemes)}) must match"
         )
 
+    _t_start = time.time()
+
     # Utterance-level guards: cheaper to reject the whole thing than to
     # emit per-phoneme garbage. Empty error/event lists with a reason.
     skipped = _utterance_guard(
@@ -301,6 +307,16 @@ def diagnose_utterance(
         max_len_deviation=max_len_deviation,
     )
     if skipped is not None:
+        logger.info(
+            "scoring.diagnose done",
+            extra={
+                "canonical_len": len(canonical_phonemes),
+                "realized_len": len(realized_phonemes),
+                "error_count": 0,
+                "skipped_reason": skipped,
+                "elapsed_ms": int((time.time() - _t_start) * 1000),
+            },
+        )
         return UtteranceDiagnosis(
             events=[], errors=[], alignment=[], skipped_reason=skipped
         )
@@ -309,8 +325,10 @@ def diagnose_utterance(
     events = alignment_to_events(ops, realized_timestamps)
 
     # Optional GOP-based suppression. Done once per utterance against
-    # the alignment we just produced. Skipped silently if any input is
-    # missing — the per-op gate below treats absent GOP as "no gate".
+    # the alignment we just produced. The per-op gate below treats absent
+    # GOP as "no gate" — but unlike before we emit a DEBUG line classifying
+    # *why* GOP was skipped so operators can distinguish missing logits vs.
+    # missing emission_frames vs. missing vocab.
     gop_by_align_idx = {}
     if logits is not None and emission_frames is not None and vocab is not None:
         from bareun_scoring.confidence import compute_substitution_gop
@@ -320,6 +338,16 @@ def diagnose_utterance(
             emission_frames=emission_frames,
             alignment=ops,
             vocab=vocab,
+        )
+    else:
+        logger.debug(
+            "GOP gate skipped — missing input(s)",
+            extra={
+                "has_logits": logits is not None,
+                "has_emission_frames": emission_frames is not None,
+                "has_vocab": vocab is not None,
+                "canonical_len": len(canonical_phonemes),
+            },
         )
 
     char_to_phon_range = _build_char_to_phoneme_ranges(canonical_pronunciation)
@@ -467,15 +495,27 @@ def diagnose_utterance(
         and len(errors) >= 3
         and len(errors) / len(canonical_phonemes) > max_error_rate
     ):
+        _high_err_reason = (
+            f"high error rate ({len(errors)}/{len(canonical_phonemes)} "
+            f"= {len(errors)/len(canonical_phonemes):.0%}) — likely "
+            "ASR misalignment or audio off-script"
+        )
+        logger.info(
+            "scoring.diagnose done",
+            extra={
+                "canonical_len": len(canonical_phonemes),
+                "realized_len": len(realized_phonemes),
+                "error_count": 0,
+                "skipped_reason": "high_error_rate",
+                "raw_error_count": len(errors),
+                "elapsed_ms": int((time.time() - _t_start) * 1000),
+            },
+        )
         return UtteranceDiagnosis(
             events=[],
             errors=[],
             alignment=ops,
-            skipped_reason=(
-                f"high error rate ({len(errors)}/{len(canonical_phonemes)} "
-                f"= {len(errors)/len(canonical_phonemes):.0%}) — likely "
-                "ASR misalignment or audio off-script"
-            ),
+            skipped_reason=_high_err_reason,
         )
 
     # Filter events to mirror the kept errors. ``events`` and the non-equal
@@ -488,6 +528,18 @@ def diagnose_utterance(
         )
         if (op.canon_idx, op.real_idx, op.op) in kept_keys
     ]
+
+    logger.info(
+        "scoring.diagnose done",
+        extra={
+            "canonical_len": len(canonical_phonemes),
+            "realized_len": len(realized_phonemes),
+            "error_count": len(errors),
+            "event_count": len(filtered_events),
+            "skipped_reason": None,
+            "elapsed_ms": int((time.time() - _t_start) * 1000),
+        },
+    )
 
     return UtteranceDiagnosis(
         events=filtered_events, errors=errors, alignment=ops, skipped_reason=None

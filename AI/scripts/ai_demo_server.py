@@ -37,6 +37,7 @@ import soundfile as sf
 import torch
 from bareun_asr import PhonemeRecognizer
 from bareun_common.audio import TARGET_SR
+from bareun_common.logging_util import get_logger
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -116,7 +117,7 @@ MODELS: dict[str, dict[str, Any]] = {
     },
 }
 
-log = logging.getLogger("ai_demo")
+log = get_logger("ai_demo")
 
 # Lazy cache + per-model lifetime stats.
 _recognizers: dict[str, PhonemeRecognizer] = {}

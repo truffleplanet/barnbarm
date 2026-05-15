@@ -15,8 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.engines.supertonic import SupertonicEngine, SupertonicOptions
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -48,7 +51,15 @@ class SupertonicBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"supertonic-v2:supertonic:{md.version('supertonic')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "supertonic version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "supertonic",
+                    "error_type": type(e).__name__,
+                },
+            )
             return "supertonic-v2:supertonic:unknown"
 
     def _options(self, voice_id: str | None) -> SupertonicOptions:
@@ -72,8 +83,29 @@ class SupertonicBackend(TTSBackend):
             return self._engine.synthesize_wav_bytes(text, self._options(voice_id))
         except ValueError as e:
             # Engine raises ValueError for unknown voice / unsupported lang.
+            logger.warning(
+                "Supertonic synthesis rejected — invalid voice/lang",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "voice": voice_id or self.config.voice,
+                    "language": self.config.language,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"{self.name}: {e}") from e
         except Exception as e:
+            logger.warning(
+                "Supertonic synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "voice": voice_id or self.config.voice,
+                    "language": self.config.language,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"Supertonic synthesis failed: {e}") from e
 
     def close(self) -> None:

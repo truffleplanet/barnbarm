@@ -44,6 +44,10 @@ import random
 from collections import Counter
 from pathlib import Path
 
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
+
 REPO_AI = Path(__file__).resolve().parents[1]
 DATA_ROOT = REPO_AI / "data"
 ZEROTH_MANIFEST = DATA_ROOT / "dataset_build" / "artifacts" / "combined" / "manifest_test.jsonl"
@@ -229,12 +233,34 @@ def main() -> int:
     # Validate that every audio path exists. Skip + warn loudly if not.
     keep: list[dict] = []
     missing = 0
+    missing_by_source: dict[str, int] = {}
     for r in rows:
         if not Path(r["audio_path"]).exists():
             missing += 1
+            src = r.get("source", "unknown")
+            missing_by_source[src] = missing_by_source.get(src, 0) + 1
+            logger.warning(
+                "build_golden_manifest missing audio",
+                extra={
+                    "sample_id": r.get("id"),
+                    "source": src,
+                    "learner_profile": r.get("learner_profile"),
+                    "audio_path": r["audio_path"],
+                },
+            )
             print(f"[warn] missing audio: {r['audio_path']}")
             continue
         keep.append(r)
+
+    if missing:
+        logger.warning(
+            "build_golden_manifest missing audio summary",
+            extra={
+                "missing_total": missing,
+                "missing_by_source": missing_by_source,
+                "kept": len(keep),
+            },
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w") as f:

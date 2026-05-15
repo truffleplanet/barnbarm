@@ -11,7 +11,10 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -40,7 +43,15 @@ class MMSTTSBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"mms-tts-kor:{md.version('transformers')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "mms version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "transformers",
+                    "error_type": type(e).__name__,
+                },
+            )
             return "mms-tts-kor:unknown"
 
     def _resolved_device(self) -> str:
@@ -57,12 +68,31 @@ class MMSTTSBackend(TTSBackend):
             import torch
             from transformers import AutoTokenizer, VitsModel
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "MMS-TTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "transformers",
+                    "model_id": self.config.model_id,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "transformers/torch required for MMS-TTS. Install with: uv sync --extra oss-mms"
             ) from e
         try:
             import soundfile as sf
         except ImportError as e:  # pragma: no cover
+            logger.error(
+                "MMS-TTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "soundfile",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "soundfile required to encode MMS output as WAV bytes. "
                 "Install with: uv sync --extra oss-mms"
@@ -79,6 +109,16 @@ class MMSTTSBackend(TTSBackend):
         model.eval()
         self._model = model
         self._sample_rate = int(getattr(model.config, "sampling_rate", 16000))
+        logger.info(
+            "MMS-TTS model loaded",
+            extra={
+                "backend": self.name,
+                "model_id": self.config.model_id,
+                "device": device,
+                "dtype": self.config.dtype,
+                "sample_rate": self._sample_rate,
+            },
+        )
 
     def synthesize(
         self,
@@ -103,6 +143,15 @@ class MMSTTSBackend(TTSBackend):
             with torch.no_grad():
                 output = self._model(**inputs).waveform
         except Exception as e:
+            logger.warning(
+                "MMS-TTS synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"MMS-TTS synthesis failed: {e}") from e
 
         waveform = output.squeeze().detach().cpu().float().numpy()

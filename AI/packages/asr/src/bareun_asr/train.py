@@ -41,6 +41,9 @@ from bareun_asr.metrics import (
     summarize,
 )
 from bareun_common.audio import load_and_normalize
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
 
 
 def _resolve_wav(rec: dict[str, Any], data_root: Path, seoul_prefix: Path) -> Path:
@@ -52,7 +55,10 @@ def _resolve_wav(rec: dict[str, Any], data_root: Path, seoul_prefix: Path) -> Pa
 
 def _load_tier_table(path: Path) -> dict[str, str]:
     if not path.exists():
-        print(f"  warning: {path} not found; tier strata will be 'unknown'")
+        logger.warning(
+            "tier_table not found — eval strata will be 'unknown'",
+            extra={"path": str(path)},
+        )
         return {}
     table: dict[str, str] = {}
     with path.open() as f:

@@ -20,7 +20,10 @@ import io
 from dataclasses import dataclass
 from pathlib import Path
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -54,7 +57,15 @@ class QwenOSSBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"qwen3-tts-0.6b:qwen-tts:{md.version('qwen-tts')}"
-        except Exception:
+        except Exception as e:
+            logger.debug(
+                "qwen version lookup failed",
+                extra={
+                    "backend": self.name,
+                    "package": "qwen-tts",
+                    "error_type": type(e).__name__,
+                },
+            )
             return "qwen3-tts-0.6b:qwen-tts:unknown"
 
     def _resolved_device(self) -> str:
@@ -76,12 +87,31 @@ class QwenOSSBackend(TTSBackend):
 
             from qwen_tts import Qwen3TTSModel  # type: ignore[import-not-found]
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "Qwen3-TTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "qwen-tts",
+                    "model_name": self.config.model_name,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "qwen-tts is required for Qwen3-TTS OSS. Install with: uv pip install qwen-tts"
             ) from e
         try:
             import soundfile as sf
         except ImportError as e:  # pragma: no cover
+            logger.error(
+                "Qwen3-TTS init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "soundfile",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError("soundfile required") from e
 
         self._torch = torch
@@ -93,6 +123,16 @@ class QwenOSSBackend(TTSBackend):
             device_map=device_map,
             dtype=self._resolved_dtype(),
             attn_implementation=self.config.attn_implementation,
+        )
+        logger.info(
+            "Qwen3-TTS model loaded",
+            extra={
+                "backend": self.name,
+                "model_name": self.config.model_name,
+                "device": device,
+                "dtype": self.config.dtype,
+                "attn_implementation": self.config.attn_implementation,
+            },
         )
 
     def synthesize(
@@ -125,6 +165,16 @@ class QwenOSSBackend(TTSBackend):
                 ref_text=self.config.ref_text,
             )
         except Exception as e:
+            logger.warning(
+                "Qwen3-TTS synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "language": self.config.language,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"Qwen3-TTS synthesis failed: {e}") from e
 
         if wavs is None or len(wavs) == 0:

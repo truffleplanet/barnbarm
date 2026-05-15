@@ -31,8 +31,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bareun_common.logging_util import get_logger
+
 if TYPE_CHECKING:
     import numpy as np
+
+logger = get_logger(__name__)
 
 # Supertonic publishes preset voice JSONs under these names; we re-export
 # the list so callers can iterate without depending on the upstream package.
@@ -122,6 +126,15 @@ class SupertonicEngine:
             try:
                 from supertonic import TTS  # type: ignore[import-not-found]
             except ImportError as e:  # pragma: no cover — runtime only
+                logger.error(
+                    "Supertonic engine load failed — missing dependency",
+                    exc_info=True,
+                    extra={
+                        "missing_package": "supertonic",
+                        "model_name": self._model_name,
+                        "error_type": type(e).__name__,
+                    },
+                )
                 raise ImportError(
                     "supertonic is required. Install with: uv pip install supertonic"
                 ) from e
@@ -137,6 +150,14 @@ class SupertonicEngine:
                 kwargs["inter_op_num_threads"] = self._inter_op_num_threads
             self._tts = TTS(**kwargs)
             self._sample_rate = int(getattr(self._tts, "sample_rate", 44100))
+            logger.info(
+                "Supertonic engine loaded",
+                extra={
+                    "model_name": self._model_name,
+                    "sample_rate": self._sample_rate,
+                    "auto_download": self._auto_download,
+                },
+            )
 
     def _voice_style(self, voice_name: str):
         """Resolve and memoize Style objects per voice name (per-instance dict)."""

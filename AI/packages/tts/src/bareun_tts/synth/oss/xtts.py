@@ -21,7 +21,10 @@ import io
 from dataclasses import dataclass
 from pathlib import Path
 
+from bareun_common.logging_util import get_logger
 from bareun_tts.synth import BackendError, InputMode, TTSBackend
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -51,12 +54,21 @@ class XTTSBackend(TTSBackend):
             import importlib.metadata as md
 
             return f"xtts-v2:{md.version('coqui-tts')}"
-        except Exception:
+        except Exception as e_coqui:
             try:
                 import importlib.metadata as md
 
                 return f"xtts-v2:{md.version('TTS')}"
-            except Exception:
+            except Exception as e_tts:
+                logger.debug(
+                    "xtts version lookup failed",
+                    extra={
+                        "backend": self.name,
+                        "tried_packages": ["coqui-tts", "TTS"],
+                        "first_error_type": type(e_coqui).__name__,
+                        "second_error_type": type(e_tts).__name__,
+                    },
+                )
                 return "xtts-v2:unknown"
 
     def _resolved_device(self) -> str:
@@ -73,18 +85,46 @@ class XTTSBackend(TTSBackend):
 
             from TTS.api import TTS  # type: ignore[import-untyped]
         except ImportError as e:  # pragma: no cover — runtime only
+            logger.error(
+                "XTTS-v2 init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "coqui-tts",
+                    "model_name": self.config.model_name,
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError(
                 "coqui-tts required for XTTS-v2. Install with: uv pip install coqui-tts"
             ) from e
         try:
             import soundfile as sf
         except ImportError as e:  # pragma: no cover
+            logger.error(
+                "XTTS-v2 init failed — missing dependency",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "missing_package": "soundfile",
+                    "error_type": type(e).__name__,
+                },
+            )
             raise ImportError("soundfile required") from e
 
         self._torch = torch
         self._sf = sf
         device = self._resolved_device()
         self._tts = TTS(self.config.model_name).to(device)
+        logger.info(
+            "XTTS-v2 model loaded",
+            extra={
+                "backend": self.name,
+                "model_name": self.config.model_name,
+                "device": device,
+                "language": self.config.language,
+            },
+        )
 
     def synthesize(
         self,
@@ -113,6 +153,16 @@ class XTTSBackend(TTSBackend):
                 language=self.config.language,
             )
         except Exception as e:
+            logger.warning(
+                "XTTS synthesis failed",
+                exc_info=True,
+                extra={
+                    "backend": self.name,
+                    "language": self.config.language,
+                    "text_length": len(text),
+                    "error_type": type(e).__name__,
+                },
+            )
             raise BackendError(f"XTTS synthesis failed: {e}") from e
 
         buf = io.BytesIO()

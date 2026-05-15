@@ -7,6 +7,10 @@ import random
 
 import numpy as np
 
+from bareun_common.logging_util import get_logger
+
+logger = get_logger(__name__)
+
 
 def seed_everything(seed: int) -> None:
     """Seed python, numpy, and (if imported) torch for deterministic runs."""
@@ -20,4 +24,10 @@ def seed_everything(seed: int) -> None:
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(seed)
     except ImportError:
-        pass
+        # torch is optional for non-ML callers (e.g. schema-only consumers).
+        # DEBUG-level breadcrumb instead of pass — operators who run with
+        # BAREUN_LOG_LEVEL=DEBUG can see this path was taken.
+        logger.debug(
+            "seed_everything skipped torch — package unavailable",
+            extra={"seed": seed},
+        )

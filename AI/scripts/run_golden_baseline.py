@@ -29,6 +29,7 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from bareun_common.logging_util import get_logger
 from eval_golden import (  # noqa: E402 (path tweak above)
     DEFAULT_VOCAB,
     GOLDEN_CACHE,
@@ -41,6 +42,9 @@ from eval_golden import (  # noqa: E402 (path tweak above)
     load_manifest,
     resolve_default_checkpoint,
 )
+
+logger = get_logger(__name__)
+_PROGRESS_INTERVAL = 10  # log progress every N utterances
 
 
 def main() -> int:
@@ -116,9 +120,19 @@ def main() -> int:
     # Diagnose all rows on cached logits — no GPU, pure CPU.
     t_diag = time.time()
     diagnosed = []
-    for r in rows:
+    n_skipped = 0
+    for i, r in enumerate(rows, 1):
         cached = cache.get(r["id"])
         if cached is None:
+            n_skipped += 1
+            logger.warning(
+                "golden baseline skip — cache miss after build",
+                extra={
+                    "sample_id": r.get("id"),
+                    "learner_profile": r.get("learner_profile"),
+                    "reason": "cache_miss",
+                },
+            )
             print(f"[skip] cache miss after build: {r['id']}")
             continue
         diagnosed.append(
@@ -130,7 +144,28 @@ def main() -> int:
                 surface_policy=args.surface_policy,
             )
         )
+        # Per-utterance INFO would be noise on 90-utt golden; emit every N.
+        if i % _PROGRESS_INTERVAL == 0:
+            logger.info(
+                "golden baseline progress",
+                extra={
+                    "processed": i,
+                    "total": len(rows),
+                    "skipped": n_skipped,
+                    "elapsed_s": round(time.time() - t_diag, 1),
+                },
+            )
     diag_elapsed = time.time() - t_diag
+    logger.info(
+        "golden baseline diagnose done",
+        extra={
+            "rows_processed": len(diagnosed),
+            "rows_skipped": n_skipped,
+            "elapsed_s": round(diag_elapsed, 1),
+            "min_posterior": min_posterior,
+            "surface_policy": args.surface_policy,
+        },
+    )
     print(f"diagnose: {len(diagnosed)} rows in {diag_elapsed:.1f}s")
 
     # Aggregate + print

@@ -6,10 +6,13 @@ from __future__ import annotations
 import json
 import re
 
+from bareun_common.logging_util import get_logger
 from openai import OpenAI
 from pydantic import ValidationError
 
 from .schemas import TutorEvalResult
+
+logger = get_logger(__name__)
 
 
 class TutorParseError(RuntimeError):
@@ -68,14 +71,33 @@ class GemmaTutorClient:
         raw = self._request(messages)
         try:
             return raw, _parse(raw)
-        except (json.JSONDecodeError, ValidationError, ValueError, TypeError):
-            pass
+        except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as e:
+            # parse failure on first response → retry with JSON-only reminder.
+            # Log WARN so the retry rate is observable.
+            logger.warning(
+                "tutor.complete first parse failed — retrying with JSON reminder",
+                exc_info=True,
+                extra={
+                    "model": self.model,
+                    "error_type": type(e).__name__,
+                    "raw_length": len(raw),
+                },
+            )
 
         retry_messages = [*messages, _RETRY_REMINDER]
         raw = self._request(retry_messages)
         try:
             return raw, _parse(raw)
         except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as e:
+            logger.error(
+                "tutor.complete parse failed after retry",
+                exc_info=True,
+                extra={
+                    "model": self.model,
+                    "error_type": type(e).__name__,
+                    "raw_length": len(raw),
+                },
+            )
             raise TutorParseError(f"failed to parse tutor response after retry: {raw!r}") from e
 
     def _request(self, messages: list[dict]) -> str:
