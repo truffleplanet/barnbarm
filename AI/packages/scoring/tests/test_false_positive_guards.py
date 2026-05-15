@@ -92,7 +92,8 @@ def test_short_canonical_skipped_with_reason():
 
 def test_large_length_deviation_skipped():
     """canonical 6 vs realized 2 → 67% 차이. reading-performance 의심,
-    per-phoneme 진단보다 'undefined' 응답이 안전."""
+    per-phoneme 진단보다 'undefined' 응답이 안전. 학습자 모드 기본값
+    (MAX_LEN_DEVIATION=1.0)에서는 통과되므로 명시 override로 가드 의도 검증."""
     canon = ["hh", "aa", "nn", "k0", "uu", "k0"]
     real = ["aa", "nn"]
     diag = diagnose_utterance(
@@ -101,6 +102,7 @@ def test_large_length_deviation_skipped():
         realized_timestamps=_ts(real),
         canonical_pronunciation="한국",
         rule_traces=[],
+        max_len_deviation=0.5,
     )
     assert diag.errors == []
     assert diag.skipped_reason is not None

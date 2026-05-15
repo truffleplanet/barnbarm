@@ -103,13 +103,12 @@ def _env_float(name: str, default: float) -> float:
 # the token it emitted; any error diagnosed against that emission is more
 # likely to be ASR confusion than learner error.
 #
-# Calibrated on learner data — see WS6 sweep report. 비원어민 발음의 낮은
-# posterior로 인한 사전 필터링 완화. Native FP audit had pushed this to
-# 0.55, but at that threshold L2 substitutions/insertions get dropped en
-# masse (the model is genuinely less confident on non-native phones).
-# Relaxed to 0.35 as the WS1 hypothesis value pending the WS6 posterior
-# sweep; raise back toward 0.45 if FP rate spikes on golden set.
-DEFAULT_MIN_POSTERIOR: float = _env_float("BAREUN_MIN_POSTERIOR", 0.35)
+# Calibrated against WS6 golden set (90 utt, 30 native + 20×3 L2). The
+# sweep showed posterior in [0.20, 0.55] is essentially flat for L2
+# surfaced/utt — the dominant levers are surface_policy and the length /
+# error-rate guards below. 0.40 chosen as the safe centre of the
+# learner band; raise toward 0.45 only if FP rate spikes.
+DEFAULT_MIN_POSTERIOR: float = _env_float("BAREUN_MIN_POSTERIOR", 0.40)
 
 # Below this canonical count, alignment edit ops are too noisy to trust
 # (a single substitution in a 1-phoneme utterance is 100% PER but says
@@ -120,8 +119,13 @@ MIN_CANONICAL_LEN: int = 3
 # fraction, the utterance is structurally suspect — likely a reading
 # performance issue (cut off, mumbled, restarted) rather than per-phoneme
 # pronunciation errors. Better to surface no diagnosis than wrong ones.
+#
+# Learner-mode relaxation per WS6 sweep: L2 speech systematically exceeds
+# the conservative 0.5 fraction (slower tempo, inserted vowels, hesitation)
+# and was being skipped wholesale. Raised to 1.0; native FP stays at 0.13/utt
+# (well under the 0.25 budget) while L2 surfaced/utt jumps 0.53 → 3.60.
 # Override via BAREUN_MAX_LEN_DEVIATION when sweeping.
-MAX_LEN_DEVIATION: float = _env_float("BAREUN_MAX_LEN_DEVIATION", 0.5)
+MAX_LEN_DEVIATION: float = _env_float("BAREUN_MAX_LEN_DEVIATION", 1.0)
 
 # GOP ratio (canonical_posterior / realized_posterior) above which we
 # suppress a substitution diagnosis: ASR was nearly indifferent between
@@ -135,11 +139,14 @@ DEFAULT_MAX_GOP_RATIO_SUPPRESS: float = 0.75
 # If post-confidence-gate diagnoses cover more than this fraction of the
 # canonical phonemes, ASR alignment is structurally broken (or the audio
 # is far enough off-script that per-phoneme feedback is meaningless).
-# The whole utterance is skipped with a reason. Empirically, native
-# read speech rarely exceeds 10-15% — 0.30 is well above that and
-# below the threshold where every error becomes noise.
-# Override via BAREUN_MAX_ERROR_RATE when sweeping.
-MAX_ERROR_RATE: float = _env_float("BAREUN_MAX_ERROR_RATE", 0.30)
+# The whole utterance is skipped with a reason.
+#
+# Learner-mode relaxation per WS6 sweep: native read speech rarely
+# exceeds 10-15%, but L2 utterances routinely cross 30-50% legitimately
+# (heavy accent, not broken alignment). Raised to 0.70 to keep L2
+# diagnoses visible while still catching truly broken decodes. Override
+# via BAREUN_MAX_ERROR_RATE when sweeping.
+MAX_ERROR_RATE: float = _env_float("BAREUN_MAX_ERROR_RATE", 0.70)
 
 # Forced-align span score (mean log-prob of canonical token) below which
 # we tag the phoneme as DISTORTION rather than SUBSTITUTION/equal.
