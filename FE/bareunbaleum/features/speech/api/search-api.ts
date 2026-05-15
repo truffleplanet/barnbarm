@@ -97,7 +97,7 @@ export async function pollSpeechRecord(
             reportInfo("poll status transition", {
                 context: "speech-poll",
                 jobId,
-                status,
+                pollStatus: status,
                 elapsedMs,
                 iteration,
             });

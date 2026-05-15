@@ -2,7 +2,6 @@
 
 import { ArrowLeft } from "lucide-react";
 
-import { Mascot } from "@/components/shared/mascot";
 import { Button } from "@/components/ui/button";
 
 interface PronunciationTypeItem {

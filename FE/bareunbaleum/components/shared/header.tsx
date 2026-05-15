@@ -1,25 +1,24 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { showSuccessToast } from "@/lib/toast";
 import { LogOut, Menu, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { showSuccessToast } from "@/lib/toast";
 import { logout } from "@/features/auth/api/logout-api";
-import { useIsMobile } from "@/components/ui/use-mobile";
 import { LoginDialog } from "@/features/auth/components/login-dialog";
 import { getMyInfo } from "@/features/auth/api/me-api";
 import { AUTH_CHANGE_EVENT, clearAuthTokens, getAccessToken } from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/components/ui/use-mobile";
 
 const navItems = [
     { href: "/speech", label: "발음 검색" },
     { href: "/types", label: "발음 유형" },
     { href: "/conversation", label: "실전 회화" },
-    { href: "/games", label: "발음 게임" },
 ];
 
 let cachedAccessToken: string | null = null;
