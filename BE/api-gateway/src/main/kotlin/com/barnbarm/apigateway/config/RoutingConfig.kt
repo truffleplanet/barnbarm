@@ -42,6 +42,7 @@ class RoutingConfig(private val service: ServiceProperties) {
         GatewayRouterFunctions.route("auth-service")
             .route(RequestPredicates.path("/api/v1/auth"), HandlerFunctions.http(URI.create(service.authUrl)))
             .route(RequestPredicates.path("/api/v1/auth/**"), HandlerFunctions.http(URI.create(service.authUrl)))
+            .before(injectUserHeaders())
             .build()
 
     @Bean
