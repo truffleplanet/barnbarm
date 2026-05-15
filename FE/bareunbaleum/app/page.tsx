@@ -1,152 +1,226 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpen, MessageCircle, Search } from "lucide-react";
+import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Search, Sparkles, Stars, Waves } from "lucide-react";
 
-import { Mascot } from "@/components/shared/mascot";
 import { Header } from "@/components/shared/header";
-import { SituationCard } from "@/features/conversation/components/situation-card";
-import { TypeChip } from "@/features/pronunciation/components/type-chip";
-import { SearchInput } from "@/features/speech/components/speech-search-input";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
-const features = [
+const analysisFlow = [
     {
-        title: "발음 검색",
-        description: "문장이나 단어를 입력하고 올바른 발음을 학습하세요",
-        icon: Search,
-        href: "/speech",
-        color: "var(--color-primary-400)",
+        label: "Listen",
+        title: "표준 발음을 듣고",
+        description: "먼저 정확한 소리를 귀에 익혀요.",
+        icon: PlayCircle,
     },
     {
-        title: "발음 모음",
-        description: "연음화, 구개음화 등 발음 유형별로 학습하세요",
-        icon: BookOpen,
-        href: "/types",
-        color: "var(--color-brown-300)",
+        label: "Record",
+        title: "직접 말해 보고",
+        description: "내 발음을 녹음해 바로 비교해요.",
+        icon: Mic,
     },
     {
-        title: "실전 회화",
-        description: "상황별 회화 문장으로 실전 연습을 해보세요",
-        icon: MessageCircle,
-        href: "/conversation",
-        color: "var(--color-success)",
+        label: "Analyze",
+        title: "AI 피드백을 받아요",
+        description: "어떤 소리가 다른지 바로 확인해요.",
+        icon: Brain,
     },
 ];
 
-const quickTypes = [
-    { id: "RESYLLABIFICATION", label: "연음화" },
-    { id: "PALATALIZATION", label: "구개음화" },
-    { id: "ASPIRATION", label: "격음화" },
-];
+const reviewPoints = ["틀린 발음을 저장해 다시 꺼내 볼 수 있어요.", "반복해서 듣고 복습하며 약한 소리를 줄여요.", "학습 기록이 끊기지 않게 오답 중심으로 이어져요."];
 
-const quickSituations = [
-    { id: "greeting", label: "인사하기" },
-    { id: "restaurant", label: "식당" },
-    { id: "travel", label: "여행" },
-];
+function Section({ className, children }: { className?: string; children: React.ReactNode }) {
+    return (
+        <section className={cn("snap-start snap-always", className)}>
+            <div className="mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-7xl items-center px-4 py-8 sm:px-6 sm:py-10 lg:px-8">{children}</div>
+        </section>
+    );
+}
 
 export default function HomePage() {
-    const router = useRouter();
-
-    const handleSearch = (text: string) => {
-        router.push(`/speech?q=${encodeURIComponent(text)}`);
-    };
-
     return (
         <div className="min-h-screen bg-[var(--color-bg)]">
             <Header />
 
-            <main className="mx-auto max-w-5xl px-4 py-8">
-                <section className="py-12 text-center">
-                    <div className="mb-6 flex justify-center">
-                        <Mascot mood="happy" size="lg" />
-                    </div>
-                    <h1 className="mb-4 text-balance text-3xl font-bold text-[var(--color-text-primary)] md:text-4xl">오늘은 어떤 발음을 공부해 볼까요?</h1>
-                    <p className="mb-8 text-lg text-[var(--color-text-secondary)]">외국인을 위한 친절한 한국어 발음 학습 서비스</p>
-                    <SearchInput onSubmit={handleSearch} placeholder="발음을 학습할 문장을 입력하세요" className="mx-auto" />
-                </section>
+            <main className="h-[calc(100svh-3.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth">
+                <Section className="bg-[radial-gradient(circle_at_top_left,rgba(255,216,107,0.45),transparent_32%),radial-gradient(circle_at_80%_20%,rgba(166,134,94,0.18),transparent_24%),linear-gradient(180deg,#fffaf3_0%,#fff4dd_100%)]">
+                    <div className="grid w-full gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+                        <div className="space-y-6">
+                            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-primary-300)] bg-white/70 px-4 py-2 text-sm font-medium text-[var(--color-brown-400)] backdrop-blur">
+                                <Sparkles className="h-4 w-4" />
+                                AI Korean Pronunciation Trainer
+                            </div>
 
-                <section className="py-12">
-                    <h2 className="mb-6 text-center text-xl font-bold text-[var(--color-text-primary)]">학습 방법 선택</h2>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {features.map((feature) => (
-                            <Link
-                                key={feature.href}
-                                href={feature.href}
-                                className="group rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 transition-all hover:border-[var(--color-primary-400)] hover:shadow-lg"
-                            >
-                                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl" style={{ backgroundColor: feature.color }}>
-                                    <feature.icon className="h-6 w-6 text-[var(--color-brown-500)]" />
-                                </div>
-                                <h3 className="mb-2 font-bold text-[var(--color-text-primary)] transition-colors group-hover:text-[var(--color-primary-500)]">{feature.title}</h3>
-                                <p className="text-sm text-[var(--color-text-secondary)]">{feature.description}</p>
-                                <div className="mt-4 flex items-center gap-1 text-sm font-medium text-[var(--color-primary-500)]">
-                                    시작하기
-                                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                </section>
+                            <div className="space-y-4">
+                                <h1 className="max-w-4xl text-balance text-4xl leading-[1.05] text-[var(--color-text-primary)] sm:text-5xl lg:text-7xl">
+                                    한국어 발음,
+                                    <br />
+                                    더 정확하게.
+                                    <br />더 자신 있게.
+                                </h1>
+                                <p className="font-pretendard max-w-2xl text-base leading-7 text-[var(--color-text-secondary)] sm:text-lg">
+                                    듣고, 말하고, AI로 분석받고, 다시 복습하는 발음 학습 흐름을 한 번에 경험해 보세요.
+                                </p>
+                            </div>
 
-                <div className="grid grid-cols-1 gap-8 py-12 md:grid-cols-2">
-                    <section className="rounded-2xl border border-[var(--color-primary-300)] bg-[var(--color-primary-100)] p-6">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h3 className="font-bold text-[var(--color-text-primary)]">인기 발음 유형</h3>
-                            <Link href="/types" className="text-sm font-medium text-[var(--color-primary-500)] hover:underline">
-                                전체 보기
-                            </Link>
+                            <div className="flex flex-col gap-3 sm:flex-row">
+                                <Button asChild size="lg" className="h-12 rounded-full bg-[var(--color-brown-500)] px-6 text-[var(--color-primary-100)] hover:bg-[var(--color-brown-400)]">
+                                    <Link href="/speech">
+                                        발음 검색하기
+                                        <ArrowRight className="h-4 w-4" />
+                                    </Link>
+                                </Button>
+                            </div>
                         </div>
-                        <div className="flex flex-wrap gap-3">
-                            {quickTypes.map((type) => (
-                                <Link key={type.id} href={`/types?type=${type.id}`}>
-                                    <TypeChip label={type.label} />
-                                </Link>
+
+                        <div className="relative">
+                            <div className="absolute -left-6 top-8 h-32 w-32 rounded-full bg-[var(--color-primary-400)]/35 blur-3xl" />
+                            <div className="absolute bottom-6 right-0 h-40 w-40 rounded-full bg-[var(--color-brown-200)]/30 blur-3xl" />
+
+                            <div className="relative overflow-hidden rounded-[32px] border border-white/60 bg-white/75 p-5 shadow-[0_24px_80px_rgba(91,58,41,0.14)] backdrop-blur">
+                                <div className="mb-4 flex items-center justify-between">
+                                    <div>
+                                        <p className="text-xl font-bold text-[var(--color-text-primary)]">AI 발음 코치</p>
+                                    </div>
+                                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-[var(--color-brown-500)]">
+                                        <Stars className="h-6 w-6" />
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-4">
+                                    <Card className="border-0 bg-[linear-gradient(135deg,#fff9ec_0%,#ffffff_100%)] shadow-none">
+                                        <CardHeader className="gap-2">
+                                            <CardTitle className="text-xl text-[var(--color-text-primary)]">듣고</CardTitle>
+                                            <CardDescription className="font-pretendard leading-6 text-[var(--color-text-secondary)]">표준 발음으로 먼저 귀를 열어요.</CardDescription>
+                                        </CardHeader>
+                                    </Card>
+
+                                    <Card className="border-0 bg-[linear-gradient(135deg,#f8efe4_0%,#ffffff_100%)] shadow-none">
+                                        <CardHeader className="gap-2">
+                                            <CardTitle className="text-xl text-[var(--color-text-primary)]">말하고</CardTitle>
+                                            <CardDescription className="font-pretendard leading-6 text-[var(--color-text-secondary)]">녹음으로 내 발음을 남겨요.</CardDescription>
+                                        </CardHeader>
+                                    </Card>
+
+                                    <Card className="border-0 bg-[linear-gradient(135deg,#fff2cf_0%,#ffffff_100%)] shadow-none">
+                                        <CardHeader className="gap-2">
+                                            <CardTitle className="text-xl text-[var(--color-text-primary)]">교정받아요</CardTitle>
+                                            <CardDescription className="font-pretendard leading-6 text-[var(--color-text-secondary)]">AI가 틀린 소리를 짚어 줘요.</CardDescription>
+                                        </CardHeader>
+                                    </Card>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </Section>
+
+                <Section className="bg-[linear-gradient(180deg,#fff7e8_0%,#fffaf3_100%)]">
+                    <div className="grid w-full gap-6 lg:grid-cols-[0.92fr_1.08fr] lg:items-center">
+                        <div className="space-y-5">
+                            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--color-primary-100)] px-4 py-2 text-sm font-medium text-[var(--color-brown-400)]">
+                                <Waves className="h-4 w-4" />
+                                Pronunciation Analysis
+                            </div>
+                            <div className="space-y-4">
+                                <h2 className="text-balance text-3xl leading-tight text-[var(--color-text-primary)] sm:text-4xl lg:text-5xl">
+                                    발음 분석은
+                                    <br />
+                                    복잡하지 않아야 하니까
+                                </h2>
+                                <p className="font-pretendard max-w-xl text-base leading-7 text-[var(--color-text-secondary)] sm:text-lg">
+                                    듣기, 녹음, AI 분석까지 한 흐름으로 이어져 처음 온 사용자도 바로 따라갈 수 있어요.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-3">
+                            {analysisFlow.map((item) => (
+                                <Card
+                                    key={item.title}
+                                    className="overflow-hidden border-[var(--color-border)] bg-[linear-gradient(180deg,#ffffff_0%,#fff8eb_100%)] shadow-[0_18px_40px_rgba(91,58,41,0.08)]"
+                                >
+                                    <CardHeader className="gap-4">
+                                        <div className="flex h-14 w-14 items-center justify-center rounded-[20px] bg-[var(--color-brown-500)] text-[var(--color-primary-100)] shadow-sm">
+                                            <item.icon className="h-6 w-6" />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <p className="text-sm font-medium uppercase tracking-[0.16em] text-[var(--color-brown-300)]">{item.label}</p>
+                                            <CardTitle className="text-2xl leading-tight text-[var(--color-text-primary)]">{item.title}</CardTitle>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <p className="font-pretendard text-sm leading-6 text-[var(--color-text-secondary)]">{item.description}</p>
+                                    </CardContent>
+                                </Card>
                             ))}
                         </div>
-                    </section>
+                    </div>
+                </Section>
 
-                    <section className="rounded-2xl border border-[var(--color-brown-200)] bg-[var(--color-brown-100)] p-6">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h3 className="font-bold text-[var(--color-text-primary)]">인기 상황 회화</h3>
-                            <Link href="/conversation" className="text-sm font-medium text-[var(--color-primary-500)] hover:underline">
-                                전체 보기
-                            </Link>
+                <Section className="bg-[radial-gradient(circle_at_20%_20%,rgba(255,209,102,0.18),transparent_24%),linear-gradient(180deg,#fffaf3_0%,#f6eee0_100%)]">
+                    <div className="grid w-full gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+                        <div className="relative overflow-hidden rounded-[36px] border border-[var(--color-border)] bg-[var(--color-brown-500)] p-6 text-[var(--color-primary-100)] shadow-[0_24px_80px_rgba(91,58,41,0.18)] sm:p-8">
+                            <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-white/10 blur-3xl" />
+                            <div className="relative space-y-5">
+                                <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-[var(--color-primary-100)]">
+                                    <BookMarked className="h-4 w-4" />
+                                    Review Note
+                                </div>
+                                <h2 className="text-balance text-3xl leading-tight sm:text-4xl lg:text-5xl">틀린 발음은 흘려보내지 않고, 다시 꺼내 봐요</h2>
+                                <p className="font-pretendard max-w-xl text-base leading-7 text-[var(--color-primary-200)] sm:text-lg">
+                                    오답노트는 약한 소리를 반복해서 학습하게 해 주는 가장 현실적인 복습 도구예요.
+                                </p>
+                            </div>
                         </div>
-                        <div className="space-y-2">
-                            {quickSituations.map((situation) => (
-                                <Link key={situation.id} href={`/conversation?situation=${situation.id}`}>
-                                    <SituationCard title={situation.label} />
-                                </Link>
+
+                        <div className="grid gap-4">
+                            {reviewPoints.map((point, index) => (
+                                <Card key={point} className="border-[var(--color-border)] bg-white/90 shadow-[0_16px_36px_rgba(91,58,41,0.08)] backdrop-blur">
+                                    <CardHeader className="flex-row items-center gap-4 space-y-0">
+                                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--color-primary-100)] text-lg font-bold text-[var(--color-brown-500)]">
+                                            0{index + 1}
+                                        </div>
+                                        <CardDescription className="font-pretendard text-base leading-7 text-[var(--color-text-secondary)]">{point}</CardDescription>
+                                    </CardHeader>
+                                </Card>
                             ))}
                         </div>
-                    </section>
-                </div>
+                    </div>
+                </Section>
 
-                <section className="py-12 text-center">
-                    <div className="mx-auto grid max-w-lg grid-cols-3 gap-4">
-                        <div className="p-4">
-                            <p className="text-3xl font-bold text-[var(--color-primary-500)]">50+</p>
-                            <p className="text-sm text-[var(--color-text-secondary)]">발음 규칙</p>
-                        </div>
-                        <div className="p-4">
-                            <p className="text-3xl font-bold text-[var(--color-primary-500)]">200+</p>
-                            <p className="text-sm text-[var(--color-text-secondary)]">예시 단어</p>
-                        </div>
-                        <div className="p-4">
-                            <p className="text-3xl font-bold text-[var(--color-primary-500)]">100+</p>
-                            <p className="text-sm text-[var(--color-text-secondary)]">회화 문장</p>
+                <Section className="bg-[radial-gradient(circle_at_center,rgba(255,216,107,0.35),transparent_30%),linear-gradient(180deg,#fffaf3_0%,#fff0c9_100%)]">
+                    <div className="w-full">
+                        <div className="mx-auto max-w-4xl overflow-hidden rounded-[40px] border border-white/60 bg-white/80 p-6 text-center shadow-[0_30px_100px_rgba(91,58,41,0.16)] backdrop-blur sm:p-10">
+                            <div className="space-y-5">
+                                <h2 className="text-balance text-3xl leading-tight text-[var(--color-text-primary)] sm:text-4xl lg:text-5xl">
+                                    지금 시작하면,
+                                    <br />
+                                    발음 연습이 더 선명해집니다
+                                </h2>
+                                <p className="font-pretendard mx-auto max-w-2xl text-base leading-7 text-[var(--color-text-secondary)] sm:text-lg">
+                                    검색으로 바로 시작하고, 저장한 오답을 다시 복습하며 발음을 더 정확하게 다듬어 보세요.
+                                </p>
+                            </div>
+
+                            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                                <Button asChild size="lg" className="h-12 rounded-full bg-[var(--color-brown-500)] px-6 text-[var(--color-primary-100)] hover:bg-[var(--color-brown-400)]">
+                                    <Link href="/speech">발음 검색</Link>
+                                </Button>
+                                <Button
+                                    asChild
+                                    size="lg"
+                                    variant="outline"
+                                    className="h-12 rounded-full border-[var(--color-brown-200)] bg-white px-6 text-[var(--color-text-primary)] hover:bg-[var(--color-primary-100)]"
+                                >
+                                    <Link href="/speech/bookmarks">오답노트 이동</Link>
+                                </Button>
+                            </div>
                         </div>
                     </div>
-                </section>
+                </Section>
             </main>
-
-            <footer className="border-t border-[var(--color-border)] py-8">
-                <div className="mx-auto max-w-5xl px-4 text-center text-sm text-[var(--color-text-secondary)]">
-                    <p>© 2024 한국어 발음 연습. 외국인 학습자를 위한 친절한 발음 학습 서비스</p>
-                </div>
-            </footer>
         </div>
     );
 }
