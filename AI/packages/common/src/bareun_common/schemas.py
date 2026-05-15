@@ -73,6 +73,13 @@ class ASRResult(BaseModel):
     # (length == len(phoneme_tokens)). Used by scoring to gate low-confidence
     # diagnoses; empty list means the recognizer didn't compute it.
     phoneme_posteriors: list[float] = Field(default_factory=list)
+    # Surface 한글 reconstruction of ``phoneme_tokens`` for direct display.
+    # Recognizer itself does NOT populate this — the pipeline layer fills it
+    # by calling ``bareun_g2p.k_sampa_inverse.ksampa_to_hangul`` (WS2 task).
+    # Empty string when reconstruction is unavailable. Word-level slicing for
+    # ``WordPronunciationResult.userPronunciation`` is performed downstream in
+    # ``BE/speech-worker/app/adapters/feedback_adapter.py``.
+    recognized_text: str = ""
 
 
 # ---------- Alignment + Scoring ----------
@@ -103,6 +110,27 @@ class ScoringResult(BaseModel):
 class FeedbackMessage(BaseModel):
     text: str  # Korean feedback sentence
     severity: str  # "info" | "warn" | "error"
+    # ---- Diagnosis context (WS0 contract) ----
+    # All optional and unset by current ``bareun_feedback.builder``;
+    # WS3 will populate them at message-construction time so downstream
+    # consumers (ai-service LLM prompt, FE) can reason about what caused
+    # the message without re-running diagnosis. Keep them ``None`` here
+    # to preserve backward-compatibility with existing serialized payloads.
+    error_form: ErrorForm | None = None
+    error_domain: ErrorDomain | None = None
+    l1_signature: L1Signature | None = None
+    phonological_process: PhonologicalProcess | None = None
+    # Surface canonical / realized phoneme (or jamo) at the diagnosed
+    # position — what the speaker should have said vs. what they did say.
+    # Filled by the feedback builder when the underlying DiagnosedError has
+    # an op with canon/realized; left ``None`` for utterance-level messages
+    # (reading-performance notices etc.).
+    canonical: str | None = None
+    realized: str | None = None
+    # ASR posterior at the realized phoneme's emission frame, propagated
+    # from ``DiagnosedError.asr_posterior``. Used by the LLM prompt to
+    # weight how confident the underlying acoustic evidence is.
+    posterior: float | None = None
 
 
 class HighlightSpan(BaseModel):

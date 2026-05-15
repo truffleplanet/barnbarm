@@ -38,12 +38,66 @@ class WordFeedback(BaseModel):
     content: str
 
 
+class PhonemeResult(BaseModel):
+    """One phoneme inside a word, surfaced to FE for jamo-level highlighting.
+
+    Filled by ``BE/speech-worker/app/adapters/feedback_adapter.py`` (WS1)
+    from per-error :class:`bareun_scoring.diagnosis.DiagnosedError` records.
+    FE consumes the list to render jamo-level mismatch UI.
+    """
+
+    # Canonical (target) jamo or syllable fragment, e.g. "ㄴ".
+    canonical: str
+    # Realized jamo the learner produced. None when this phoneme was omitted
+    # (no realized counterpart) — FE distinguishes omission from substitution
+    # by this null.
+    realized: str | None = None
+    # Phoneme-level correctness. False for any non-equal alignment op or any
+    # gated-in DISTORTION/SUBSTITUTION/etc. surviving WS1's filters.
+    isCorrect: bool
+    # 0-based index of the syllable inside the word this phoneme belongs to.
+    # FE uses this to bucket phonemes per syllable for the highlight view.
+    syllableIndex: int
+    # ``ErrorForm.value`` when isCorrect == False — one of "SUBSTITUTION",
+    # "OMISSION", "INSERTION", "DISTORTION". None for correct phonemes.
+    errorForm: str | None = None
+    # ``L1Signature.value`` when the diagnosed error matched a learner-L1
+    # signature (e.g. "VI_CODA_LIQUID_LOSS"). None when no signature fired
+    # or when the phoneme is correct.
+    l1Signature: str | None = None
+
+
+class ReadingPerformanceNotice(BaseModel):
+    """Utterance-level notice when per-phoneme diagnosis is unavailable.
+
+    Replaces the previous "(불명확)" sentinel: instead of overloading
+    ``userPronunciation`` with a label, the cause is split out so FE can
+    branch UI by ``type``. Filled by the feedback adapter when
+    ``UtteranceDiagnosis.skipped_reason`` is non-None.
+    """
+
+    # Free-form reason key. Initial set: "reading_performance" (length /
+    # error-rate guard fired) | "audio_off_script" (recording mismatched
+    # script badly enough that per-phoneme feedback is meaningless).
+    # WS1 may add more; FE should fall back to ``message`` for unknowns.
+    type: str
+    # Korean-localized message FE displays directly to the user.
+    message: str
+
+
 class WordPronunciationResult(BaseModel):
     original: str
     standardPronunciation: str
     userPronunciation: str
     isCorrect: bool
     feedback: list[WordFeedback] = Field(default_factory=list)
+    # Phoneme-level diagnoses for this word (WS0 contract).
+    # Filled by feedback_adapter (WS1) once per-phoneme bucketing is in place;
+    # None for legacy/back-compat payloads that don't carry phoneme detail.
+    phonemeResults: list[PhonemeResult] | None = None
+    # Utterance-level notice attached to a word — currently only the first
+    # word carries it when ``skipped_reason`` fires. None otherwise.
+    notice: ReadingPerformanceNotice | None = None
 
 
 class SpeechResponse(BaseModel):

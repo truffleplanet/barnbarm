@@ -175,6 +175,89 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 
 ---
 
+## WS0 신규 필드 (2026-05 — AI 평가/피드백 라인 복구)
+
+기존 `wordResults` 컨트랙트를 깨지 않고 phoneme-level 진단 + 사용자 발음 한글 재구성을 흘려보내기 위한 optional 필드들. 후속 워크스트림(WS1~WS5)이 채우고 소비한다.
+
+### 1. `ASRResult.recognized_text: str` (default `""`)
+
+AI 패키지 내부 데이터 클래스. K-SAMPA 음소 시퀀스의 한글 표면형 재구성.
+
+```
+pipeline.py (WS2)
+    └─ ksampa_to_hangul(asr_out.result.phoneme_tokens) → asr_out.result.recognized_text
+        └─ feedback_adapter (WS1)
+            └─ word slice → WordPronunciationResult.userPronunciation
+                └─ FE renders (WS5)
+```
+
+### 2. `FeedbackMessage.{error_form, error_domain, l1_signature, phonological_process, canonical, realized, posterior}`
+
+AI/common/schemas.py — 전부 optional. `bareun_feedback.builder.build_feedback`(WS3)가 채움. BE/ai-service가 LLM 프롬프트로 전달.
+
+```
+bareun_feedback.builder (WS3)
+    └─ DiagnosedError.tags/posterior → FeedbackMessage.{error_form,…,posterior}
+        └─ BE/ai-service/services/speech_service._generate_word_feedback (WS3)
+            └─ LLM prompt: [errorForm=SUBSTITUTION, l1Signature=VI_CODA_LIQUID_LOSS, …]
+                └─ richer feedback content → FE (WS5)
+```
+
+### 3. `WordPronunciationResult.phonemeResults: list[PhonemeResult] | None`
+
+```python
+class PhonemeResult(BaseModel):
+    canonical: str              # 정답 자모, e.g. "ㄴ"
+    realized: str | None        # 실현 자모; OMISSION일 때 None
+    isCorrect: bool
+    syllableIndex: int          # 0-based, 단어 내 음절 인덱스
+    errorForm: str | None       # ErrorForm.value
+    l1Signature: str | None     # L1Signature.value
+```
+
+```
+feedback_adapter.to_word_results (WS1)
+    └─ DiagnosedError 버킷팅 → WordPronunciationResult.phonemeResults
+        └─ Kafka → ai-service consumer (WS4)
+            └─ Redis cache + JPA feedback_json 저장 (WS4)
+                └─ FE PronunciationResultItem.phonemeResults (WS5)
+                    └─ jamo-level highlight 렌더링
+```
+
+### 4. `WordPronunciationResult.notice: ReadingPerformanceNotice | None`
+
+```python
+class ReadingPerformanceNotice(BaseModel):
+    type: str       # "reading_performance" | "audio_off_script" | ...
+    message: str    # FE에 그대로 노출
+```
+
+`skipped_reason`이 발생한 utterance의 **첫 word**에만 부착. 기존 `userPronunciation="(불명확)"` 패턴을 대체할 예정(WS1 책임). WS0에서는 라벨 제거하지 않음.
+
+```
+feedback_adapter (WS1) when diagnosis.skipped_reason is not None
+    └─ word_results[0].notice = ReadingPerformanceNotice(type=…, message=…)
+        └─ FE branches by notice.type, falls back to notice.message (WS5)
+```
+
+### 5. `to_scoring_result(diagnosis) -> ScoringResult` 어댑터 (스텁)
+
+위치: `AI/packages/scoring/src/bareun_scoring/diagnosis.py`. WS0에서 시그니처 잠금, 본문은 `NotImplementedError`. WS1이 `UtteranceDiagnosis → ScoringResult` 투영을 구현하여 wire-shape `ScoringResult`를 실제로 채움.
+
+### 명세 적용 파일
+
+| 영역 | 파일 |
+|---|---|
+| AI 공통 스키마 | `AI/packages/common/src/bareun_common/schemas.py` |
+| AI scoring 어댑터 (stub) | `AI/packages/scoring/src/bareun_scoring/diagnosis.py` |
+| BE speech-worker 응답 모델 | `BE/speech-worker/app/core/models.py` |
+| BE ai-service 응답 모델 (동기화) | `BE/ai-service/app/models/speech.py` |
+| FE TS 타입 | `FE/bareunbaleum/features/speech/types/pronunciation-result.ts` |
+
+**호환성**: 모든 신규 필드가 default(`None` / `""`) optional. 기존 wordResults JSON 페이로드를 새 Pydantic 모델로 역직렬화해도 깨지지 않음 — `phonemeResults`, `notice`, `recognizedText` 모두 누락 시 자동으로 빈/None.
+
+---
+
 ## 어댑터 위치/책임 정리
 
 | 책임 | 위치 | 비고 |

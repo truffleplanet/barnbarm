@@ -34,7 +34,13 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
-from bareun_common.schemas import DiagnosisTags, ForcedAlignSpan, PhonemeTimestamp, RuleTrace
+from bareun_common.schemas import (
+    DiagnosisTags,
+    ForcedAlignSpan,
+    PhonemeTimestamp,
+    RuleTrace,
+    ScoringResult,
+)
 from bareun_common.taxonomy import (
     ConsonantSubdomain,
     ErrorDomain,
@@ -820,4 +826,35 @@ __all__ = [
     "DiagnosedError",
     "UtteranceDiagnosis",
     "diagnose_utterance",
+    "to_scoring_result",
 ]
+
+
+# --- ScoringResult adapter (WS0 contract; implementation lives in WS1) -------
+
+
+def to_scoring_result(diagnosis: UtteranceDiagnosis) -> ScoringResult:
+    """Project an internal :class:`UtteranceDiagnosis` onto the wire-shape
+    :class:`bareun_common.schemas.ScoringResult`.
+
+    Contract (frozen by WS0; behaviour filled by WS1):
+
+    * ``gop_scores`` — one ``GopScore`` per canonical phoneme. For phonemes
+      that survived the confidence + GOP gates, label is
+      ``"correct" | "mispronounced" | "missing"`` derived from the matching
+      ``DiagnosedError.op`` (``equal`` → correct, ``substitute`` →
+      mispronounced, ``delete`` → missing). ``score`` is the GOP / forced
+      alignment confidence; canonical fallback when neither is available.
+    * ``errors`` — ``PronErrorEvent`` stream that mirrors
+      ``UtteranceDiagnosis.events`` post-gating.
+    * ``timestamps`` — realized-side phoneme timestamps, carried through
+      unchanged so downstream renderers can align audio waveforms.
+
+    Until WS1 implements the projection this raises ``NotImplementedError``
+    so callers that try to consume ``ScoringResult`` see a loud failure
+    rather than a silently-empty object. Callers that only need the
+    richer ``UtteranceDiagnosis`` should continue to use it directly.
+    """
+    raise NotImplementedError(
+        "to_scoring_result is reserved for WS1; use UtteranceDiagnosis directly until then"
+    )
