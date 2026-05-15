@@ -249,7 +249,7 @@ export function SpeechRecordingPanel({
                 <div className="flex flex-col items-center justify-center gap-6 pb-8">{isShowingEvaluationComplete ? renderCompletionState() : renderRecordingReview()}</div>
             ) : (
                 <div className="flex flex-1 flex-col space-y-4">
-                    <PronunciationResultList results={pronunciationResults} />
+                    <PronunciationResultList results={pronunciationResults} onRetry={onRetryRecording} />
                 </div>
             )}
         </div>

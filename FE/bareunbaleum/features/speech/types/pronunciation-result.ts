@@ -30,9 +30,8 @@ export interface PhonemeResult {
 }
 
 /**
- * Utterance-level notice that replaces the deprecated "(불명확)" sentinel.
- * When the speech-worker's utterance guard fires, the first word in the
- * response carries this notice; FE should branch UI on ``type``.
+ * Utterance-level notice surfaced when the speech-worker utterance guard fires.
+ * The first word in the response carries this notice; FE branches UI on ``type``.
  */
 export interface ReadingPerformanceNotice {
     /**
