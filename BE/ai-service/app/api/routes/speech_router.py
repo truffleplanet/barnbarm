@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
+from app.kafka.consumer import CURRENT_SCHEMA_VERSION
 from app.kafka.producer import publish
 from app.models.records import CreateRecordResult, RecordStatusResult
 from app.models.speech import (
@@ -99,6 +100,8 @@ async def create_record(
         settings.kafka_topics.speech_request,
         {
             "jobId": job_id,
+            # WS4 — phoneme-level 응답을 받기 위해 신규 schemaVersion 명시.
+            "schemaVersion": CURRENT_SCHEMA_VERSION,
             "inputText": inputText,
             "audio": base64.b64encode(processed_audio).decode("utf-8"),
         },
@@ -116,5 +119,12 @@ async def get_record(job_id: str) -> SuccessResponse[Any]:
     job = await get_job_result(job_id)
     if job is None or job.get("status") == "PENDING":
         return ApiResponse.ok(RecordStatusResult(status="PENDING"))
-    word_results = [WordPronunciationResult(**w) for w in job.get("wordResults", [])]
+    # WS4 — Redis에는 speech_result 전체가 보존돼 있다. wordResults를 한 번 더
+    # WordPronunciationResult로 통과시켜 신규 optional 필드(phonemeResults/notice)가
+    # 명시적으로 응답 스키마에 포함되도록 한다. ``exclude_none=True``로 누락 필드는
+    # 키 자체를 빼서 구버전 FE 호환성도 유지.
+    word_results = [
+        WordPronunciationResult(**w).model_dump(mode="json", exclude_none=True)
+        for w in job.get("wordResults", [])
+    ]
     return ApiResponse.ok(word_results)

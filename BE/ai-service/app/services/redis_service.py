@@ -1,3 +1,12 @@
+"""Async Redis client + JSON helpers.
+
+WS4 — 호출자(consumer/pronunciation_service)가 이미 Pydantic
+``model_dump(mode="json", exclude_none=True)``로 정규화된 dict를 넘기므로
+여기서는 그대로 ``json.dumps``하면 phonemeResults/notice/recognized_text 등
+WS0 신규 필드가 그대로 보존된다. 한글 메시지 가독성을 위해 ``ensure_ascii=False``
+유지.
+"""
+
 import json
 from typing import Any
 

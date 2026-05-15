@@ -1,5 +1,7 @@
 package com.barnbarm.coreservice.domain.speech.service
 
+import com.barnbarm.coreservice.domain.speech.dto.request.NoticeItem
+import com.barnbarm.coreservice.domain.speech.dto.request.PhonemeResultItem
 import com.barnbarm.coreservice.domain.speech.dto.request.SaveBookmarkRequest
 import com.barnbarm.coreservice.domain.speech.dto.response.BookmarkResponse
 import com.barnbarm.coreservice.domain.user.entity.UserPractice
@@ -27,6 +29,9 @@ class SpeechService(
             originalText = request.original,
             standardPronunciation = request.standardPronunciation,
             userPronunciation = request.userPronunciation,
+            // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
+            // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
+            feedbackJson = buildFeedbackJson(request),
         )
 
         request.feedback.forEach { item ->
@@ -53,4 +58,37 @@ class SpeechService(
         if (practice.user.id != userId) throw BusinessException(ErrorCode.FORBIDDEN)
         userPracticeRepository.delete(practice)
     }
+
+    /**
+     * SaveBookmarkRequest의 phoneme-level 필드가 전부 null이면 jsonb에 NULL을
+     * 그대로 두어 레거시 행과 구분되지 않게 한다. 하나라도 값이 있으면 FE/TS
+     * `PronunciationResultItem`과 동일한 키 구조의 Map으로 직렬화.
+     */
+    private fun buildFeedbackJson(request: SaveBookmarkRequest): Map<String, Any?>? {
+        val phonemeResults = request.phonemeResults
+        val recognizedText = request.recognizedText
+        val notice = request.notice
+        if (phonemeResults == null && recognizedText == null && notice == null) {
+            return null
+        }
+        val payload = mutableMapOf<String, Any?>()
+        if (phonemeResults != null) payload["phonemeResults"] = phonemeResults.map { it.toMap() }
+        if (recognizedText != null) payload["recognizedText"] = recognizedText
+        if (notice != null) payload["notice"] = notice.toMap()
+        return payload
+    }
 }
+
+private fun PhonemeResultItem.toMap(): Map<String, Any?> = mapOf(
+    "canonical" to canonical,
+    "realized" to realized,
+    "isCorrect" to isCorrect,
+    "syllableIndex" to syllableIndex,
+    "errorForm" to errorForm,
+    "l1Signature" to l1Signature,
+)
+
+private fun NoticeItem.toMap(): Map<String, Any?> = mapOf(
+    "type" to type,
+    "message" to message,
+)
