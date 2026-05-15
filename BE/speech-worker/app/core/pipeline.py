@@ -73,7 +73,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
 
     # Lazy imports keep the recognizer-less paths (unit tests) light.
     from bareun_feedback import attach_l1_signatures, build_feedback
-    from bareun_g2p import hangul_to_ksampa, to_g2p_result
+    from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
 
     g2p_out = to_g2p_result(req.inputText)
@@ -85,6 +85,15 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     loop = asyncio.get_running_loop()
     asr_out = await loop.run_in_executor(
         None, lambda: rec.transcribe_full(audio, sample_rate=sr)
+    )
+
+    # WS2: fill ASRResult.recognized_text with surface Hangul reconstructed
+    # from the K-SAMPA phoneme tokens. Downstream (feedback_adapter) slices
+    # this string per-word for the userPronunciation field. Empty when the
+    # recognizer produced no tokens — the adapter falls back gracefully.
+    asr_out.result.recognized_text = ksampa_to_hangul(
+        asr_out.result.phoneme_tokens,
+        asr_out.result.timestamps,
     )
 
     diag = diagnose_utterance(
