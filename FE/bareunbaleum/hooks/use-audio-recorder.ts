@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { reportError } from "@/lib/reporter";
 
 export type AudioRecordingState = "idle" | "recording" | "review" | "complete";
 
@@ -193,7 +194,8 @@ export function useAudioRecorder() {
                             setRecordedFileLabel(`recording_${new Date().getTime()}.wav`);
                             setRecordingState("review");
                         })
-                        .catch(() => {
+                        .catch((err: unknown) => {
+                            reportError(err, { context: "audio-recorder", phase: "wav-convert" });
                             setRecordingError("녹음 파일을 WAV로 변환하지 못했습니다. 다시 시도해주세요.");
                             setRecordingState("idle");
                         });
@@ -217,7 +219,8 @@ export function useAudioRecorder() {
 
                 recorder.start();
                 setRecordingState("recording");
-            } catch {
+            } catch (err: unknown) {
+                reportError(err, { context: "audio-recorder", phase: "permission" });
                 setRecordingError("마이크 권한을 확인한 뒤 다시 시도해 주세요.");
                 setRecordingState("idle");
             }

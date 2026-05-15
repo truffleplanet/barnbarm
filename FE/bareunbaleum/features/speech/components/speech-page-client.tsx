@@ -9,6 +9,7 @@ import { SpeechSearchView } from "@/features/speech/components/speech-search-vie
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { useTTS } from "@/lib/tts/provider";
+import { reportError } from "@/lib/reporter";
 
 type ViewState = "search" | "result" | "recording";
 
@@ -81,6 +82,7 @@ export default function SpeechPageClient() {
             setDragSelectedText("");
             setIsDragApplied(false);
         } catch (error) {
+            reportError(error, { context: "speech-page", operation: "correct" });
             const normalizedError = error as { message?: string };
             setSearchError(normalizedError.message ?? "문장을 불러오는 중 오류가 발생했어요.");
         } finally {
@@ -118,6 +120,7 @@ export default function SpeechPageClient() {
             setDragSelectedText("");
             setIsDragApplied(true);
         } catch (error) {
+            reportError(error, { context: "speech-page", operation: "analyze" });
             const normalizedError = error as { message?: string };
             setSearchError(normalizedError.message ?? "문장을 분석하는 중 오류가 발생했어요.");
         } finally {
@@ -187,7 +190,7 @@ export default function SpeechPageClient() {
             setEvaluationStatusText("발음 분석 결과를 불러오고 있어요.");
 
             const finalResult = await pollSpeechRecord(requestResponse.result.jobId, {
-                onProgress: (status) => {
+                onProgress: (status: string) => {
                     setEvaluationStatusText(getEvaluationStatusText(status));
                 },
             });
@@ -200,6 +203,7 @@ export default function SpeechPageClient() {
             setPronunciationResults(finalResult);
             setIsShowingEvaluationComplete(false);
         } catch (error) {
+            reportError(error, { context: "speech-page", operation: "poll" });
             const normalizedError = error as { message?: string };
             setEvaluationError(normalizedError.message ?? "발음 분석 중 오류가 발생했어요.");
             setIsShowingEvaluationComplete(false);

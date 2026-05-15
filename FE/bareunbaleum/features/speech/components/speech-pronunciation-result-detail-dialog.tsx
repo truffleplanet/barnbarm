@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Lightbulb, TriangleAlert, X, RefreshCw, AlertCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import type { PhonemeResult, PronunciationFeedback, PronunciationResultItem, Rea
 import { feedbackTypeToSeverity, getSeverityStyle } from "@/features/speech/utils/severity-style";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
+import { reportWarning } from "@/lib/reporter";
 
 interface PronunciationResultDetailDialogProps {
     item: PronunciationResultItem | null;
@@ -153,8 +154,43 @@ function FeedbackItem({ feedback, index }: { feedback: PronunciationFeedback; in
 
 // ─── 메인 Dialog ──────────────────────────────────────────────────────────────
 
+/** 알려진 notice.type 집합 */
+const KNOWN_NOTICE_TYPES = new Set(["reading_performance", "audio_off_script"]);
+
 export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRetry }: PronunciationResultDetailDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
+
+    // 새 응답 필드 누락 / 미지 타입 추적 (WS3·WS4 호환 감시)
+    useEffect(() => {
+        if (!item || !open) return;
+
+        const jobId = undefined; // dialog는 jobId 미보유 — 상위에서 prop으로 받을 경우 여기 추가
+
+        if (!item.phonemeResults) {
+            reportWarning("expected field missing", {
+                context: "result-dialog",
+                field: "phonemeResults",
+                ...(jobId ? { jobId } : {}),
+            });
+        }
+
+        if (!item.recognizedText) {
+            reportWarning("expected field missing", {
+                context: "result-dialog",
+                field: "recognizedText",
+                ...(jobId ? { jobId } : {}),
+            });
+        }
+
+        if (item.notice && !KNOWN_NOTICE_TYPES.has(item.notice.type)) {
+            reportWarning("unknown notice.type received", {
+                context: "result-dialog",
+                field: "notice.type",
+                noticeType: item.notice.type,
+                ...(jobId ? { jobId } : {}),
+            });
+        }
+    }, [item, open]);
 
     const handleSave = async () => {
         if (!item || isSaving) return;
