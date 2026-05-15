@@ -79,7 +79,7 @@ export default function HomePage() {
                         <div className="relative">
                             <div className="absolute -left-6 top-8 h-32 w-32 rounded-full bg-[var(--color-primary-400)]/35 blur-3xl" />
                             <div className="absolute bottom-6 right-0 h-40 w-40 rounded-full bg-[var(--color-brown-200)]/30 blur-3xl" />
-                            <div className="absolute -right-4 -top-10 z-10 rotate-[-10deg] rounded-[28px] border border-white/70 bg-white/70 p-3 shadow-[0_20px_50px_rgba(91,58,41,0.16)] backdrop-blur sm:-right-6 sm:-top-12">
+                            <div className="absolute -right-4 -top-10 z-10 rotate-[-10deg] p-3 sm:-right-6 sm:-top-12">
                                 <Image
                                     src="/mascot/밤톨.png"
                                     alt="밤톨 마스코트"
