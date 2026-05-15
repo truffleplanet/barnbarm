@@ -10,46 +10,89 @@ serializes the heavy work internally (the loop's run_in_executor uses
 the default ThreadPoolExecutor), which is enough for the early-launch
 traffic profile. Move to a bounded ProcessPoolExecutor when GPU
 saturates.
+
+LS3: every message handler binds ``requestId`` / ``jobId`` into
+contextvars for the duration of processing so any log line emitted by
+the inner pipeline / model code automatically carries correlation IDs.
+The response payload also echoes ``requestId`` back so ai-service can
+re-bind it on the response side.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import logging
+import time
+import uuid
 
 from aiokafka import AIOKafkaConsumer
 from pydantic import ValidationError
 
+from app.common.logging import (
+    bind_job_id,
+    bind_request_id,
+    clear_job_id,
+    clear_request_id,
+    get_logger,
+)
 from app.config.settings import settings
 from app.core.models import SpeechRequest
 from app.core.pipeline import process_speech_request
 from app.kafka.producer import get_producer, publish, stop_producer
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def _handle_message(payload: dict) -> None:
     job_id = payload.get("jobId", "")
-    try:
-        req = SpeechRequest.model_validate(payload)
-    except ValidationError as e:
-        logger.warning("invalid speech_request jobId=%s: %s", job_id, e)
-        return
+    raw_request_id = payload.get("requestId")
+    request_id = raw_request_id or str(uuid.uuid4())
+    if not raw_request_id:
+        logger.warning(
+            "speech_request payload missing requestId, minted new one",
+            extra={"jobId": job_id, "requestId": request_id},
+        )
 
+    rid_token = bind_request_id(request_id)
+    jid_token = bind_job_id(str(job_id) if job_id else None)
+    started = time.perf_counter()
+    status = "ok"
     try:
-        response = await process_speech_request(req)
-    except Exception:
-        logger.exception("pipeline failed jobId=%s", job_id)
-        # Don't publish anything — ai-service will eventually expire the
-        # PENDING entry. (We could publish an empty wordResults but that
-        # would mark every word "correct", which is worse than silence.)
-        return
+        try:
+            req = SpeechRequest.model_validate(payload)
+        except ValidationError as e:
+            status = "invalid"
+            logger.warning(
+                "invalid speech_request",
+                extra={"errorCount": len(e.errors())},
+            )
+            return
 
-    await publish(
-        settings.kafka_speech_response_topic,
-        response.model_dump(),
-    )
+        try:
+            response = await process_speech_request(req)
+        except Exception:
+            status = "pipeline_error"
+            logger.exception("pipeline failed")
+            # Don't publish anything — ai-service expires the PENDING entry.
+            # An empty wordResults would mark every word "correct", which
+            # is worse than silence.
+            return
+
+        out = response.model_dump()
+        # Echo correlation back so the consumer side can re-bind for
+        # response handling. Producer also stamps it from contextvar,
+        # but being explicit here documents the contract at the call
+        # site.
+        out["requestId"] = request_id
+        await publish(settings.kafka_speech_response_topic, out)
+    finally:
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0)
+        logger.info(
+            "speech_request handled",
+            extra={"elapsedMs": elapsed_ms, "status": status},
+        )
+        clear_job_id(jid_token)
+        clear_request_id(rid_token)
 
 
 async def run_kafka_worker() -> None:
@@ -67,16 +110,29 @@ async def run_kafka_worker() -> None:
     await consumer.start()
     pending: set[asyncio.Task] = set()
     logger.info(
-        "speech-worker (kafka) consuming '%s' group='%s' bootstrap=%s",
-        settings.kafka_speech_request_topic,
-        f"{settings.kafka_group_id}-speech",
-        settings.kafka_bootstrap_servers,
+        "speech-worker kafka consumer started",
+        extra={
+            "topic": settings.kafka_speech_request_topic,
+            "groupId": f"{settings.kafka_group_id}-speech",
+            "bootstrap": settings.kafka_bootstrap_servers,
+        },
     )
     try:
         async for msg in consumer:
-            job_id = msg.value.get("jobId")
-            logger.info("Received speech_request: jobId=%s", job_id)
-            task = asyncio.create_task(_handle_message(msg.value))
+            payload = msg.value
+            job_id = payload.get("jobId")
+            request_id = payload.get("requestId")
+            logger.info(
+                "speech_request received",
+                extra={
+                    "jobId": job_id,
+                    # Don't bind yet — handler scope owns the bind. Just
+                    # surface for grep here so the receipt is visible.
+                    "requestId": request_id,
+                    "topic": settings.kafka_speech_request_topic,
+                },
+            )
+            task = asyncio.create_task(_handle_message(payload))
             pending.add(task)
             task.add_done_callback(pending.discard)
     finally:
@@ -85,4 +141,4 @@ async def run_kafka_worker() -> None:
         await asyncio.gather(*pending, return_exceptions=True)
         await consumer.stop()
         await stop_producer()
-        logger.info("speech-worker (kafka) stopped")
+        logger.info("speech-worker kafka consumer stopped")

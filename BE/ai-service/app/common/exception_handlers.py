@@ -1,12 +1,11 @@
-import logging
-
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 
 from app.common.exceptions import AppException
+from app.common.logging import get_logger
 from app.common.responses import ApiResponse
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -17,12 +16,17 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_exception(request: Request, exc: RequestValidationError):
         errors = exc.errors()
+        # Keep a single-line summary; full ``errors`` list would dump
+        # caller payload into the JSON formatter (contracts §3.4).
         logger.warning(
-            "Validation failed | %s %s | content-type=%s | errors=%s",
-            request.method,
-            request.url.path,
-            request.headers.get("content-type", "none"),
-            errors,
+            "validation failed",
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "contentType": request.headers.get("content-type", "none"),
+                "errorCount": len(errors),
+                "firstField": ".".join(str(loc) for loc in (errors[0].get("loc", []) if errors else [])),
+            },
         )
         first = errors[0] if errors else {}
         field = ".".join(str(loc) for loc in first.get("loc", []))

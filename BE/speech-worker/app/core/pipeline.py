@@ -31,6 +31,7 @@ import numpy as np
 from prometheus_client import Counter, Gauge, Histogram
 
 from app.adapters.feedback_adapter import to_word_results
+from app.common.logging import get_logger
 from app.config.settings import settings
 from app.core.models import (
     PhonemeResult,
@@ -41,7 +42,7 @@ from app.core.models import (
 )
 from app.core.recognizer import get_recognizer
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # ── Prometheus 메트릭 ─────────────────────────────────────────────────────────
 # pipeline 5단계 지연 — 각 단계는 수초~수십 초 범위이므로 긴 bucket 사용
@@ -253,13 +254,21 @@ def _resolve_l1(req: SpeechRequest):
 
 
 async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
-    """Run G2P → ASR → scoring → feedback → adapter for one utterance."""
+    """Run G2P → ASR → forced-align (via diagnose) → scoring → feedback for one utterance.
+
+    Logs per-phase elapsed_ms at INFO so we can debug regressions
+    without per-frame noise. The per-phoneme inner loops stay
+    metric-only (LS4's territory) — never per-token log lines.
+    """
     rec, vocab = await get_recognizer()
 
     # Lazy imports keep the recognizer-less paths (unit tests) light.
     from bareun_feedback import attach_l1_signatures, build_feedback
     from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
+
+    total_start = time.perf_counter()
+    phase_breakdown: dict[str, int] = {}
 
     # ── G2P 단계 ────────────────────────────────────────────────────────────
     t_g2p_start = time.perf_counter()
@@ -270,7 +279,17 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_errors_total.labels(phase="g2p", error_type=type(exc).__name__).inc()
         raise
     finally:
-        _worker_phase_duration.labels(phase="g2p").observe(time.perf_counter() - t_g2p_start)
+        elapsed = time.perf_counter() - t_g2p_start
+        _worker_phase_duration.labels(phase="g2p").observe(elapsed)
+        phase_breakdown["g2p"] = round(elapsed * 1000.0)
+    logger.info(
+        "pipeline.phase done",
+        extra={
+            "phase": "g2p",
+            "elapsedMs": phase_breakdown["g2p"],
+            "phonemeCount": len(canonical_phonemes),
+        },
+    )
 
     # ── ASR 단계 ────────────────────────────────────────────────────────────
     audio, sr = _decode_audio(req.audio, target_sr=rec.sample_rate)
@@ -286,13 +305,23 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_errors_total.labels(phase="asr", error_type=type(exc).__name__).inc()
         raise
     finally:
-        _worker_phase_duration.labels(phase="asr").observe(time.perf_counter() - t_asr_start)
+        elapsed = time.perf_counter() - t_asr_start
+        _worker_phase_duration.labels(phase="asr").observe(elapsed)
+        phase_breakdown["asr"] = round(elapsed * 1000.0)
+    logger.info(
+        "pipeline.phase done",
+        extra={
+            "phase": "asr",
+            "elapsedMs": phase_breakdown["asr"],
+            "audioSamples": int(audio.shape[0]),
+            "phonemeTokenCount": len(asr_out.result.phoneme_tokens),
+        },
+    )
 
     # WS2: fill ASRResult.recognized_text with surface Hangul reconstructed
     # from the K-SAMPA phoneme tokens. Downstream (feedback_adapter) slices
     # this string per-word for the userPronunciation field. Empty when the
     # recognizer produced no tokens — the adapter falls back gracefully.
-
     # ── Forced-align / recognized_text 재구성 단계 ──────────────────────────
     t_align_start = time.perf_counter()
     try:
@@ -304,9 +333,9 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_errors_total.labels(phase="forced_align", error_type=type(exc).__name__).inc()
         raise
     finally:
-        _worker_phase_duration.labels(phase="forced_align").observe(
-            time.perf_counter() - t_align_start
-        )
+        elapsed = time.perf_counter() - t_align_start
+        _worker_phase_duration.labels(phase="forced_align").observe(elapsed)
+        phase_breakdown["forced_align"] = round(elapsed * 1000.0)
 
     # ── Scoring 단계 ─────────────────────────────────────────────────────────
     t_scoring_start = time.perf_counter()
@@ -326,9 +355,18 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_errors_total.labels(phase="scoring", error_type=type(exc).__name__).inc()
         raise
     finally:
-        _worker_phase_duration.labels(phase="scoring").observe(
-            time.perf_counter() - t_scoring_start
-        )
+        elapsed = time.perf_counter() - t_scoring_start
+        _worker_phase_duration.labels(phase="scoring").observe(elapsed)
+        phase_breakdown["scoring"] = round(elapsed * 1000.0)
+    logger.info(
+        "pipeline.phase done",
+        extra={
+            "phase": "scoring",
+            "elapsedMs": phase_breakdown["scoring"],
+            "errorCount": len(diag.errors),
+            "skippedReason": diag.skipped_reason,
+        },
+    )
 
     # 스킵된 발화 카운터 — skipped_reason이 있으면 기록
     if diag.skipped_reason:
@@ -358,9 +396,18 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_errors_total.labels(phase="feedback", error_type=type(exc).__name__).inc()
         raise
     finally:
-        _worker_phase_duration.labels(phase="feedback").observe(
-            time.perf_counter() - t_feedback_start
-        )
+        elapsed = time.perf_counter() - t_feedback_start
+        _worker_phase_duration.labels(phase="feedback").observe(elapsed)
+        phase_breakdown["feedback"] = round(elapsed * 1000.0)
+    logger.info(
+        "pipeline.phase done",
+        extra={
+            "phase": "feedback",
+            "elapsedMs": phase_breakdown["feedback"],
+            "feedbackCount": len(feedback.messages) if feedback is not None else 0,
+            "l1": str(l1.value) if l1 is not None else None,
+        },
+    )
 
     # WS3: attach phonemeResults + diagnostic context to wordResults so
     # the downstream LLM augmentation in ai-service has classification
@@ -379,5 +426,26 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             input_text=req.inputText,
             surfaced_errors=surfaced,
         )
+    adapter_ms = round((time.perf_counter() - phase_start) * 1000.0)
+    phase_breakdown["adapter"] = adapter_ms
+    logger.info(
+        "pipeline.phase done",
+        extra={
+            "phase": "adapter",
+            "elapsedMs": adapter_ms,
+            "wordCount": len(word_results),
+        },
+    )
+
+    total_ms = round((time.perf_counter() - total_start) * 1000.0)
+    logger.info(
+        "pipeline.done",
+        extra={
+            "totalElapsedMs": total_ms,
+            "phaseBreakdown": phase_breakdown,
+            "wordCount": len(word_results),
+            "skippedReason": diag.skipped_reason,
+        },
+    )
 
     return SpeechResponse(jobId=req.jobId, wordResults=word_results)

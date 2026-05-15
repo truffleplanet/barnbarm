@@ -17,31 +17,32 @@ Shutdown reverses: cancel consumer task → stop producer → SIGTERM vllm.
 from __future__ import annotations
 
 import asyncio
-import logging
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI, Response
 
+from app.common.logging import configure_logging, get_logger
 from app.config.settings import settings
 from app.core import vllm_server
 from app.transports.kafka_worker import run_kafka_worker
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
-)
-logger = logging.getLogger(__name__)
+# Structured JSON logging per AI/docs/logging-contracts.md.
+configure_logging(level=os.getenv("BAREUN_LOG_LEVEL", "INFO"), json=True)
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
-        "Starting conversation-worker kafka=%s gemma=%s vllm=%s:%s",
-        settings.kafka_bootstrap_servers,
-        settings.gemma_model_dir,
-        settings.vllm_server_host,
-        settings.vllm_server_port,
+        "conversation-worker.starting",
+        extra={
+            "kafkaBootstrap": settings.kafka_bootstrap_servers,
+            "gemmaModelDir": settings.gemma_model_dir,
+            "vllmHost": settings.vllm_server_host,
+            "vllmPort": settings.vllm_server_port,
+        },
     )
     vllm_server.start()
     try:
@@ -57,7 +58,7 @@ async def lifespan(_: FastAPI):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         vllm_server.stop()
-        logger.info("conversation-worker stopped")
+        logger.info("conversation-worker.stopped")
 
 
 app = FastAPI(title="conversation-worker", version="0.1.0", lifespan=lifespan)

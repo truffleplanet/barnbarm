@@ -145,6 +145,11 @@ async def create_record(
         job_id = str(uuid.uuid4())
         await set_job_result(job_id, {"status": "PENDING"})
 
+        # LS3: producer.publish stamps ``requestId`` onto the payload from the
+        # request-scoped contextvar (see ``app.common.logging``), so workers
+        # can rebind for correlation. We don't pass it explicitly here — the
+        # producer reads ``current_context()`` to avoid threading it through
+        # every router signature.
         await publish(
             settings.kafka_topics.speech_request,
             {

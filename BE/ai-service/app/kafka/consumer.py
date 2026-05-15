@@ -1,22 +1,35 @@
 import json
-import logging
+import time
+import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiokafka import AIOKafkaConsumer
 from pydantic import ValidationError
 
+from app.common.logging import (
+    bind_job_id,
+    bind_request_id,
+    clear_job_id,
+    clear_request_id,
+    get_logger,
+)
 from app.config.settings import settings
 from app.models.speech import WordPronunciationResult
 from app.services.conversation_service import apply_conversation_result, apply_speech_result
 from app.services.redis_service import get_job_result, set_job_result
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # WS4 — schemaVersion 도입. 새 페이로드(phonemeResults/notice/recognized_text 등)는
 # 2 이상. 페이로드에 schemaVersion이 없으면 1로 간주(레거시 호환).
 CURRENT_SCHEMA_VERSION = 2
 LEGACY_SCHEMA_VERSION = 1
+
+# WS0 신규 필드 — _looks_like_v2_payload가 어떤 필드를 보고 v2로 판정했는지
+# 진단 로그에 실어 보내기 위해 enum-style set으로 묶어 둔다.
+_V2_DETECT_FIELDS_WORD = frozenset({"phonemeResults", "notice"})
+_V2_DETECT_FIELDS_RESULT = frozenset({"recognizedText"})
 
 
 async def consume_speech_responses() -> None:
@@ -51,15 +64,81 @@ async def _consume_topic(
         auto_offset_reset="latest",
     )
     await consumer.start()
+    logger.info(
+        "kafka consumer started",
+        extra={"topic": topic, "groupId": group_id},
+    )
     try:
         async for msg in consumer:
-            try:
-                data = json.loads(msg.value)
-                await handler(data)
-            except Exception:
-                logger.exception(error_log)
+            await _dispatch_message(msg=msg, topic=topic, handler=handler, error_log=error_log)
     finally:
         await consumer.stop()
+        logger.info(
+            "kafka consumer stopped",
+            extra={"topic": topic, "groupId": group_id},
+        )
+
+
+async def _dispatch_message(
+    *,
+    msg,
+    topic: str,
+    handler: Callable[[dict[str, Any]], Awaitable[None]],
+    error_log: str,
+) -> None:
+    """Parse payload, bind correlation ids, dispatch handler with timing."""
+    try:
+        data = json.loads(msg.value)
+    except Exception:
+        logger.exception(
+            "kafka message json decode failed",
+            extra={"topic": topic},
+        )
+        return
+
+    rid_token, jid_token, request_id = _bind_correlation(data, topic=topic)
+    started = time.perf_counter()
+    status = "ok"
+    try:
+        await handler(data)
+    except Exception:
+        status = "error"
+        logger.exception(error_log, extra={"topic": topic})
+    finally:
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0)
+        logger.info(
+            "kafka message processed",
+            extra={
+                "topic": topic,
+                "elapsedMs": elapsed_ms,
+                "status": status,
+                "requestId": request_id,
+            },
+        )
+        clear_job_id(jid_token)
+        clear_request_id(rid_token)
+
+
+def _bind_correlation(
+    data: dict[str, Any], *, topic: str
+) -> tuple[Any, Any, str | None]:
+    """Bind requestId/jobId from the payload into contextvars.
+
+    Returns the reset tokens and the canonical requestId (newly minted
+    when the payload omitted one — also logged as WARN, see contracts §1).
+    """
+    job_id = data.get("jobId")
+    raw_request_id = data.get("requestId")
+    request_id = raw_request_id
+    if not request_id:
+        request_id = str(uuid.uuid4())
+        logger.warning(
+            "kafka payload missing requestId, minted new one",
+            extra={"topic": topic, "jobId": job_id, "requestId": request_id},
+        )
+    rid_token = bind_request_id(request_id)
+    jid_token = bind_job_id(str(job_id) if job_id is not None else None)
+    return rid_token, jid_token, request_id
 
 
 async def _handle_speech_message(data: dict[str, Any]) -> None:
@@ -75,7 +154,7 @@ async def _handle_speech_message(data: dict[str, Any]) -> None:
         speech_result = {
             key: value
             for key, value in data.items()
-            if key not in {"jobId", "schemaVersion"}
+            if key not in {"jobId", "schemaVersion", "requestId"}
         }
 
     if not speech_result:
@@ -100,87 +179,121 @@ def _resolve_schema_version(data: dict[str, Any]) -> int:
 
     - 명시된 ``schemaVersion``이 있으면 그 값(미래 버전이어도 보존, 경고만).
     - 없고 페이로드에 phoneme-level 필드(WS0 신규)가 보이면 자동으로 2로 승격.
-      이 휴리스틱 덕분에 speech-worker가 ``SpeechResponse`` 직렬화 시
-      ``schemaVersion`` 키를 빠뜨려도 신규 필드는 손실 없이 흐른다.
     - 그 외엔 레거시(=1).
     """
     raw = data.get("schemaVersion")
     if raw is None:
-        if _looks_like_v2_payload(data):
+        detected = _v2_detected_fields(data)
+        if detected:
+            # auto-promote v1 → v2: speech-worker가 schemaVersion 키를 누락해도
+            # WS0 신규 필드가 보이면 v2 로 다룬다. 어떤 필드가 트리거였는지를
+            # 로그에 남겨 production migration 진척도를 추적할 수 있게 한다.
+            logger.info(
+                "auto-promoted schemaVersion v1 → v2",
+                extra={
+                    "jobId": data.get("jobId"),
+                    "detectedFields": sorted(detected),
+                    "from": LEGACY_SCHEMA_VERSION,
+                    "to": CURRENT_SCHEMA_VERSION,
+                },
+            )
             return CURRENT_SCHEMA_VERSION
         return LEGACY_SCHEMA_VERSION
     try:
         version = int(raw)
     except (TypeError, ValueError):
         logger.warning(
-            "jobId=%s: invalid schemaVersion=%r, falling back to legacy",
-            data.get("jobId"),
-            raw,
+            "invalid schemaVersion, falling back to legacy",
+            extra={
+                "jobId": data.get("jobId"),
+                "received": str(raw),
+                "fallback": LEGACY_SCHEMA_VERSION,
+            },
         )
         return LEGACY_SCHEMA_VERSION
     if version > CURRENT_SCHEMA_VERSION:
         logger.warning(
-            "jobId=%s: schemaVersion=%d is newer than supported=%d — preserving as-is",
-            data.get("jobId"),
-            version,
-            CURRENT_SCHEMA_VERSION,
+            "schemaVersion newer than supported, preserving as-is",
+            extra={
+                "jobId": data.get("jobId"),
+                "received": version,
+                "supported": CURRENT_SCHEMA_VERSION,
+            },
         )
     return version
 
 
-def _looks_like_v2_payload(data: dict[str, Any]) -> bool:
-    """WS0 신규 필드(phonemeResults/notice/recognizedText)가 보이면 v2로 간주.
+def _v2_detected_fields(data: dict[str, Any]) -> set[str]:
+    """Return the set of v2-only fields visible in the payload.
 
-    speech-worker가 응답에 ``schemaVersion`` 키를 안 실어도 자동 인식하기 위함.
+    Empty set ⇒ payload looks legacy. Non-empty set ⇒ auto-promote and
+    log which fields drove the promotion. Splits the legacy
+    ``_looks_like_v2_payload`` boolean into structured evidence so we
+    can dashboard the migration curve.
     """
     speech_result = data.get("result") or data.get("pronunciationEvaluation") or data
     if not isinstance(speech_result, dict):
-        return False
-    if "recognizedText" in speech_result:
-        return True
+        return set()
+    detected: set[str] = set()
+    for field in _V2_DETECT_FIELDS_RESULT:
+        if field in speech_result and speech_result[field] is not None:
+            detected.add(field)
     word_results = speech_result.get("wordResults")
-    if not isinstance(word_results, list):
-        return False
-    for word in word_results:
-        if not isinstance(word, dict):
-            continue
-        if word.get("phonemeResults") is not None or word.get("notice") is not None:
-            return True
-    return False
+    if isinstance(word_results, list):
+        for word in word_results:
+            if not isinstance(word, dict):
+                continue
+            for field in _V2_DETECT_FIELDS_WORD:
+                if word.get(field) is not None:
+                    detected.add(field)
+            if detected.issuperset(_V2_DETECT_FIELDS_WORD):
+                break
+    return detected
+
+
+def _looks_like_v2_payload(data: dict[str, Any]) -> bool:
+    """Compatibility shim for callers that want a boolean answer.
+
+    Prefer :func:`_v2_detected_fields` — that one feeds structured logs.
+    """
+    return bool(_v2_detected_fields(data))
 
 
 def _normalize_speech_result(speech_result: dict[str, Any]) -> dict[str, Any]:
-    """Word 페이로드를 Pydantic 모델로 한 번 통과시켜 호환성 보장 후 dict로 환원.
-
-    - 알려진 필드(phonemeResults/notice 등 WS0 신규 포함)는 그대로 보존.
-    - 알 수 없는 필드는 model_dump가 떨궈낼 수 있으므로 원본 dict와 합쳐
-      손실을 최소화한다(forward compat).
-    - 검증 실패 시에는 원본 dict를 그대로 저장하여 데이터 손실을 피한다.
-    """
+    """Word 페이로드를 Pydantic 모델로 한 번 통과시켜 호환성 보장 후 dict로 환원."""
     word_results_raw = speech_result.get("wordResults", [])
     if not isinstance(word_results_raw, list):
-        # 형식이 망가졌으면 원본 그대로 저장 — 진단/로그가 남도록.
         return dict(speech_result)
 
     normalized_words: list[dict[str, Any]] = []
+    dropped = 0
     for raw in word_results_raw:
         if not isinstance(raw, dict):
-            normalized_words.append(raw)  # 그대로 보존(분석용)
+            normalized_words.append(raw)
             continue
         try:
             model = WordPronunciationResult.model_validate(raw)
         except ValidationError as e:
+            dropped += 1
             logger.warning(
-                "wordResult validation failed, preserving raw payload: %s", e
+                "wordResult validation failed, preserving raw payload",
+                extra={"errorCount": len(e.errors())},
             )
             normalized_words.append(raw)
             continue
-        # exclude_none=True: optional 필드가 None이면 키 자체를 빼서 FE/구버전 호환.
         dumped = model.model_dump(mode="json", exclude_none=True)
-        # forward compat: Pydantic이 모르는 필드도 살려 보낸다.
         for key, value in raw.items():
             dumped.setdefault(key, value)
         normalized_words.append(dumped)
+
+    if dropped:
+        logger.info(
+            "wordResult normalize summary",
+            extra={
+                "total": len(word_results_raw),
+                "dropped": dropped,
+            },
+        )
 
     out = dict(speech_result)
     out["wordResults"] = normalized_words
@@ -204,5 +317,8 @@ def _get_job_id(data: dict[str, Any]) -> str | None:
     if job_id:
         return job_id
 
-    logger.warning("Kafka message skipped because jobId is missing: %s", data)
+    logger.warning(
+        "kafka message skipped — jobId missing",
+        extra={"keys": sorted(data.keys())},
+    )
     return None

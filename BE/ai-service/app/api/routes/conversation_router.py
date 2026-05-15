@@ -1,5 +1,4 @@
 import base64
-import logging
 import time
 from typing import Annotated, Any
 
@@ -7,6 +6,7 @@ from fastapi import APIRouter, File, Form, Header, UploadFile
 from prometheus_client import Histogram
 
 from app.common.exceptions import AppException
+from app.common.logging import bind_session_id, clear_session_id, get_logger
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
 from app.kafka.producer import publish
@@ -21,7 +21,7 @@ from app.services.conversation_service import (
 from app.services.vad_service import preprocess_audio
 from app.services.whisper_service import transcribe
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 _PHASE_BUCKETS = (0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0)
 _analyze_phase_seconds = Histogram(
@@ -80,59 +80,70 @@ async def analyze_conversation(
     if session is None:
         raise AppException(code="SESSION_NOT_FOUND", message="회화 세션을 찾을 수 없습니다.", status_code=404)
 
-    t0 = time.perf_counter()
-    audio_bytes = await audio.read()
-    t_read = time.perf_counter()
+    # Bind sessionId for the lifetime of this handler so every downstream
+    # log line (publish, transcribe, etc.) carries it via the formatter.
+    session_token = bind_session_id(str(sessionId))
+    try:
+        t0 = time.perf_counter()
+        audio_bytes = await audio.read()
+        t_read = time.perf_counter()
 
-    processed_audio = preprocess_audio(audio_bytes)
-    t_preprocess = time.perf_counter()
+        processed_audio = preprocess_audio(audio_bytes)
+        t_preprocess = time.perf_counter()
 
-    user_text = await transcribe(processed_audio)
-    t_transcribe = time.perf_counter()
+        user_text = await transcribe(processed_audio)
+        t_transcribe = time.perf_counter()
 
-    job_id = await create_analyze_job(sessionId, user_text)
-    await publish(
-        settings.kafka_topics.conversation_request,
-        {
+        job_id = await create_analyze_job(sessionId, user_text)
+        await publish(
+            settings.kafka_topics.conversation_request,
+            {
+                "jobId": job_id,
+                "sessionId": sessionId,
+                "messages": session["messages"],
+                "userText": user_text,
+            },
+        )
+        speech_payload: dict = {
             "jobId": job_id,
-            "sessionId": sessionId,
-            "messages": session["messages"],
-            "userText": user_text,
-        },
-    )
-    speech_payload: dict = {
-        "jobId": job_id,
-        "inputText": user_text,
-        "audio": base64.b64encode(processed_audio).decode("utf-8"),
-    }
-    if x_user_national_code:
-        speech_payload["l1"] = x_user_national_code
-    await publish(settings.kafka_topics.speech_request, speech_payload)
-    t_publish = time.perf_counter()
+            "inputText": user_text,
+            "audio": base64.b64encode(processed_audio).decode("utf-8"),
+        }
+        if x_user_national_code:
+            speech_payload["l1"] = x_user_national_code
+        await publish(settings.kafka_topics.speech_request, speech_payload)
+        t_publish = time.perf_counter()
 
-    phases = {
-        "read": t_read - t0,
-        "preprocess": t_preprocess - t_read,
-        "transcribe": t_transcribe - t_preprocess,
-        "publish": t_publish - t_transcribe,
-        "total": t_publish - t0,
-    }
-    for name, value in phases.items():
-        _analyze_phase_seconds.labels(phase=name).observe(value)
+        phases = {
+            "read": t_read - t0,
+            "preprocess": t_preprocess - t_read,
+            "transcribe": t_transcribe - t_preprocess,
+            "publish": t_publish - t_transcribe,
+            "total": t_publish - t0,
+        }
+        for name, value in phases.items():
+            _analyze_phase_seconds.labels(phase=name).observe(value)
 
-    logger.info(
-        "conversation_analyze",
-        extra={
-            "session_id": sessionId,
-            "job_id": job_id,
-            "audio_bytes": len(audio_bytes),
-            "processed_bytes": len(processed_audio),
-            "user_text_chars": len(user_text),
-            **{f"phase_{k}_seconds": round(v, 4) for k, v in phases.items()},
-        },
-    )
+        # camelCase + scalar fields per AI/docs/logging-contracts.md §3.3.
+        # sessionId is already on every record via contextvar binding.
+        logger.info(
+            "conversation.analyze.done",
+            extra={
+                "jobId": job_id,
+                "audioBytes": len(audio_bytes),
+                "processedBytes": len(processed_audio),
+                "userTextChars": len(user_text),
+                "totalElapsedMs": round(phases["total"] * 1000.0),
+                "phaseReadMs": round(phases["read"] * 1000.0),
+                "phasePreprocessMs": round(phases["preprocess"] * 1000.0),
+                "phaseTranscribeMs": round(phases["transcribe"] * 1000.0),
+                "phasePublishMs": round(phases["publish"] * 1000.0),
+            },
+        )
 
-    return ApiResponse.ok(ConversationAnalyzeResult(jobId=job_id))
+        return ApiResponse.ok(ConversationAnalyzeResult(jobId=job_id))
+    finally:
+        clear_session_id(session_token)
 
 
 @conversation_router.get(
