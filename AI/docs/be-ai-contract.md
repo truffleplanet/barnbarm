@@ -80,9 +80,11 @@ def to_word_results(
       3. For each word, build a WordPronunciationResult:
          - original          = surface word from input_text
          - standardPronunciation = corresponding span in g2p.pronunciation
-         - userPronunciation = (best-effort) realized phoneme span rendered
-                               via render_phoneme; fall back to "(불명확)"
-                               if reading_performance gate fired
+         - userPronunciation = recognized_text word slice (WS2 한글
+                               reconstruction). Empty string when
+                               recognition unavailable; NEVER a placeholder
+                               label. Reading-performance cause is carried
+                               on the separate ``notice`` field.
          - isCorrect         = len(word.errors) == 0
          - feedback          = [{type, content} for each surfaced error]
     """
@@ -232,7 +234,7 @@ class ReadingPerformanceNotice(BaseModel):
     message: str    # FE에 그대로 노출
 ```
 
-`skipped_reason`이 발생한 utterance의 **첫 word**에만 부착. 기존 `userPronunciation="(불명확)"` 패턴을 대체할 예정(WS1 책임). WS0에서는 라벨 제거하지 않음.
+`skipped_reason`이 발생한 utterance의 **첫 word**에만 부착. WS1에서 기존 `userPronunciation="(불명확)"` 라벨은 코드에서 제거됐고, `userPronunciation`은 `recognized_text` word slice(또는 비어 있을 때 빈 문자열)를 사용. 사유는 `notice.type` + `notice.message`로 분리.
 
 ```
 feedback_adapter (WS1) when diagnosis.skipped_reason is not None

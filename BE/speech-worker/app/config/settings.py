@@ -63,14 +63,35 @@ class Settings(BaseSettings):
     model_device: str = Field(default="auto", alias="MODEL_DEVICE")
 
     # ---- Pipeline defaults ----
-    # Feedback surface policy. l1_only is the FP-defense default validated
-    # in scoring-coverage-matrix.md §8.1.
+    # Feedback surface policy. WS1 promoted the default from "l1_only" to
+    # "l1_plus_process" so phonological-rule diagnoses surface even when no
+    # L1 signature fires (the L1 matcher's coverage was 14% on the audit
+    # set; without process-level surfacing the user saw nothing for ~86%
+    # of mismatched utterances).
     surface_policy: Literal["l1_only", "l1_plus_process", "all"] = Field(
         default="l1_plus_process", alias="SURFACE_POLICY"
     )
     # Learner L1 fallback when the request doesn't supply one. None disables
     # L1 attach (process/generic still surface under l1_plus_process/all).
     default_l1: str | None = Field(default=None, alias="DEFAULT_L1")
+
+    # ---- Diagnosis calibration knobs (WS1) ----
+    # Both env-overridable so WS6 can sweep without redeploying. The
+    # pipeline reads these and (when non-None) forwards them to
+    # ``bareun_scoring.diagnose_utterance`` as explicit kwargs. ``None``
+    # means "use the bareun_scoring default" — and that default itself
+    # respects the ``BAREUN_*`` environment variables read inside
+    # AI/packages/scoring/.../diagnosis.py, so a single env setting
+    # works whether the consumer reads ``settings`` or imports the
+    # constants directly.
+    min_posterior: float | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MIN_POSTERIOR", "BAREUN_MIN_POSTERIOR"),
+    )
+    max_error_rate: float | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MAX_ERROR_RATE", "BAREUN_MAX_ERROR_RATE"),
+    )
 
 
 @lru_cache

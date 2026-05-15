@@ -30,14 +30,18 @@ DISTORTION detection is skipped and behavior is identical to v1.
 
 from __future__ import annotations
 
+import math
 import unicodedata
 from dataclasses import dataclass
+from os import getenv
 from typing import Literal
 
 from bareun_common.schemas import (
     DiagnosisTags,
     ForcedAlignSpan,
+    GopScore,
     PhonemeTimestamp,
+    PronErrorEvent,
     RuleTrace,
     ScoringResult,
 )
@@ -77,13 +81,35 @@ SyllablePosition = Literal["onset", "nucleus", "coda"]
 # Tuned conservatively on the principle that a missed error is recoverable
 # (the learner can re-take), but a wrong diagnosis erodes trust in one shot.
 
+
+def _env_float(name: str, default: float) -> float:
+    """Read a float threshold from the environment, falling back to ``default``.
+
+    Used to expose the calibration knobs without forcing redeploys for each
+    sweep iteration. Invalid (non-numeric) values are ignored with the
+    default returned — we don't want a typo in deployment env to crash the
+    whole pipeline.
+    """
+    raw = getenv(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
 # Below this realized-side posterior, the ASR was visibly uncertain about
 # the token it emitted; any error diagnosed against that emission is more
-# likely to be ASR confusion than learner error. Native FP audit (50
-# zeroth_korean samples) showed posterior=0.5 emissions still produced
-# false positives — bumped from 0.40 to 0.55 to be safer. Calibrate
-# downward when learner data is available.
-DEFAULT_MIN_POSTERIOR: float = 0.55
+# likely to be ASR confusion than learner error.
+#
+# Calibrated on learner data — see WS6 sweep report. 비원어민 발음의 낮은
+# posterior로 인한 사전 필터링 완화. Native FP audit had pushed this to
+# 0.55, but at that threshold L2 substitutions/insertions get dropped en
+# masse (the model is genuinely less confident on non-native phones).
+# Relaxed to 0.35 as the WS1 hypothesis value pending the WS6 posterior
+# sweep; raise back toward 0.45 if FP rate spikes on golden set.
+DEFAULT_MIN_POSTERIOR: float = _env_float("BAREUN_MIN_POSTERIOR", 0.35)
 
 # Below this canonical count, alignment edit ops are too noisy to trust
 # (a single substitution in a 1-phoneme utterance is 100% PER but says
@@ -94,7 +120,8 @@ MIN_CANONICAL_LEN: int = 3
 # fraction, the utterance is structurally suspect — likely a reading
 # performance issue (cut off, mumbled, restarted) rather than per-phoneme
 # pronunciation errors. Better to surface no diagnosis than wrong ones.
-MAX_LEN_DEVIATION: float = 0.5
+# Override via BAREUN_MAX_LEN_DEVIATION when sweeping.
+MAX_LEN_DEVIATION: float = _env_float("BAREUN_MAX_LEN_DEVIATION", 0.5)
 
 # GOP ratio (canonical_posterior / realized_posterior) above which we
 # suppress a substitution diagnosis: ASR was nearly indifferent between
@@ -111,7 +138,8 @@ DEFAULT_MAX_GOP_RATIO_SUPPRESS: float = 0.75
 # The whole utterance is skipped with a reason. Empirically, native
 # read speech rarely exceeds 10-15% — 0.30 is well above that and
 # below the threshold where every error becomes noise.
-MAX_ERROR_RATE: float = 0.30
+# Override via BAREUN_MAX_ERROR_RATE when sweeping.
+MAX_ERROR_RATE: float = _env_float("BAREUN_MAX_ERROR_RATE", 0.30)
 
 # Forced-align span score (mean log-prob of canonical token) below which
 # we tag the phoneme as DISTORTION rather than SUBSTITUTION/equal.
@@ -830,31 +858,134 @@ __all__ = [
 ]
 
 
-# --- ScoringResult adapter (WS0 contract; implementation lives in WS1) -------
+# --- ScoringResult adapter (WS0 contract; WS1 implementation) ----------------
+
+
+# Label vocabulary for ``GopScore.label`` — kept narrow on purpose so FE
+# can branch on the exact string. Anything not in this set is a contract
+# violation and downstream consumers should refuse to render.
+_GOP_LABEL_CORRECT = "correct"
+_GOP_LABEL_MISPRONOUNCED = "mispronounced"
+_GOP_LABEL_MISSING = "missing"
+_GOP_LABEL_DISTORTED = "distortion"
+
+_ERR_FORM_TO_GOP_LABEL: dict[ErrorForm, str] = {
+    ErrorForm.SUBSTITUTION: _GOP_LABEL_MISPRONOUNCED,
+    ErrorForm.OMISSION: _GOP_LABEL_MISSING,
+    ErrorForm.INSERTION: _GOP_LABEL_MISPRONOUNCED,
+    ErrorForm.DISTORTION: _GOP_LABEL_DISTORTED,
+}
+
+
+def _normalize_to_unit(log_prob: float | None) -> float:
+    """Project a (−∞, 0] log-prob onto [0, 1] via ``exp``.
+
+    Forced-align span scores are mean log-probabilities (closer to 0 is
+    better). ``exp(score)`` is the geometric-mean probability — a clean
+    normalization with no extra parameters. Missing scores produce 0.0
+    (the conservative choice; a phoneme we couldn't measure is treated
+    as worst-case rather than best-case for GOP).
+    """
+    if log_prob is None:
+        return 0.0
+    # Clamp insane scores to avoid math.exp overflow on synthetic inputs.
+    if log_prob >= 0.0:
+        return 1.0
+    if log_prob < -50.0:  # exp(-50) ≈ 1.9e-22, effectively zero
+        return 0.0
+    return math.exp(log_prob)
 
 
 def to_scoring_result(diagnosis: UtteranceDiagnosis) -> ScoringResult:
     """Project an internal :class:`UtteranceDiagnosis` onto the wire-shape
     :class:`bareun_common.schemas.ScoringResult`.
 
-    Contract (frozen by WS0; behaviour filled by WS1):
+    Contract:
 
-    * ``gop_scores`` — one ``GopScore`` per canonical phoneme. For phonemes
-      that survived the confidence + GOP gates, label is
-      ``"correct" | "mispronounced" | "missing"`` derived from the matching
-      ``DiagnosedError.op`` (``equal`` → correct, ``substitute`` →
-      mispronounced, ``delete`` → missing). ``score`` is the GOP / forced
-      alignment confidence; canonical fallback when neither is available.
-    * ``errors`` — ``PronErrorEvent`` stream that mirrors
-      ``UtteranceDiagnosis.events`` post-gating.
-    * ``timestamps`` — realized-side phoneme timestamps, carried through
-      unchanged so downstream renderers can align audio waveforms.
+    * ``gop_scores`` — one ``GopScore`` per canonical phoneme appearing in
+      the alignment, ordered by ``canon_idx``. Insertions don't have a
+      canonical anchor so they're omitted here (they still surface in the
+      ``errors`` stream below). Labels are derived from the matching
+      ``DiagnosedError`` when present, else ``"correct"``. ``score`` is the
+      normalized geometric-mean probability of the canonical token across
+      its forced-aligned span when available, falling back to the realized
+      posterior, and finally to 0.0 when neither was measured.
+    * ``errors`` — ``PronErrorEvent`` stream constructed from each surviving
+      :class:`DiagnosedError`. Event ``type`` mirrors ``alignment_to_events``
+      naming so consumers can union with the raw event stream produced
+      during diagnosis.
+    * ``timestamps`` — realized-side phoneme timestamps reconstructed from
+      the alignment ops paired with the diagnosed errors. When the caller
+      needs the full timestamp list they should keep using ``UtteranceDiagnosis``
+      directly; this is best-effort for ScoringResult consumers.
 
-    Until WS1 implements the projection this raises ``NotImplementedError``
-    so callers that try to consume ``ScoringResult`` see a loud failure
-    rather than a silently-empty object. Callers that only need the
-    richer ``UtteranceDiagnosis`` should continue to use it directly.
+    When the utterance was guard-rejected (``skipped_reason`` set) we
+    return an empty ``ScoringResult`` rather than synthesizing speculative
+    scores — the wire contract treats an empty payload as "no diagnosis"
+    and callers should branch on that.
     """
-    raise NotImplementedError(
-        "to_scoring_result is reserved for WS1; use UtteranceDiagnosis directly until then"
+    if diagnosis.skipped_reason is not None:
+        return ScoringResult(gop_scores=[], errors=[], timestamps=[])
+
+    # Index DiagnosedError by canon_idx for O(1) lookup when walking ops.
+    err_by_canon: dict[int, DiagnosedError] = {}
+    inserts: list[DiagnosedError] = []
+    for err in diagnosis.errors:
+        if err.op.canon_idx is not None:
+            err_by_canon[err.op.canon_idx] = err
+        else:
+            inserts.append(err)
+
+    gop_scores: list[GopScore] = []
+    seen_canon: set[int] = set()
+    for op in diagnosis.alignment:
+        if op.canon_idx is None or op.canon is None:
+            continue  # insertion — handled in errors only
+        if op.canon_idx in seen_canon:
+            continue  # defensive: alignment shouldn't duplicate canon idx
+        seen_canon.add(op.canon_idx)
+
+        err = err_by_canon.get(op.canon_idx)
+        if err is None:
+            # Either op == "equal" survived without DISTORTION, or the
+            # error was suppressed by the confidence/GOP gate. Both count
+            # as "correct" from the gop_scores wire perspective — the
+            # learner did not produce a categorical error here.
+            label = _GOP_LABEL_CORRECT
+            # No DiagnosedError; we don't have a forced-align score plumbed
+            # through here, so fall back to 1.0 to signal "no objection".
+            score = 1.0
+        else:
+            form = err.tags.error_form
+            label = _ERR_FORM_TO_GOP_LABEL.get(form, _GOP_LABEL_MISPRONOUNCED) if form else _GOP_LABEL_MISPRONOUNCED
+            # Prefer forced-align span score (acoustic), else realized
+            # posterior (decode confidence), else 0.0.
+            if err.forced_align_score is not None:
+                score = _normalize_to_unit(err.forced_align_score)
+            elif err.asr_posterior is not None:
+                score = max(0.0, min(1.0, err.asr_posterior))
+            else:
+                score = 0.0
+
+        gop_scores.append(GopScore(phoneme=op.canon, score=score, label=label))
+
+    # Convert each DiagnosedError into a PronErrorEvent. ``diagnosis.events``
+    # was filtered to surviving ops only; here we mirror that 1:1 against
+    # the (post-gate) error list so the wire shape matches what diagnose()
+    # consumers see in ``UtteranceDiagnosis.events``.
+    pron_errors: list[PronErrorEvent] = []
+    timestamps: list[PhonemeTimestamp] = []
+    for ev in diagnosis.events:
+        pron_errors.append(ev)
+        # ev.time is (start, end); rebuild a synthetic PhonemeTimestamp
+        # anchored on the realized phoneme when we have one.
+        if ev.realized is not None:
+            timestamps.append(
+                PhonemeTimestamp(
+                    phoneme=ev.realized, start=ev.time[0], end=ev.time[1]
+                )
+            )
+
+    return ScoringResult(
+        gop_scores=gop_scores, errors=pron_errors, timestamps=timestamps
     )

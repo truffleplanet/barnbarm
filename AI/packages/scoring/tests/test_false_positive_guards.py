@@ -169,8 +169,14 @@ def test_posterior_attached_to_kept_error():
     assert diag.errors[0].asr_posterior == 0.85
 
 
-def test_default_min_posterior_constant_is_conservative():
-    """The default threshold should err on the side of suppressing
-    diagnoses, not over-firing. Sanity check the constant stays in the
-    range the FP audit calibrated it to (0.5–0.7)."""
-    assert 0.5 <= DEFAULT_MIN_POSTERIOR <= 0.7
+def test_default_min_posterior_constant_is_in_learner_band():
+    """The threshold should stay in the learner-calibrated band.
+
+    WS1 relaxed the constant from the native FP-audit value (0.55) down to
+    the WS6-aligned learner hypothesis (0.35). The acceptable band is
+    0.25–0.45: below 0.25 we re-enable ASR-confusion FPs the gate exists
+    to catch; above 0.45 we silently drop genuine L2 substitutions whose
+    posterior is naturally lower than native-speaker tokens. The WS6
+    sweep report may move the value within this band once empirical data
+    is available; the test exists to catch accidental reversion."""
+    assert 0.25 <= DEFAULT_MIN_POSTERIOR <= 0.45
