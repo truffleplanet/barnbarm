@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Search, Sparkles, Stars, Waves } from "lucide-react";
 
@@ -78,6 +79,16 @@ export default function HomePage() {
                         <div className="relative">
                             <div className="absolute -left-6 top-8 h-32 w-32 rounded-full bg-[var(--color-primary-400)]/35 blur-3xl" />
                             <div className="absolute bottom-6 right-0 h-40 w-40 rounded-full bg-[var(--color-brown-200)]/30 blur-3xl" />
+                            <div className="absolute -right-4 -top-10 z-10 rotate-[-10deg] rounded-[28px] border border-white/70 bg-white/70 p-3 shadow-[0_20px_50px_rgba(91,58,41,0.16)] backdrop-blur sm:-right-6 sm:-top-12">
+                                <Image
+                                    src="/mascot/밤톨.png"
+                                    alt="밤톨 마스코트"
+                                    width={128}
+                                    height={128}
+                                    className="h-24 w-24 drop-shadow-[0_10px_20px_rgba(111,45,23,0.2)] sm:h-32 sm:w-32"
+                                    priority
+                                />
+                            </div>
 
                             <div className="relative overflow-hidden rounded-[32px] border border-white/60 bg-white/75 p-5 shadow-[0_24px_80px_rgba(91,58,41,0.14)] backdrop-blur">
                                 <div className="mb-4 flex items-center justify-between">
