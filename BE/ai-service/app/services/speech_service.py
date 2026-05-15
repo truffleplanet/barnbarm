@@ -1,16 +1,57 @@
+"""Speech service — script refinement, G2P, pronunciation evaluation.
+
+WS3 (Feedback Hybrid):
+
+* The pronunciation evaluation path now follows a *hybrid* rule + LLM
+  strategy. Upstream (speech-worker) emits rule-based ``WordFeedback``
+  entries together with a phoneme-level diagnosis (canonical / realized /
+  errorForm / l1Signature / posterior). This service augments that with
+  an LLM pass that:
+    - fills in messages for words where the rule layer was silent;
+    - rewrites generic / verbose rule output into a single learner-
+      friendly Korean sentence;
+    - keeps the diagnostic classification attached to each message so the
+      FE can branch on UX type.
+
+* Failure modes (quota / malformed JSON / empty response) **must not**
+  return an empty ``feedback: []``. They fall back to a rule-derived
+  generic message, so the user always sees something actionable. The
+  policy is encoded in :func:`_fallback_feedback`.
+
+The legacy ``evaluate_pronunciation`` entry point (g2p-only, no phoneme
+diagnosis) is kept for the non-Kafka HTTP route that hasn't migrated yet;
+new callers should use :func:`augment_word_results`.
+"""
+
+from __future__ import annotations
+
 import json
+import logging
 from functools import lru_cache
+from typing import Any
 
 from g2pk2 import G2p
+from pydantic import ValidationError
 
-from app.models.speech import PronunciationResult, ScriptRefineResult, WordFeedback, WordPronunciationResult
+from app.models.speech import (
+    PhonemeResult,
+    PronunciationResult,
+    ScriptRefineResult,
+    WordFeedback,
+    WordFeedbackContext,
+    WordPronunciationResult,
+)
 from app.services.google_genai_client import generate_text
+
+logger = logging.getLogger(__name__)
+
 
 _SPELL_CHECK_SYSTEM_INSTRUCTION = (
     "당신은 한국어 맞춤법 교정 전문가입니다. "
     "입력된 텍스트의 오탈자와 띄어쓰기를 교정하여 교정된 텍스트만 반환하세요. "
     "설명이나 추가 텍스트 없이 교정된 텍스트만 출력하세요."
 )
+
 
 async def refine_script(input_text: str) -> ScriptRefineResult:
     processed = await generate_text(
@@ -19,6 +60,7 @@ async def refine_script(input_text: str) -> ScriptRefineResult:
         temperature=0.1,
     )
     return ScriptRefineResult(original=input_text, processed=processed.strip())
+
 
 @lru_cache(maxsize=1)
 def _get_g2p() -> G2p:
@@ -31,49 +73,445 @@ def get_pronunciation(input_text: str) -> PronunciationResult:
     return PronunciationResult(original=input_text, pronunciation=pronunciation)
 
 
-_PRONUNCIATION_FEEDBACK_INSTRUCTION = (
-    "당신은 한국어 발음 교정 전문가입니다. "
-    "원문 어절, 표준발음, 사용자 발음의 차이를 분석하여 발음 오류 유형과 피드백을 JSON 배열로만 반환하세요. "
-    "형식: [{\"type\": \"발음 규칙명 (예: 연음, 경음화, 비음화, 구개음화 등)\", \"content\": \"구체적인 피드백\"}] "
-    "발음이 올바르면 [] 반환. 설명 없이 JSON만 출력하세요."
-)
+# ---------------------------------------------------------------------------
+# Hybrid pronunciation feedback (WS3)
+# ---------------------------------------------------------------------------
 
 
-async def _generate_word_feedback(original: str, std_pron: str, user_pron: str) -> list[WordFeedback]:
-    prompt = f"원문: {original}\n표준발음: {std_pron}\n사용자발음: {user_pron}"
+_PRONUNCIATION_FEEDBACK_INSTRUCTION = """\
+당신은 한국어 발음 교정 전문가입니다. 외국인 학습자가 자신의 발음 오류를 이해하고 교정할 수 있도록 따뜻하고 친절한 한국어 피드백을 한 줄로 제공하세요.
+
+[입력 형식]
+각 어절(word)마다 아래 정보가 주어집니다:
+- original: 원문 어절
+- standardPronunciation: 표준발음 (한글)
+- userPronunciation: 사용자가 실제로 발음한 결과 (한글)
+- ruleFeedback: 룰 기반 1차 피드백(이미 생성된 피드백이 있을 수 있음)
+- diagnosis: 음소(phoneme) 단위 오류 진단 목록.
+    각 항목: {syllableIndex, canonical(K-SAMPA), realized(K-SAMPA|null), errorForm, l1Signature, posterior}
+    K-SAMPA → 한글 대응 예시: k0=ㄱ, kh=ㅋ, kk=ㄲ, t0=ㄷ, p0=ㅂ, nn=ㄴ, mm=ㅁ, ng=ㅇ, ll=ㄹ, aa=ㅏ, ee=ㅔ, oo=ㅗ, uu=ㅜ, vv=ㅓ, xx=ㅡ, ii=ㅣ.
+
+[작업]
+1) ruleFeedback이 비어있거나 빈약한(매우 일반적인) 오류에 대해 학습자 친화적 한국어 한 줄 피드백을 새로 생성하세요.
+2) l1Signature 정보가 있으면 그 모국어 간섭을 활용한 맞춤 조언을 우선하세요(예: ZH_VOWEL_EO_O_MERGER → 중국어 학습자의 ㅓ↔ㅗ 혼동).
+3) ruleFeedback의 문장이 학습자에게 어렵거나 두 줄 이상이면 한 줄로 다듬어 주세요.
+4) 출력은 반드시 아래 JSON 스키마만 따르고 다른 텍스트는 출력하지 마세요.
+
+[출력 JSON 스키마]
+{
+  "items": [
+    {
+      "wordIndex": <int>,
+      "syllableIndex": <int|null>,
+      "type": <한국어 발음 규칙명 또는 오류 유형>,
+      "content": <학습자 친화 한 줄 피드백>,
+      "severity": <"info"|"warn"|"error">
+    }
+  ]
+}
+
+오류가 없거나 보강할 필요가 없으면 items는 빈 배열로 반환하세요.
+"""
+
+
+def _phoneme_results_from_word(word: Any) -> list[PhonemeResult]:
+    """Coerce a wordResults entry's phonemeResults into PhonemeResult list.
+
+    speech-worker may emit `phonemeResults` as dicts (after JSON round-trip).
+    The ai-service consumer doesn't always re-validate, so we normalize here.
+    """
+    raw = getattr(word, "phonemeResults", None)
+    if raw is None and isinstance(word, dict):
+        raw = word.get("phonemeResults")
+    if not raw:
+        return []
+    out: list[PhonemeResult] = []
+    for r in raw:
+        if isinstance(r, PhonemeResult):
+            out.append(r)
+            continue
+        try:
+            out.append(PhonemeResult.model_validate(r))
+        except ValidationError:
+            continue
+    return out
+
+
+def _word_feedback_from_word(word: Any) -> list[WordFeedback]:
+    raw = getattr(word, "feedback", None)
+    if raw is None and isinstance(word, dict):
+        raw = word.get("feedback")
+    if not raw:
+        return []
+    out: list[WordFeedback] = []
+    for f in raw:
+        if isinstance(f, WordFeedback):
+            out.append(f)
+            continue
+        try:
+            out.append(WordFeedback.model_validate(f))
+        except ValidationError:
+            continue
+    return out
+
+
+def _build_llm_payload(words: list[WordFeedbackContext]) -> str:
+    """Render a deterministic JSON payload for the LLM prompt.
+
+    Keeping the payload strictly machine-readable forces the LLM to
+    cross-reference syllableIndex / l1Signature instead of inventing
+    them — which is the failure mode the legacy prompt produced.
+    """
+    payload = {
+        "words": [
+            {
+                "wordIndex": i,
+                "original": w.original,
+                "standardPronunciation": w.standardPronunciation,
+                "userPronunciation": w.userPronunciation,
+                "isCorrect": w.isCorrect,
+                "ruleFeedback": [
+                    {"type": f.type, "content": f.content} for f in w.ruleFeedback
+                ],
+                "diagnosis": [d.model_dump(exclude_none=True) for d in w.diagnosis],
+            }
+            for i, w in enumerate(words)
+        ]
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def _strip_code_fence(raw: str) -> str:
+    raw = raw.strip()
+    if raw.startswith("```"):
+        # ```json … ``` or ``` … ```
+        parts = raw.split("```")
+        if len(parts) >= 3:
+            inner = parts[1]
+            if inner.startswith("json"):
+                inner = inner[4:]
+            return inner.strip()
+    return raw
+
+
+def _parse_llm_json(raw: str) -> list[dict[str, Any]]:
+    """Parse the LLM response into a list of item dicts.
+
+    Tolerates ```fences```, leading/trailing whitespace, and both the
+    object-with-items and bare-array shapes.
+    """
+    cleaned = _strip_code_fence(raw)
+    if not cleaned:
+        return []
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        # Salvage: try the largest balanced JSON object/array in the text.
+        start = min(
+            (i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0),
+            default=-1,
+        )
+        if start < 0:
+            return []
+        try:
+            data = json.loads(cleaned[start:])
+        except json.JSONDecodeError:
+            return []
+    if isinstance(data, dict):
+        items = data.get("items", [])
+    elif isinstance(data, list):
+        items = data
+    else:
+        items = []
+    return [it for it in items if isinstance(it, dict)]
+
+
+def _fallback_feedback(word: WordFeedbackContext) -> list[WordFeedback]:
+    """Return at least one message even when both rule and LLM produce
+    nothing — never let the wordResults entry go silent.
+
+    Order of preference:
+      1. Whatever rule layer already produced (passthrough).
+      2. A generic message derived from the phoneme-level diagnosis when
+         we have one.
+      3. A flat "다시 또렷이 발음해 보세요" prompt.
+    """
+    if word.ruleFeedback:
+        return list(word.ruleFeedback)
+    if word.diagnosis:
+        diag = word.diagnosis[0]
+        if diag.canonical or diag.realized:
+            content = (
+                f"{word.original} 부근의 발음이 다르게 들렸어요. "
+                f"표준발음 [{word.standardPronunciation}]을 참고해 다시 또렷이 발음해 보세요."
+            )
+            return [
+                WordFeedback(
+                    type="발음 차이",
+                    content=content,
+                    severity="info",
+                    syllableIndex=diag.syllableIndex,
+                    canonical=diag.canonical,
+                    realized=diag.realized,
+                    l1Signature=diag.l1Signature,
+                    errorForm=diag.errorForm,
+                    source="fallback",
+                )
+            ]
+    return [
+        WordFeedback(
+            type="발음 차이",
+            content=f"{word.original}을(를) 조금 더 또렷이 발음해 보세요.",
+            severity="info",
+            source="fallback",
+        )
+    ]
+
+
+def _coerce_llm_items_to_feedback(
+    items: list[dict[str, Any]],
+    contexts: list[WordFeedbackContext],
+) -> dict[int, list[WordFeedback]]:
+    """Group LLM items by wordIndex into WordFeedback lists.
+
+    Items that don't reference a known wordIndex are dropped silently;
+    the rule layer's output still surfaces them via fallback.
+    """
+    grouped: dict[int, list[WordFeedback]] = {}
+    for it in items:
+        try:
+            word_index = int(it.get("wordIndex"))
+        except (TypeError, ValueError):
+            continue
+        if word_index < 0 or word_index >= len(contexts):
+            continue
+        content = (it.get("content") or "").strip()
+        if not content:
+            continue
+        syllable_index = it.get("syllableIndex")
+        try:
+            syllable_index = (
+                int(syllable_index) if syllable_index is not None else None
+            )
+        except (TypeError, ValueError):
+            syllable_index = None
+        # Look up matching diagnosis on the source context to carry the
+        # classification fields forward.
+        ctx = contexts[word_index]
+        diag: PhonemeResult | None = None
+        if syllable_index is not None:
+            diag = next(
+                (
+                    d
+                    for d in ctx.diagnosis
+                    if d.syllableIndex == syllable_index
+                ),
+                None,
+            )
+        if diag is None and ctx.diagnosis:
+            diag = ctx.diagnosis[0]
+        fb = WordFeedback(
+            type=(it.get("type") or "발음 차이").strip() or "발음 차이",
+            content=content,
+            severity=(it.get("severity") or "info"),
+            syllableIndex=syllable_index,
+            errorForm=diag.errorForm if diag else None,
+            l1Signature=diag.l1Signature if diag else None,
+            canonical=diag.canonical if diag else None,
+            realized=diag.realized if diag else None,
+            source="llm",
+        )
+        grouped.setdefault(word_index, []).append(fb)
+    return grouped
+
+
+def _dedupe_feedback(items: list[WordFeedback]) -> list[WordFeedback]:
+    """Drop duplicates that share syllableIndex+content prefix.
+
+    LLM occasionally restates a rule message verbatim; the FE then sees
+    the same advice twice. Drop the second occurrence while keeping the
+    one with the richer classification.
+    """
+    seen: dict[tuple[int | None, str], WordFeedback] = {}
+    for fb in items:
+        key = (fb.syllableIndex, fb.content[:40])
+        prev = seen.get(key)
+        if prev is None:
+            seen[key] = fb
+            continue
+        # Prefer the entry that already has l1Signature set.
+        if prev.l1Signature is None and fb.l1Signature is not None:
+            seen[key] = fb
+    # Preserve original ordering of first appearances.
+    out: list[WordFeedback] = []
+    seen_keys: set[tuple[int | None, str]] = set()
+    for fb in items:
+        key = (fb.syllableIndex, fb.content[:40])
+        chosen = seen[key]
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        out.append(chosen)
+    return out
+
+
+async def augment_word_results(
+    word_results: list[Any],
+    *,
+    input_text: str | None = None,
+    recognized_text: str | None = None,
+) -> list[WordPronunciationResult]:
+    """Hybrid rule + LLM augmentation for one utterance's wordResults.
+
+    ``word_results`` may be either ``WordPronunciationResult`` instances
+    (already validated) or plain dicts coming off Kafka. Returned list is
+    always validated. The function preserves rule-produced feedback and
+    only *adds* LLM-generated messages where rules were silent.
+
+    Failure of the LLM call (quota / network / malformed JSON) is logged
+    and absorbed: every word still ends up with at least one feedback
+    entry via :func:`_fallback_feedback`.
+    """
+    # Normalize wordResults → list[WordPronunciationResult]
+    normalized: list[WordPronunciationResult] = []
+    for w in word_results:
+        if isinstance(w, WordPronunciationResult):
+            normalized.append(w)
+            continue
+        try:
+            normalized.append(WordPronunciationResult.model_validate(w))
+        except ValidationError as exc:
+            logger.warning("dropping malformed wordResult: %s", exc)
+    if not normalized:
+        return []
+
+    # Build per-word LLM context.
+    contexts: list[WordFeedbackContext] = []
+    for w in normalized:
+        contexts.append(
+            WordFeedbackContext(
+                original=w.original,
+                standardPronunciation=w.standardPronunciation,
+                userPronunciation=w.userPronunciation,
+                isCorrect=w.isCorrect,
+                ruleFeedback=_word_feedback_from_word(w),
+                diagnosis=_phoneme_results_from_word(w),
+            )
+        )
+
+    # Issue the LLM call only when there's something to augment — at least
+    # one word is incorrect or has a non-empty diagnosis. Otherwise we
+    # skip the network round-trip.
+    needs_llm = any(
+        (not c.isCorrect) or c.diagnosis
+        for c in contexts
+    )
+    grouped_llm: dict[int, list[WordFeedback]] = {}
+    if needs_llm:
+        prompt = _build_llm_payload(contexts)
+        try:
+            raw = await generate_text(
+                prompt=prompt,
+                system_instruction=_PRONUNCIATION_FEEDBACK_INSTRUCTION,
+                temperature=0.2,
+                max_output_tokens=2048,
+            )
+            items = _parse_llm_json(raw)
+            grouped_llm = _coerce_llm_items_to_feedback(items, contexts)
+        except Exception as exc:  # noqa: BLE001 — broad catch by design
+            # Any LLM failure (quota, transport, JSON) falls through to
+            # rule + fallback; never bubble up to break the request.
+            logger.warning("LLM augmentation failed, using rule fallback: %s", exc)
+
+    # Combine rule + LLM per word.
+    augmented: list[WordPronunciationResult] = []
+    for i, (orig, ctx) in enumerate(zip(normalized, contexts)):
+        combined = list(ctx.ruleFeedback)
+        combined.extend(grouped_llm.get(i, []))
+        if not combined:
+            combined = _fallback_feedback(ctx)
+        combined = _dedupe_feedback(combined)
+        augmented.append(
+            WordPronunciationResult(
+                original=orig.original,
+                standardPronunciation=orig.standardPronunciation,
+                userPronunciation=orig.userPronunciation,
+                isCorrect=orig.isCorrect,
+                feedback=combined,
+                phonemeResults=orig.phonemeResults or ctx.diagnosis or None,
+                notice=orig.notice,
+            )
+        )
+    return augmented
+
+
+# ---------------------------------------------------------------------------
+# Legacy g2p-only path (kept for endpoints that haven't migrated yet)
+# ---------------------------------------------------------------------------
+
+
+async def _generate_word_feedback(
+    original: str, std_pron: str, user_pron: str
+) -> list[WordFeedback]:
+    """Legacy single-word LLM call. Retained for compatibility with the
+    g2p-text-only endpoint. New callers should use ``augment_word_results``.
+    """
+    ctx = WordFeedbackContext(
+        original=original,
+        standardPronunciation=std_pron,
+        userPronunciation=user_pron,
+        isCorrect=False,
+        ruleFeedback=[],
+        diagnosis=[],
+    )
+    prompt = _build_llm_payload([ctx])
     try:
         response = await generate_text(
             prompt=prompt,
             system_instruction=_PRONUNCIATION_FEEDBACK_INSTRUCTION,
-            temperature=0.3,
+            temperature=0.2,
+            max_output_tokens=1024,
         )
-        raw = response.strip()
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
-        return [WordFeedback(**item) for item in json.loads(raw)]
-    except Exception:
-        return []
+        items = _parse_llm_json(response)
+        grouped = _coerce_llm_items_to_feedback(items, [ctx])
+        out = grouped.get(0, [])
+        if not out:
+            out = _fallback_feedback(ctx)
+        return out
+    except Exception as exc:  # noqa: BLE001 — never silently empty
+        logger.warning("legacy _generate_word_feedback fallback: %s", exc)
+        return _fallback_feedback(ctx)
 
 
-async def evaluate_pronunciation(input_text: str, user_text: str) -> list[WordPronunciationResult]:
+async def evaluate_pronunciation(
+    input_text: str, user_text: str
+) -> list[WordPronunciationResult]:
+    """G2P-based diff path. No phoneme-level diagnosis available — uses
+    the legacy LLM helper. Kept for the standalone /speech HTTP endpoints
+    that haven't moved to the speech-worker pipeline yet.
+    """
     g2p = _get_g2p()
     input_words = input_text.split()
     user_words = user_text.split()
 
-    results = []
+    results: list[WordPronunciationResult] = []
     for i, word in enumerate(input_words):
         std_pron = g2p(word)
         user_word = user_words[i] if i < len(user_words) else ""
         user_pron = g2p(user_word) if user_word else ""
         is_correct = std_pron == user_pron
-        feedback = await _generate_word_feedback(word, std_pron, user_pron) if not is_correct else []
-        results.append(WordPronunciationResult(
-            original=word,
-            standardPronunciation=std_pron,
-            userPronunciation=user_pron,
-            isCorrect=is_correct,
-            feedback=feedback,
-        ))
+        feedback = (
+            await _generate_word_feedback(word, std_pron, user_pron)
+            if not is_correct
+            else []
+        )
+        results.append(
+            WordPronunciationResult(
+                original=word,
+                standardPronunciation=std_pron,
+                userPronunciation=user_pron,
+                isCorrect=is_correct,
+                feedback=feedback,
+            )
+        )
     return results

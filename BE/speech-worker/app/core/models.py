@@ -36,6 +36,18 @@ class SpeechRequest(BaseModel):
 class WordFeedback(BaseModel):
     type: str
     content: str
+    # WS3: 진단 컨텍스트 — 다운스트림 LLM 보강 경로(ai-service)가 분류/우선순위
+    # 분기에 사용. backward compat 보장을 위해 전부 optional.
+    severity: str | None = None
+    syllableIndex: int | None = None
+    errorForm: str | None = None
+    errorDomain: str | None = None
+    l1Signature: str | None = None
+    phonologicalProcess: str | None = None
+    canonical: str | None = None  # K-SAMPA
+    realized: str | None = None
+    posterior: float | None = None
+    source: str | None = None  # "rule" | "llm" | "fallback"
 
 
 class PhonemeResult(BaseModel):

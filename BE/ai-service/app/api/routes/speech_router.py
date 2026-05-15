@@ -17,7 +17,11 @@ from app.models.speech import (
     WordPronunciationResult,
 )
 from app.services.redis_service import get_job_result, set_job_result
-from app.services.speech_service import get_pronunciation, refine_script
+from app.services.speech_service import (
+    augment_word_results,
+    get_pronunciation,
+    refine_script,
+)
 from app.services.vad_service import preprocess_audio
 
 speech_router = APIRouter(prefix="/speech", tags=["Speech"])
@@ -116,15 +120,29 @@ async def create_record(
     description="jobId로 발음 평가 결과를 조회합니다. 처리 중이면 PENDING 상태를 반환합니다.",
 )
 async def get_record(job_id: str) -> SuccessResponse[Any]:
+    """Read the speech-worker result and apply the WS3 hybrid LLM
+    augmentation before returning to the client.
+
+    NOTE: WS4 will move the augmentation call into the Kafka consumer so
+    the augmented payload is what lands in Redis (and so the LLM is
+    invoked exactly once per utterance). Until then, the call lives here
+    — augmentation is idempotent and tolerant of already-augmented input
+    (rule-source feedback is preserved through subsequent runs).
+    """
     job = await get_job_result(job_id)
     if job is None or job.get("status") == "PENDING":
         return ApiResponse.ok(RecordStatusResult(status="PENDING"))
-    # WS4 — Redis에는 speech_result 전체가 보존돼 있다. wordResults를 한 번 더
-    # WordPronunciationResult로 통과시켜 신규 optional 필드(phonemeResults/notice)가
-    # 명시적으로 응답 스키마에 포함되도록 한다. ``exclude_none=True``로 누락 필드는
-    # 키 자체를 빼서 구버전 FE 호환성도 유지.
+    # WS3 + WS4 결합:
+    #   (a) WS3 augment_word_results — 룰 메시지에 LLM 보강을 덧붙여 빈 피드백 방지.
+    #   (b) WS4 WordPronunciationResult 통과 — 신규 optional 필드(phonemeResults/notice/
+    #       diagnosis context)가 응답 스키마에 명시적으로 포함되고, exclude_none으로
+    #       누락 필드는 키 자체를 빼서 구버전 FE 호환성 유지.
+    raw_word_results = job.get("wordResults", [])
+    augmented = await augment_word_results(raw_word_results)
     word_results = [
-        WordPronunciationResult(**w).model_dump(mode="json", exclude_none=True)
-        for w in job.get("wordResults", [])
+        WordPronunciationResult.model_validate(
+            w if isinstance(w, dict) else w.model_dump(mode="json")
+        ).model_dump(mode="json", exclude_none=True)
+        for w in augmented
     ]
     return ApiResponse.ok(word_results)

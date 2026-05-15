@@ -110,27 +110,26 @@ class ScoringResult(BaseModel):
 class FeedbackMessage(BaseModel):
     text: str  # Korean feedback sentence
     severity: str  # "info" | "warn" | "error"
-    # ---- Diagnosis context (WS0 contract) ----
-    # All optional and unset by current ``bareun_feedback.builder``;
-    # WS3 will populate them at message-construction time so downstream
+    # ---- Diagnosis context (WS0 contract, filled by WS3 builder) ----
+    # All optional. Populated at message-construction time so downstream
     # consumers (ai-service LLM prompt, FE) can reason about what caused
-    # the message without re-running diagnosis. Keep them ``None`` here
-    # to preserve backward-compatibility with existing serialized payloads.
+    # the message without re-running diagnosis. Backward-compatible with
+    # existing serialized payloads (legacy messages keep them ``None``).
     error_form: ErrorForm | None = None
     error_domain: ErrorDomain | None = None
     l1_signature: L1Signature | None = None
     phonological_process: PhonologicalProcess | None = None
     # Surface canonical / realized phoneme (or jamo) at the diagnosed
     # position — what the speaker should have said vs. what they did say.
-    # Filled by the feedback builder when the underlying DiagnosedError has
-    # an op with canon/realized; left ``None`` for utterance-level messages
-    # (reading-performance notices etc.).
     canonical: str | None = None
     realized: str | None = None
     # ASR posterior at the realized phoneme's emission frame, propagated
     # from ``DiagnosedError.asr_posterior``. Used by the LLM prompt to
     # weight how confident the underlying acoustic evidence is.
     posterior: float | None = None
+    # Canonical syllable index (0-based) — used by ai-service to map LLM
+    # outputs back to the originating word/syllable.
+    syllable_index: int | None = None
 
 
 class HighlightSpan(BaseModel):

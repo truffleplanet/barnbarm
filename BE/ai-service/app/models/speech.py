@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ScriptRefineRequest(BaseModel):
@@ -22,6 +22,18 @@ class PronunciationResult(BaseModel):
 class WordFeedback(BaseModel):
     type: str
     content: str
+    # WS3: 진단 컨텍스트 — FE가 분류/우선순위 분기에 사용. backward compat
+    # 보장을 위해 전부 optional.
+    severity: str | None = None  # "info" | "warn" | "error"
+    syllableIndex: int | None = None
+    errorForm: str | None = None
+    errorDomain: str | None = None
+    l1Signature: str | None = None
+    phonologicalProcess: str | None = None
+    canonical: str | None = None  # K-SAMPA at error site
+    realized: str | None = None
+    posterior: float | None = None
+    source: str | None = None  # "rule" | "llm" | "fallback"
 
 
 class PhonemeResult(BaseModel):
@@ -59,3 +71,20 @@ class WordPronunciationResult(BaseModel):
     # not produce phoneme-level diagnoses) backward compatible.
     phonemeResults: list[PhonemeResult] | None = None
     notice: ReadingPerformanceNotice | None = None
+
+
+class WordFeedbackContext(BaseModel):
+    """Input payload for the LLM augmentation entry point (WS3).
+
+    One per word. The LLM is asked to fill any feedback gaps in
+    ``ruleFeedback``; ``diagnosis`` provides the per-phoneme classification
+    the rule layer already computed (or that we have from
+    speech-worker's wordResults).
+    """
+
+    original: str
+    standardPronunciation: str
+    userPronunciation: str  # 한글로 표시된 사용자 발음 (WS2가 채운 recognized_text의 slice)
+    isCorrect: bool
+    ruleFeedback: list[WordFeedback] = Field(default_factory=list)
+    diagnosis: list[PhonemeResult] = Field(default_factory=list)
