@@ -18,6 +18,32 @@ pipeline {
               }
         }
 
+        // MR 생성/업데이트 시 AI 평가 회귀 게이트 (WS6).
+        // 현재 agent (ec2-agent)에는 GPU/CUDA가 없으므로 기본은 비활성 —
+        // GPU runner가 합류하면 `when {}` 절을 켜면 된다.
+        // 실행 시: AI/scripts/regression_check.py가 golden 매니페스트의
+        // 20개 카나리 utterance에 G2P → ASR → 진단 → 피드백을 돌려
+        // 메트릭 4종을 출력 + 가장 핵심 두 게이트가 활성이면 실패 시 비-0
+        // 종료. record-only 모드(기본)는 측정만 하고 머지를 막지 않는다.
+        // 자세한 메트릭 정의: AI/scripts/eval_golden.py.
+        stage('CI - AI Regression (record-only)') {
+            agent { label 'ec2-agent' }
+            when {
+                // disabled until a GPU-capable Jenkins agent is online — see
+                // WS6 plan §"CI 회귀 게이트". Flip `expression { false }` to
+                // `changeRequest()` once the agent has uv + ASR checkpoint.
+                expression { false }
+            }
+            steps {
+                sh '''
+                    cd /home/ubuntu/jenkins/workspace/barnbarm_pipeline/AI
+                    # uv가 설치되어 있어야 함. 설치 명령은 환경에 맞춰 추가.
+                    # PyTorch / 체크포인트는 캐시 디스크에서 mount되는 것을 전제.
+                    make regression || (echo "AI regression canary failed (record-only)"; true)
+                '''
+            }
+        }
+
         // MR 생성/업데이트 또는 develop push 시 빌드 (CI)
         stage('CI - Build') {
             agent { label 'ec2-agent' }
