@@ -11,6 +11,7 @@ import type { PronunciationResultItem } from "@/features/speech/types/pronunciat
 
 interface SpeechResultViewProps {
     currentText: string;
+    pronunciationText: string;
     dragSelectedText: string;
     hasRecorded: boolean;
     isDragApplied: boolean;
@@ -38,6 +39,7 @@ interface SpeechResultViewProps {
 
 export function SpeechResultView({
     currentText,
+    pronunciationText,
     dragSelectedText,
     hasRecorded,
     isDragApplied,
@@ -81,7 +83,7 @@ export function SpeechResultView({
             />
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <SpeechGuidePanel currentText={currentText} isDragApplied={isDragApplied} onListen={onGuideListen} />
+                <SpeechGuidePanel currentText={currentText} pronunciationText={pronunciationText} isDragApplied={isDragApplied} onListen={onGuideListen} />
                 <SpeechRecordingPanel
                     hasRecorded={hasRecorded}
                     isEvaluating={isEvaluating}

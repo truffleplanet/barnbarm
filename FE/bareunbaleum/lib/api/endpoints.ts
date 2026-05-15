@@ -37,6 +37,8 @@ export const PRACTICE_ENDPOINTS = {
 // 회화 관련 엔드포인트
 export const CONVERSATION_ENDPOINTS = {
     conversations: v1("/conversations"),
+    analyze: v1("/conversations/analyze"),
+    next: v1("/conversations/next"),
     conversationRecords: v1("/conversations/records"),
 } as const;
 

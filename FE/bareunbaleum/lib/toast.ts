@@ -2,8 +2,9 @@ import { toast } from 'sonner'
 import { reportError } from '@/lib/reporter'
 
 export function showSuccessToast(message: string, description?: string) {
+  const normalizedDescription = description && description !== message ? description : undefined
   toast.success(message, {
-    description,
+    description: normalizedDescription,
     duration: 2200,
   })
 }
@@ -15,8 +16,9 @@ export function showSuccessToast(message: string, description?: string) {
  *   true이면 reporter 중복 호출을 건너뜀.
  */
 export function showErrorToast(message: string, description?: string, alreadyReported = false) {
+  const normalizedDescription = description && description !== message ? description : undefined
   toast.error(message, {
-    description,
+    description: normalizedDescription,
     duration: 2800,
   })
 

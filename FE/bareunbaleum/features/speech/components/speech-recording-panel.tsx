@@ -226,7 +226,7 @@ export function SpeechRecordingPanel({
                 </div>
             ) : (
                 <p className="mt-8 text-sm text-[var(--color-text-secondary)]">
-                    {recordingState === "recording" ? "녹음 중..." : evaluationError || recordingError || (isEvaluating ? evaluationStatusText : "마이크 버튼을 눌러 시작해보세요.")}
+                    {recordingState === "recording" ? "녹음 중..." : evaluationError || recordingError || (isEvaluating ? evaluationStatusText : "녹음은 30초 이내로만 가능해요.")}
                 </p>
             )}
         </>
