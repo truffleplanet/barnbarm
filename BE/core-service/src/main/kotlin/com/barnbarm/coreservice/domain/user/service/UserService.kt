@@ -29,6 +29,8 @@ class UserService(
             email = user.email,
             attendanceStreak = user.attendanceStreak,
             imageUrl = user.imageUrl,
+            placementCompleted = user.placementCompleted,
+            nationalCode = user.nationalCode?.name,
         )
     }
 
@@ -42,6 +44,8 @@ class UserService(
             email = user.email,
             attendanceStreak = user.attendanceStreak,
             imageUrl = user.imageUrl,
+            placementCompleted = user.placementCompleted,
+            nationalCode = user.nationalCode?.name,
         )
     }
 

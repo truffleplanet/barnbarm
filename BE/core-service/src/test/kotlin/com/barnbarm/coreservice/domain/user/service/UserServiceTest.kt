@@ -1,5 +1,7 @@
 package com.barnbarm.coreservice.domain.user.service
 
+import com.barnbarm.coreservice.domain.common.Difficulty
+import com.barnbarm.coreservice.domain.common.NationalCode
 import com.barnbarm.coreservice.domain.user.entity.AttendanceHistory
 import com.barnbarm.coreservice.domain.user.entity.User
 import com.barnbarm.coreservice.domain.user.repository.AttendanceRepository
@@ -7,6 +9,9 @@ import com.barnbarm.coreservice.domain.user.repository.UserRepository
 import com.barnbarm.coreservice.global.exception.BusinessException
 import com.barnbarm.coreservice.global.response.ErrorCode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -101,6 +106,49 @@ class UserServiceTest {
         }
     }
 
+
+    @Nested
+    @DisplayName("getMyInfo — placementCompleted + nationalCode 노출")
+    inner class GetMyInfoPlacementTest {
+
+        @Test
+        fun `진단 미완료 사용자는 placementCompleted=false를 반환한다`() {
+            val user = createUser()  // placementCompleted 기본값 = false
+            `when`(userRepository.findById(1L)).thenReturn(Optional.of(user))
+
+            val result = userService.getMyInfo(1L)
+
+            assertFalse(result.placementCompleted)
+            assertNull(result.nationalCode)
+        }
+
+        @Test
+        fun `진단 완료 사용자는 placementCompleted=true를 반환한다`() {
+            val user = createUser()
+            user.applyPlacement(Difficulty.INTERMEDIATE, listOf("VI_CODA_LIQUID_LOSS"))
+            `when`(userRepository.findById(1L)).thenReturn(Optional.of(user))
+
+            val result = userService.getMyInfo(1L)
+
+            assertTrue(result.placementCompleted)
+        }
+
+        @Test
+        fun `국적 코드가 있으면 nationalCode 이름이 응답에 포함된다`() {
+            val user = User(
+                email = "test@test.com",
+                password = "pw",
+                nickname = "tester",
+                imageUrl = "img.png",
+                nationalCode = NationalCode.VIETNAM,
+            )
+            `when`(userRepository.findById(2L)).thenReturn(Optional.of(user))
+
+            val result = userService.getMyInfo(2L)
+
+            assertEquals("VIETNAM", result.nationalCode)
+        }
+    }
 
     @Nested
     @DisplayName("chooseImage 테스트")
