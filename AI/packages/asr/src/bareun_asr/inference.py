@@ -25,7 +25,7 @@ import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -50,14 +50,43 @@ from bareun_asr.decoding import (
     ctc_greedy_decode_with_frames,
     emission_posteriors,
 )
+from bareun_asr.lm import PhonemeNgramLM
 
 logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
 class TranscribeOptions:
-    """Per-call options that aren't part of recognizer construction."""
+    """Per-call options that aren't part of recognizer construction.
 
+    Decoder selection
+    -----------------
+    ``decoder="greedy"`` (default)
+        Standard CTC argmax collapse. Fast (~300 ms/4 s CPU), no LM required.
+
+    ``decoder="beam+lm"``
+        Prefix beam search with 4-gram phoneme LM rescoring (Stage 7).
+        Requires ``PhonemeRecognizer`` to be constructed with an
+        ``lm`` loaded via ``from_checkpoint(lm_path=...)``.  Raises
+        ``ValueError`` at call time if the recognizer has no LM.
+        Adds ~100–250 ms per 4-second utterance on CPU; gives ~0.35 pp
+        PER improvement over greedy on the held-out test set.
+
+    ``beam_width`` / ``top_k`` / ``lm_alpha`` / ``lm_beta``
+        Passed through to :func:`bareun_asr.beam_decoding.prefix_beam_search`
+        when ``decoder="beam+lm"``. Defaults match the Stage 7 evaluation
+        settings (w=16, top_k=6, α=0.3, β=0.0).
+
+    ``save_logits_to``
+        Where to dump the (T, V) logits as a numpy file. ``None`` → skip.
+        Independent of the decoder choice; scoring downstream sets this.
+    """
+
+    decoder: Literal["greedy", "beam+lm"] = "greedy"
+    beam_width: int = 16
+    top_k: int = 6
+    lm_alpha: float = 0.3
+    lm_beta: float = 0.0
     # Where to dump the (T, V) logits as a numpy file. None → skip; the
     # ASRResult.logits_path will be empty. Scoring downstream needs them
     # so callers in that path should set this.
@@ -114,6 +143,7 @@ class PhonemeRecognizer:
         frame_stride_samples: int = DEFAULT_FRAME_STRIDE_SAMPLES,
         vocab_version: str | None = None,
         model_id: str | None = None,
+        lm: PhonemeNgramLM | None = None,
     ) -> None:
         self.model = model.to(device).eval()
         self.processor = processor
@@ -128,6 +158,9 @@ class PhonemeRecognizer:
         # vocab_version goes into ASRResult so callers can fence on schema drift.
         self.vocab_version = vocab_version or f"k_sampa_{len(vocab)}"
         self.model_id = model_id
+        # Optional 4-gram phoneme LM for beam+lm decoding (Stage 7).
+        # None means greedy-only; beam+lm will raise ValueError if called.
+        self.lm: PhonemeNgramLM | None = lm
 
     # ------------------------------------------------------------------
     # Construction
@@ -143,6 +176,7 @@ class PhonemeRecognizer:
         normalize_mode: NormalizeMode = "peak",
         sample_rate: int = TARGET_SR,
         model_id: str | None = None,
+        lm_path: str | Path | None = None,
     ) -> "PhonemeRecognizer":
         """Load a trained checkpoint + the canonical vocab.
 
@@ -151,6 +185,14 @@ class PhonemeRecognizer:
         ``preprocessor_config.json``. The tokenizer is built from the
         external ``vocab_path`` (we don't ship vocab.json with checkpoints
         — see CLAUDE.md "ASR Dataset" + asr-handoff.md gotcha #2).
+
+        ``lm_path`` — optional path to a :class:`bareun_asr.lm.PhonemeNgramLM`
+        JSON snapshot (e.g. ``AI/outputs/stage7/phoneme_4gram_lm.json``).
+        When provided, the LM is loaded at construction time and beam+lm
+        decoding becomes available via
+        ``transcribe(..., options=TranscribeOptions(decoder="beam+lm"))``.
+        ``None`` (default) leaves the LM unset; only greedy decoding is
+        possible until an LM is attached.
         """
         checkpoint_dir = Path(checkpoint_dir)
         vocab_path = Path(vocab_path)
@@ -168,6 +210,11 @@ class PhonemeRecognizer:
         processor = Wav2Vec2Processor(feature_extractor=feature_extractor, tokenizer=tokenizer)
         model = Wav2Vec2ForCTC.from_pretrained(str(checkpoint_dir))
 
+        lm: PhonemeNgramLM | None = None
+        if lm_path is not None:
+            lm = PhonemeNgramLM.load(lm_path)
+            logger.info("PhonemeNgramLM loaded from %s (order=%d)", lm_path, lm.order)
+
         return cls(
             model=model,
             processor=processor,
@@ -176,6 +223,7 @@ class PhonemeRecognizer:
             normalize_mode=normalize_mode,
             sample_rate=sample_rate,
             model_id=model_id,
+            lm=lm,
         )
 
     # ------------------------------------------------------------------
@@ -275,10 +323,73 @@ class PhonemeRecognizer:
 
         # logits: (1, T, V)
         logits_np = logits[0].detach().cpu().float().numpy()
-        pred_ids = logits_np.argmax(axis=-1)
-        ((token_ids, frames),) = ctc_greedy_decode_with_frames(
-            [pred_ids], blank_id=self.blank_id
-        )
+
+        if opts.decoder == "beam+lm":
+            # Beam search + LM rescoring (Stage 7). Requires self.lm.
+            if self.lm is None:
+                raise ValueError(
+                    "decoder='beam+lm' requested but PhonemeRecognizer has no LM loaded. "
+                    "Pass lm_path=... to from_checkpoint() to enable LM rescoring."
+                )
+            from bareun_asr.beam_decoding import beam_decode
+
+            token_ids = beam_decode(
+                logits_np,
+                blank_id=self.blank_id,
+                id2tok=self.id2tok,
+                beam_width=opts.beam_width,
+                lm=self.lm,
+                alpha=opts.lm_alpha,
+                beta=opts.lm_beta,
+                top_k=opts.top_k,
+            )
+            # beam_decode returns a flat token-id list with no per-token frame
+            # info — we approximate frame positions via greedy argmax timing so
+            # timestamps are best-effort (same quality as plain greedy).
+            pred_ids = logits_np.argmax(axis=-1)
+            ((greedy_ids, greedy_frames),) = ctc_greedy_decode_with_frames(
+                [pred_ids], blank_id=self.blank_id
+            )
+            # Build a greedy-frame lookup: token_id → list of frames where it
+            # appeared in greedy output.  Used to assign plausible frame stamps
+            # to beam tokens that also appeared in greedy; otherwise fall back.
+            from collections import defaultdict
+
+            greedy_frame_map: dict[int, list[int]] = defaultdict(list)
+            for tid, frm in zip(greedy_ids, greedy_frames, strict=True):
+                greedy_frame_map[tid].append(frm)
+            greedy_usage: dict[int, int] = defaultdict(int)  # how many times consumed
+
+            frames: list[int] = []
+            for tid in token_ids:
+                avail = greedy_frame_map.get(tid, [])
+                used = greedy_usage[tid]
+                if used < len(avail):
+                    frames.append(avail[used])
+                    greedy_usage[tid] += 1
+                else:
+                    # Token appeared in beam result but not at this position in
+                    # greedy — interpolate linearly by position in the sequence.
+                    T = int(logits_np.shape[0])
+                    pos = len(frames)
+                    frames.append(int(T * pos / max(len(token_ids), 1)))
+
+            logger.info(
+                "asr.transcribe beam+lm selected",
+                extra={
+                    "beam_width": opts.beam_width,
+                    "lm_alpha": opts.lm_alpha,
+                    "lm_beta": opts.lm_beta,
+                    "top_k": opts.top_k,
+                    "token_count": len(token_ids),
+                },
+            )
+        else:
+            # Default: greedy CTC argmax (original behaviour, unchanged).
+            pred_ids = logits_np.argmax(axis=-1)
+            ((token_ids, frames),) = ctc_greedy_decode_with_frames(
+                [pred_ids], blank_id=self.blank_id
+            )
 
         timestamps = self._frames_to_timestamps(token_ids, frames, audio_len=len(audio_norm))
 

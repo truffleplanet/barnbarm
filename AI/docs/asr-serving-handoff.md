@@ -116,25 +116,49 @@ For service deployment, copy the chosen checkpoint dir + the matching
 ## LM rescoring decoder (Stage 7)
 
 Beam search with a phoneme 4-gram LM gives a small but consistent PER
-win (~0.3–0.4 pp on test) for ~50 ms/utt extra CPU cost. The components
-ship in `bareun-asr` (no extra deps):
+win (~0.3–0.4 pp on test) for ~50 ms/utt extra CPU cost.
+**Integrated into `PhonemeRecognizer` as a `TranscribeOptions(decoder='beam+lm')`
+flag (2026-05). Default is greedy; serving-side adoption is a follow-up decision.**
+
+### Usage
 
 ```python
-from bareun_asr.lm import PhonemeNgramLM
-from bareun_asr.beam_decoding import beam_decode
+from bareun_asr import PhonemeRecognizer, TranscribeOptions
 
-# Load the prebuilt 4-gram LM once at service startup
-lm = PhonemeNgramLM.load("outputs/stage7/phoneme_4gram_lm.json")
+# Load recognizer with LM once at service startup
+rec = PhonemeRecognizer.from_checkpoint(
+    checkpoint_dir="/path/to/checkpoint-49075",
+    vocab_path="/path/to/vocab.json",
+    device="cpu",
+    lm_path="outputs/stage7/phoneme_4gram_lm.json",  # Stage 7 — new param
+)
 
-# Run greedy as usual via PhonemeRecognizer for the logits, then rescore
-# manually — or extend PhonemeRecognizer with a `decoder="beam+lm"` knob.
-# The rescore path needs raw (T, V) logits, which PhonemeRecognizer
-# currently dumps only when `TranscribeOptions(save_logits_to=...)` is set.
+# Greedy (default, unchanged) — fast, no LM needed
+result = rec.transcribe(audio, sample_rate=16_000)
+
+# Beam + LM — diagnosis paths only, ~10–20% extra latency
+result = rec.transcribe(
+    audio,
+    sample_rate=16_000,
+    options=TranscribeOptions(
+        decoder="beam+lm",
+        beam_width=16,   # default
+        lm_alpha=0.3,    # default — LM weight
+        lm_beta=0.0,     # default — length bonus
+        top_k=6,         # default — per-frame vocab prune
+    ),
+)
 ```
 
-`PhonemeRecognizer.transcribe()` currently emits **greedy** results. If
-the product surface benefits from the extra 0.3 pp PER, wire the beam
-decoder behind a flag — happy to add to `PhonemeRecognizer` on request.
+If `decoder="beam+lm"` is requested but no LM was loaded
+(`lm_path=None` in `from_checkpoint`), `transcribe()` raises
+`ValueError` immediately with a descriptive message — no silent
+degradation to greedy.
+
+All existing call sites that do not pass `options` or pass
+`options=None` are unaffected; they receive greedy results exactly
+as before.
+
 For batch eval, [`scripts/run_stage7_beam_lm.py`](../scripts/run_stage7_beam_lm.py)
 already drives the full pipeline (LM build → forward → decode).
 
@@ -151,6 +175,50 @@ and the checkpoint dir for production deploys.
 
 For interactive use the greedy default is right; reserve LM rescoring
 for diagnosis flows where the extra accuracy is worth ~10–20% latency.
+
+### speech-worker environment variables (BE/speech-worker)
+
+Set these in `docker-compose` or RunPod Pod environment to enable LM rescoring
+in production without redeploying the image:
+
+| Env var | Default | Description |
+|---|---|---|
+| `MODEL_LM_PATH` | _(none)_ | Absolute path to `phoneme_4gram_lm.json` inside the container. Mount the artifact alongside `vocab.json` and the checkpoint dir. |
+| `DECODER_MODE` | `auto` | `auto` = beam+lm when LM file is present, greedy otherwise. `greedy` = always greedy (disable LM without removing the mount). |
+
+Example Docker run / compose override:
+```yaml
+environment:
+  MODEL_LM_PATH: /app/models/phoneme_4gram_lm.json
+  DECODER_MODE: auto
+volumes:
+  - /host/models/phoneme_4gram_lm.json:/app/models/phoneme_4gram_lm.json:ro
+```
+
+**Graceful fallback**: if `MODEL_LM_PATH` is set but the file is absent at
+startup (e.g. volume mount missed), speech-worker emits a `WARN` log entry
+with `action=fallback_greedy` and continues with greedy decoding — the service
+does not crash. The warning is visible in the startup log and should be wired
+to an operational alert so the ops team can correct the mount.
+
+**Healthcheck recommendation**: verify the LM file is readable before
+traffic arrives:
+```yaml
+healthcheck:
+  test: ["CMD", "sh", "-c", "test -r ${MODEL_LM_PATH:-/dev/null}"]
+  interval: 30s
+  start_period: 60s
+```
+
+**Latency impact** (4-second utterance, CPU; Stage 7 measurements):
+
+| Decoder | Latency | PER (test) |
+|---|---|---|
+| greedy (default) | ~300 ms | 7.42% |
+| beam+LM (w=16, α=0.3) | ~400 ms (+~100–250 ms) | 7.07% |
+
+Reserve beam+LM for diagnosis flows; interactive paths should stay on greedy
+(`DECODER_MODE=greedy` or keep `MODEL_LM_PATH` unset).
 
 ## Installation
 
