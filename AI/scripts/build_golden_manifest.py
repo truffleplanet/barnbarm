@@ -51,7 +51,7 @@ logger = get_logger(__name__)
 REPO_AI = Path(__file__).resolve().parents[1]
 DATA_ROOT = REPO_AI / "data"
 ZEROTH_MANIFEST = DATA_ROOT / "dataset_build" / "artifacts" / "combined" / "manifest_test.jsonl"
-AIHUB_MANIFEST = REPO_AI / "datasets" / "aihub_l2_korean" / "manifest_speech.jsonl"
+AIHUB_MANIFEST = REPO_AI / "datasets" / "aihub_l2_korean" / "manifest_speech.v3.jsonl"
 GOLDEN_DIR = DATA_ROOT / "golden"
 GOLDEN_MANIFEST = GOLDEN_DIR / "manifest.jsonl"
 GOLDEN_README = GOLDEN_DIR / "README.txt"
@@ -59,7 +59,7 @@ GOLDEN_README = GOLDEN_DIR / "README.txt"
 # How many utterances per slice.
 N_NATIVE = 30
 N_L2_PER_L1 = 20
-TARGET_L1S = ["ZH", "JA", "VI"]
+TARGET_L1S = ["VI", "ZH", "JA"]
 
 # Length filters that keep utterances in a usable band for E2E diagnosis:
 # too-short utterances trip the alignment guard (canonical < 3 phonemes)
@@ -231,11 +231,22 @@ def main() -> int:
         rows.extend(_l2_row(r) for r in l2_recs)
 
     # Validate that every audio path exists. Skip + warn loudly if not.
+    # zip:// URIs (ZH/JA cohort) are validated by checking that the zip archive
+    # file itself exists — we do NOT open each entry here to avoid the O(N) cost
+    # of iterating over large zip archives at manifest-build time. Full entry
+    # validation happens in eval_golden's _load_resampled at inference time.
     keep: list[dict] = []
     missing = 0
     missing_by_source: dict[str, int] = {}
     for r in rows:
-        if not Path(r["audio_path"]).exists():
+        ap = r["audio_path"]
+        if ap.startswith("zip://"):
+            # zip:///<abs_zip_path>!/<inner_path>
+            zip_part = ap[len("zip://"):].split("!/", 1)[0]
+            exists = Path(zip_part).exists()
+        else:
+            exists = Path(ap).exists()
+        if not exists:
             missing += 1
             src = r.get("source", "unknown")
             missing_by_source[src] = missing_by_source.get(src, 0) + 1
@@ -245,10 +256,10 @@ def main() -> int:
                     "sample_id": r.get("id"),
                     "source": src,
                     "learner_profile": r.get("learner_profile"),
-                    "audio_path": r["audio_path"],
+                    "audio_path": ap,
                 },
             )
-            print(f"[warn] missing audio: {r['audio_path']}")
+            print(f"[warn] missing audio: {ap}")
             continue
         keep.append(r)
 

@@ -93,12 +93,30 @@ class CachedASR:
 
 
 def _load_resampled(path: str, target_sr: int) -> np.ndarray:
-    """Same helper AIHub eval uses: AIHub L2 is 48 kHz; zeroth is 16 kHz."""
+    """Load and resample audio to target_sr.
+
+    Accepts both absolute filesystem paths (VI cohort, v2/v3) and zip URIs
+    (``zip://<abs>!/<inner>``) emitted by the cn_jp speech manifest (v3 cnjp).
+    For zip URIs the entry is read into BytesIO before handing it to soundfile,
+    matching the pattern used in collect_vi_diagnoses.py.
+    """
+    import io
+    import zipfile
+
     import soundfile as sf
     import torch
     import torchaudio.functional as AF
 
-    audio, sr = sf.read(path, dtype="float32")
+    if path.startswith("zip://"):
+        zip_part, inner = path[len("zip://"):].split("!/", 1)
+        with zipfile.ZipFile(zip_part) as z:
+            try:
+                raw = z.read("/" + inner)
+            except KeyError:
+                raw = z.read(inner)
+        audio, sr = sf.read(io.BytesIO(raw), dtype="float32")
+    else:
+        audio, sr = sf.read(path, dtype="float32")
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     if sr != target_sr:
