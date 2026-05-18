@@ -17,19 +17,27 @@
 
 ## 1. L1 시그니처 (Part II-C, 23종)
 
-### Mandarin (ZH, 7)
+### Mandarin (ZH, 7 original + 5 WS3 + 2 cycle-3 + 1 cycle-4 = 15)
 
 | 시그니처 | Doc | Enum | Matcher | Msg | Drill |
 |---|---|---|---|---|---|
 | `ZH_LARYNGEAL_3WAY_CONFUSION` | ✅ | ✅ | ✅ ([l1_signatures.py:181-189](../packages/feedback/src/bareun_feedback/l1_signatures.py#L181-L189)) | ✅ | ✅ |
 | `ZH_CODA_OBSTRUENT_LOSS` | ✅ | ✅ | ✅ ([l1_signatures.py:109-128](../packages/feedback/src/bareun_feedback/l1_signatures.py#L109-L128)) | ✅ | ✅ |
-| `ZH_CODA_NASAL_CONFUSION` | ✅ | ✅ | ✅ ([l1_signatures.py:131-139](../packages/feedback/src/bareun_feedback/l1_signatures.py#L131-L139)) | ✅ | ✅ |
+| `ZH_CODA_NASAL_CONFUSION` | ✅ | ✅ | ✅ (OMISSION 패턴 추가, cycle 3 2026-05-19) | ✅ | ✅ |
 | `ZH_LIQUID_RETROFLEX` | ✅ | ✅ | ✅ ([l1_signatures.py:143-158](../packages/feedback/src/bareun_feedback/l1_signatures.py#L143-L158)) | ✅ | ✅ |
-| `ZH_VOWEL_EO_O_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:161-168](../packages/feedback/src/bareun_feedback/l1_signatures.py#L161-L168)) | ✅ | ✅ |
-| `ZH_VOWEL_EU_U_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:170-177](../packages/feedback/src/bareun_feedback/l1_signatures.py#L170-L177)) | ✅ | ✅ |
+| `ZH_VOWEL_EO_O_MERGER` | ✅ | ✅ | ✅ (양방향 확장, cycle 3 2026-05-19) | ✅ | ✅ |
+| `ZH_VOWEL_EU_U_MERGER` | ✅ | ✅ | ✅ (양방향 확장, cycle 3 2026-05-19) | ✅ | ✅ |
 | `ZH_TONAL_INTERFERENCE` | ✅ | ✅ | ⏸ ([P2](#deferred)) | ⏸ | ⏸ |
+| `ZH_CODA_NASAL_MERGE_N_NG` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `ZH_LIQUID_NASAL_CONFUSION` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `ZH_ASPIRATION_DEFICIT` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `ZH_VOWEL_EO_EU_CONFUSION` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `ZH_FINAL_STOP_RELEASE` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `ZH_ONSET_LARYNGEAL_OVERSHOOT` | — | ✅ | ✅ (신규, cycle 3 2026-05-19) | ✅ | ✅ |
+| `ZH_VOWEL_HEIGHT_MERGER` | — | ✅ | ✅ (신규, cycle 3 2026-05-19) | ✅ | ✅ |
+| `ZH_GLIDE_DROP` | — | ✅ | ✅ (신규, cycle 4 2026-05-19) | ✅ | ✅ |
 
-### Japanese (JA, 8)
+### Japanese (JA, 8 original + 5 WS3 + 1 cycle-3 + 2 cycle-4 = 16)
 
 | 시그니처 | Doc | Enum | Matcher | Msg | Drill |
 |---|---|---|---|---|---|
@@ -37,29 +45,87 @@
 | `JA_LARYNGEAL_3WAY_CONFUSION` | ✅ | ✅ | ✅ ([l1_signatures.py:262-270](../packages/feedback/src/bareun_feedback/l1_signatures.py#L262-L270)) | ✅ | ✅ |
 | `JA_LIQUID_LATERAL` | ✅ | ✅ | ✅ ([l1_signatures.py:215-230](../packages/feedback/src/bareun_feedback/l1_signatures.py#L215-L230)) | ✅ | ✅ |
 | `JA_SIBILANT_TENSE_CONFUSION` | ✅ | ✅ | ✅ ([l1_signatures.py:205-212](../packages/feedback/src/bareun_feedback/l1_signatures.py#L205-L212)) | ✅ | ✅ |
-| `JA_VOWEL_EO_O_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:233-240](../packages/feedback/src/bareun_feedback/l1_signatures.py#L233-L240)) | ✅ | ✅ |
-| `JA_VOWEL_EU_U_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:242-249](../packages/feedback/src/bareun_feedback/l1_signatures.py#L242-L249)) | ✅ | ✅ |
+| `JA_VOWEL_EO_O_MERGER` | ✅ | ✅ | ✅ (양방향 확장, cycle 3 2026-05-19) | ✅ | ✅ |
+| `JA_VOWEL_EU_U_MERGER` | ✅ | ✅ | ✅ (양방향 확장, cycle 3 2026-05-19) | ✅ | ✅ |
 | `JA_GLIDE_DROP` | ✅ | ✅ | ✅ ([l1_signatures.py:252-259](../packages/feedback/src/bareun_feedback/l1_signatures.py#L252-L259)) | ✅ | ✅ |
 | `JA_MORA_TIMING` | ✅ | ✅ | ⏸ ([P2](#deferred)) | ⏸ | ⏸ |
+| `JA_CODA_NASAL_TO_N` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `JA_HEAVY_ASPIRATION` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `JA_TENSE_AS_PLAIN` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `JA_VOWEL_WI_MERGER` | — | ✅ | ✅ (realized_in 확장 + OMISSION 추가, cycle 3 2026-05-19) | ✅ | ✅ |
+| `JA_INITIAL_PLAIN_VOICING` | — | ✅ | ✅ (WS3) | ✅ | ✅ |
+| `JA_CODA_NASAL_OMISSION` | — | ✅ | ✅ (신규, cycle 3 2026-05-19) | ✅ | ✅ |
+| `JA_CODA_NASAL_FRONTING` | — | ✅ | ✅ (신규, cycle 4 2026-05-19) | ✅ | ✅ |
+| `JA_VOWEL_FRONT_MERGER` | — | ✅ | ✅ (신규, cycle 4 2026-05-19) | ✅ | ✅ |
 
-### Vietnamese (VI, 8)
+### Vietnamese (VI, 8 original + 5 WS3 + 1 matcher-booster + 1 cycle-2 = 15)
 
 | 시그니처 | Doc | Enum | Matcher | Msg | Drill |
 |---|---|---|---|---|---|
-| `VI_INITIAL_PLAIN_VOICED` | ✅ | ✅ | ⚠ ([l1_signatures.py:348-356](../packages/feedback/src/bareun_feedback/l1_signatures.py#L348-L356), GOP 도입 전 실 매칭 거의 0) | ✅ | ❌ |
-| `VI_TENSE_CONSONANT_FAILURE` | ✅ | ✅ | ✅ ([l1_signatures.py:296-303](../packages/feedback/src/bareun_feedback/l1_signatures.py#L296-L303)) | ✅ | ✅ |
-| `VI_CODA_LIQUID_LOSS` | ✅ | ✅ | ✅ ([l1_signatures.py:275-293](../packages/feedback/src/bareun_feedback/l1_signatures.py#L275-L293)) | ✅ | ✅ |
-| `VI_NORTHERN_R_FRICATIVE` | ✅ | ✅ | ❌ (패턴 누락) | ✅ | ❌ |
-| `VI_CODA_NASAL_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:306-323](../packages/feedback/src/bareun_feedback/l1_signatures.py#L306-L323)) | ✅ | ✅ |
-| `VI_VOWEL_BACK_MERGER` | ✅ | ✅ | ✅ ([l1_signatures.py:336-343](../packages/feedback/src/bareun_feedback/l1_signatures.py#L336-L343)) | ✅ | ✅ |
-| `VI_DIPHTHONG_UI_FAILURE` | ✅ | ✅ | ✅ ([l1_signatures.py:326-333](../packages/feedback/src/bareun_feedback/l1_signatures.py#L326-L333)) | ✅ | ✅ |
+| `VI_INITIAL_PLAIN_VOICED` | ✅ | ✅ | ⚠ (GOP 도입 전 실 매칭 거의 0) | ✅ | ✅ |
+| `VI_TENSE_CONSONANT_FAILURE` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_CODA_LIQUID_LOSS` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_NORTHERN_R_FRICATIVE` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_CODA_NASAL_MERGER` | ✅ | ✅ | ✅ (OMISSION 패턴 추가, 2026-05-18) | ✅ | ✅ |
+| `VI_VOWEL_BACK_MERGER` | ✅ | ✅ | ✅ (ㅏ 포함으로 확장됨, 2026-05-18) | ✅ | ✅ |
+| `VI_DIPHTHONG_UI_FAILURE` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `VI_TONAL_INTERFERENCE` | ✅ | ✅ | ⏸ ([P2](#deferred)) | ⏸ | ⏸ |
+| `VI_CODA_OBSTRUENT_GLOTTAL` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_ASPIRATION_DEFICIT` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_DIPHTHONG_SIMPLIFICATION` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_SIBILANT_FRICATIVE_FAILURE` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `VI_VOWEL_QUALITY_LAX` | ✅ | ✅ | ⏸ (DISTORTION form 미활성) | ✅ | ✅ |
+| `VI_ONSET_LARYNGEAL_OVERSHOOT` | — | ✅ | ✅ (신규, 2026-05-18) | ✅ | ✅ |
+| `VI_VOWEL_HEIGHT_MERGER` | — | ✅ | ✅ (신규, 2026-05-18 cycle-2) | ✅ | ✅ |
 
-### L1 시그니처 갭 요약
+`VI_ONSET_LARYNGEAL_OVERSHOOT`: 어두 평음(`k0/t0/p0/c0/s0`) → 경음/격음으로 산출. n=500에서 200+ 건 미커버 자극(k0→kk 62, k0→kh 55, c0→ch 46, s0→ss 31). `VI_TENSE_CONSONANT_FAILURE`(경음→평음/격음, specificity=5)와 반대 방향이므로 충돌 없음. specificity=4.
 
-- **Drill 누락**: `VI_INITIAL_PLAIN_VOICED`, `VI_NORTHERN_R_FRICATIVE` → 이 브랜치 보강 대상.
-- **Matcher 누락**: `VI_NORTHERN_R_FRICATIVE` 패턴이 [l1_signatures.py](../packages/feedback/src/bareun_feedback/l1_signatures.py)에 정의되어 있지 않음. 어두 ㄹ → 마찰음 변환을 K-SAMPA로 식별할 수 있는 패턴(예: canon=`ll` & position=`onset` → realized∈sibilants)이 필요. **이 브랜치에서 추가**.
-- **Matcher 약함**: `VI_INITIAL_PLAIN_VOICED`은 패턴은 있으나 ASR이 voiced를 plain으로 catch하는 한계 때문에 거의 발사 안 됨. GOP 기반 재판정이 후속(P1) 작업. **이 브랜치에서 변경 없음**, 매트릭스에 ⚠로만 표시.
+`VI_CODA_NASAL_MERGER` OMISSION: 종성 ㄴ/ㅁ/ㅇ 탈락(nn/mm/ng→ε, coda). n=500에서 98건. 기존 SUBSTITUTION 패턴(specificity=4)과 별개 form이라 충돌 없음. specificity=3.
+
+`VI_VOWEL_HEIGHT_MERGER`: ㅜ↔ㅗ (원순 모음 고·중 혼동, n=500 67건) 및 ㅔ↔ㅣ (전설 모음 높이 혼동, 39건). `VI_VOWEL_BACK_MERGER`(ㅓ/ㅡ/ㅗ/ㅏ 후설 모음 질 혼동)과 집합이 비겹침: uu/ee/ii ∉ BACK_VOWELS_MERGED, vv/xx/aa ∉ HEIGHT 집합. specificity=3. n=500에서 88 utt 커버.
+
+### L1 시그니처 갭 요약 (2026-05-18 이후)
+
+#### Cycle-1 (2026-05-18)
+- **VI_VOWEL_BACK_MERGER 확장**: `BACK_VOWELS_MERGED`에 ㅏ(`aa`) 추가. n=500 기준 +72 utt hit.
+- **VI_ONSET_LARYNGEAL_OVERSHOOT 신규 추가**: onset 평음 강화 패턴. n=500 기준 +187 utt hit.
+- **net recall 변화**: 67.2% → 76.6% (+9.4 pp) — offline regression 2026-05-18.
+
+#### Cycle-2 (2026-05-18)
+- **VI_CODA_NASAL_MERGER OMISSION 패턴 추가**: 종성 비음 탈락. n=500 기준 +64 utt hit (VI_CODA_NASAL_MERGER 전체: 65→129).
+- **VI_VOWEL_HEIGHT_MERGER 신규 추가**: uu↔oo + ee↔ii 모음 높이 혼동. n=500 기준 +88 utt hit.
+- **net recall 변화**: 76.6% → 79.0% (+2.4 pp) — offline regression 2026-05-18.
+- **coverage gap**: 10.1% → 7.3% (error-utt 기준).
+
+#### Cycle-3 (2026-05-19) — ZH / JA 보강
+- **ZH_VOWEL_EO_O_MERGER / EU_U_MERGER 양방향 확장**: n=100 ZH 기준 EO_O +16 utt.
+- **ZH_CODA_NASAL_CONFUSION OMISSION 추가**: 종성 비음 탈락. n=100 ZH +21 utt.
+- **ZH_ONSET_LARYNGEAL_OVERSHOOT 신규**: 어두 평음 강화. n=100 ZH +28 utt.
+- **ZH_VOWEL_HEIGHT_MERGER 신규** (uu↔oo). n=100 ZH +12 utt.
+- **JA_VOWEL_EO_O_MERGER / EU_U_MERGER 양방향 확장**: n=100 JA EO_O +22 utt.
+- **JA_CODA_NASAL_OMISSION 신규**: JA_CODA_NASAL_TO_N (치환) 과 별개로 OMISSION form. n=100 JA +23 utt.
+- **JA_VOWEL_WI_MERGER 활성화 확장**: realized 후보를 ee/vv/xx 까지 확대 + OMISSION form 추가. 표본 한계로 점화 +1 utt.
+- **net recall 변화**:
+  - ZH: 68.0% → 73.0% (+5.0 pp), gap 9.0pp → 4.0pp
+  - JA: 68.0% → 76.0% (+8.0 pp), gap 12.0pp → 4.0pp
+  - VI: 무변동 (회귀 확인 — 79.0% 유지) — ZH/JA 매처는 L1 필터링 후 동작
+
+#### Cycle-4 (2026-05-19) — ZH 글라이드 드롭 + JA 비음 후설화 / 모음 전설 평탄화
+- **ZH_GLIDE_DROP 신규**: 이중모음 → 단모음 (canon ∈ DIPHTHONGS, realized ∈ MONOPHTHONGS, SUB). JA_GLIDE_DROP의 ZH 평행 시그니처. n=500 ZH cohort 미커버 78건 (wv→vv 10, yv→vv 8, wa→aa 7 등). specificity=4. **71 utt 신규 점화** (offline replay).
+- **JA_CODA_NASAL_FRONTING 신규**: 종성 nn→ng coda. JA_CODA_NASAL_TO_N(mm/ng→nn)의 반대 방향. specificity=6 (TO_N 5 > FRONTING로 우선). 실제로는 canon 분리 (nn vs mm/ng)되어 충돌 없음. **47 utt 신규 점화**.
+- **JA_VOWEL_FRONT_MERGER 신규**: xx/uu → ii (SUB). 일본어에 한국어 ㅡ 결핍 + 일본어 ㅜ가 [ɯ]이므로 ㅣ로 평탄화. JA_VOWEL_EU_U_MERGER(xx↔uu)와 realized 집합 분리({ii} ∩ {xx,uu} = ∅). specificity=4. **33 utt 신규 점화**.
+- **net recall 변화** (n=500, offline replay):
+  - ZH: 71.2% → 72.4% (+1.2 pp). ZH_GLIDE_DROP은 78 신규 error tag이지만 71/78 utt가 이미 다른 cycle-3 시그니처로 잡혀 있어 utt-level 효과는 작음.
+  - JA: 78.0% → 79.0% (+1.0 pp). JA_CODA_NASAL_FRONTING + JA_VOWEL_FRONT_MERGER로 83 신규 error tag.
+  - VI: 무변동 (회귀 확인 — 79.0% 유지). cycle-4 매처는 모두 L1∈{ZH,JA} 필터링.
+- **Fluent / TOPIK6 부분 회복**:
+  - ZH Fluent: 54.5% → 57.6% (+3.0 pp)
+  - JA Fluent: 55.6% → 61.1% (+5.6 pp)
+  - JA TOPIK6: 72.8% → 75.7% (+2.9 pp)
+- **충돌 0건**: pytest `test_zh_glide_drop_does_not_fire_for_ja`, `test_ja_coda_nasal_fronting_does_not_collide_with_to_n`, `test_ja_vowel_front_merger_no_overlap_with_eu_u`로 명시 검증.
+
+#### 공통
+- **Matcher 약함**: `VI_INITIAL_PLAIN_VOICED`은 패턴은 있으나 ASR이 voiced를 plain으로 catch하는 한계 때문에 거의 발사 안 됨. GOP 기반 재판정이 후속(P1) 작업. 매트릭스에 ⚠로만 표시.
 - **Prosody 3종** (`*_TONAL_INTERFERENCE`, `JA_MORA_TIMING`): enum/문서 존재, 매처/메시지/드릴 모두 의도된 비활성. [P2 prosody 브랜치](#deferred)로 deferred.
 
 ---
@@ -181,6 +247,24 @@
 | `VI_INITIAL_PLAIN_VOICED` GOP 기반 매처 강화 | P1 / P2 — GOP voiced-detection 도입 시 |
 | Subdomain 태그(LARYNGEAL_3WAY / VOWEL_QUALITY 등) 채우기 | P3 (`AI/Feat/distortion-subdomain`) — formant 추출 + 자음 3원 구분 |
 | VI/ZH/JA 학습자 데이터로 임계값 재튜닝 | P1 (`AI/Feat/learner-audit`) — 라벨링 후 grid search |
+| forced-boundary GOP production 채택 결정 | `AI/Feat/learner-audit` (P1) — 실 ASR logit로 200 utt sweep 후 결정. 참고: `docs/gop-calibration-baseline.md` |
+
+---
+
+## 9. GOP Calibration 모듈 등록 (2026-05-18 신설)
+
+### 9.1 `compute_forced_boundary_gop`
+
+| 항목 | 내용 |
+|---|---|
+| 위치 | `bareun_scoring.confidence.compute_forced_boundary_gop` |
+| 타입 | `(logits, alignment, vocab, phoneme_alignment, frame_rate_hz, emission_frames?) → dict[int, ForcedBoundaryGopAtOp]` |
+| 용도 | ground-truth 음소 타이밍 기반 강제경계 GOP — 짧은 음절(< 40 ms)의 인접 frame 오염 제거 |
+| 상태 | 구현 완료, 테스트 17건 통과, 기본 비활성 (`use_forced_boundary_gop=False`) |
+| 활성화 | `diagnose_utterance(..., use_forced_boundary_gop=True, phoneme_alignment=[...])` |
+| 회귀 | 기존 `compute_substitution_gop` 및 `diagnose_utterance` 동작 무변경 확인 |
+| 검증 문서 | `docs/gop-calibration-baseline.md` (N=50 VI, seed=42, CPU-only, 합성 logit) |
+| 다음 검증 | GPU 3에서 실 ASR logit으로 200 utt sweep — B-1 태스크 |
 
 ---
 

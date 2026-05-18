@@ -111,8 +111,8 @@ L1_MESSAGES: Final[dict[L1Signature, str]] = {
         "한국어 어두 ㄹ은 마찰음이 아니에요. "
         "{syllable}의 [{canonical}]을 짧게 한 번 두드리듯 발음하세요.",
     L1Signature.VI_CODA_NASAL_MERGER:
-        "{syllable}의 종성 [{canonical}]을 [{realized}]로 발음하셨어요. "
-        "혀의 위치를 다르게 두고 [{canonical}]을 정확히 내세요.",
+        "{syllable}의 받침 [{canonical}] 비음이 사라졌거나 다른 비음으로 바뀌었어요. "
+        "끝까지 코로 소리를 빼 주세요. 혀의 위치(앞/뒤)를 바꿔 [{canonical}]을 정확히 내세요.",
     L1Signature.VI_VOWEL_BACK_MERGER:
         "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. "
         "한국어 ㅓ·ㅡ·ㅗ는 서로 다른 입 모양이에요.",
@@ -169,6 +169,47 @@ L1_MESSAGES: Final[dict[L1Signature, str]] = {
     L1Signature.VI_VOWEL_QUALITY_LAX:
         "{syllable}의 모음 [{canonical}]이 흐릿하게 들렸어요. "
         "입 모양을 한 번 더 또렷이 잡고 [{canonical}]을 분명히 내세요.",
+    L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT:
+        "{syllable}의 [{canonical}] 소리를 더 부드럽게 내 보세요. "
+        "경음·격음처럼 강하게 산출되었어요. 후두 긴장을 풀고 공기를 조금만 내보내 주세요.",
+
+    # ===== Cycle-2 expansion: VI =====
+    # VI_CODA_NASAL_MERGER에 OMISSION form 추가 — 기존 메시지 키와 다른 문구.
+    # L1_MESSAGES는 시그니처 당 하나의 메시지만 가질 수 있으므로
+    # 이미 있는 VI_CODA_NASAL_MERGER 메시지를 OMISSION도 커버하도록 보강.
+    # 기존 메시지: "{syllable}의 종성 [{canonical}]을 [{realized}]로 발음하셨어요...."
+    # 그 메시지에는 {realized} 슬롯이 있는데 OMISSION에는 realized=None이라
+    # 렌더러가 "(없음)"을 삽입한다. 별도 메시지가 더 명확하므로 기존 키를 교체.
+    # → 대신 OMISSION용 문구를 아래 VI_CODA_NASAL_MERGER_OMISSION 새 키 없이
+    #   builder.py에서 form별 분기 처리하는 것이 깔끔하지만, 현 구조에서는
+    #   VI_CODA_NASAL_MERGER 단일 키만 허용. 기존 메시지를 OMISSION도 자연스럽게
+    #   커버하는 통합 문구로 교체한다.
+    L1Signature.VI_VOWEL_HEIGHT_MERGER:
+        "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. "
+        "ㅜ·ㅗ는 입술 모양은 같지만 혀의 높이가 달라요. "
+        "ㅔ·ㅣ도 마찬가지예요 — 각 모음을 또렷이 구분해 보세요.",
+
+    # ===== Cycle-3 expansion: ZH / JA =====
+    L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT:
+        "{syllable}의 [{canonical}] 소리가 [{realized}]처럼 더 강하게 산출됐어요. "
+        "한국어 평음은 후두 긴장을 덜 주고 공기를 약하게 내보내는 소리예요.",
+    L1Signature.ZH_VOWEL_HEIGHT_MERGER:
+        "{syllable}의 [{canonical}]을 [{realized}]에 가깝게 발음하셨어요. "
+        "ㅜ와 ㅗ는 입술 모양은 같지만 혀의 높이가 달라요 — 또렷이 구분해 보세요.",
+    L1Signature.JA_CODA_NASAL_OMISSION:
+        "{syllable}의 종성 [{canonical}] 비음이 들리지 않았어요. "
+        "받침 비음은 코로 끝까지 소리를 빼주어야 분명히 들려요.",
+
+    # ===== Cycle-4 expansion: ZH / JA =====
+    L1Signature.ZH_GLIDE_DROP:
+        "{syllable}의 [{canonical}]은 활음(j/w)이 들어가는 이중모음이에요. "
+        "[{realized}]만 발음하지 말고 활음을 짧게 더해 주세요.",
+    L1Signature.JA_CODA_NASAL_FRONTING:
+        "{syllable}의 종성 [ㄴ]을 [ㅇ]에 가깝게 발음하셨어요. "
+        "혀끝을 앞 잇몸에 분명히 붙여 [ㄴ]을 정확히 내 주세요.",
+    L1Signature.JA_VOWEL_FRONT_MERGER:
+        "{syllable}의 [{canonical}]을 [ㅣ]에 가깝게 발음하셨어요. "
+        "ㅡ·ㅜ는 [ㅣ]보다 입을 더 좁히고 혀를 뒤로 두는 모음이에요.",
 }
 
 
@@ -281,7 +322,7 @@ DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
     L1Signature.JA_VOWEL_EU_U_MERGER: ["그림·구림", "음식·움식"],
     L1Signature.JA_GLIDE_DROP: ["야구", "여자", "요리", "유리"],
     L1Signature.VI_DIPHTHONG_UI_FAILURE: ["의사", "회의", "민주주의"],
-    L1Signature.VI_VOWEL_BACK_MERGER: ["거리·구리·고리", "어머·오모"],
+    L1Signature.VI_VOWEL_BACK_MERGER: ["거리·구리·고리", "어머·오모", "가다·고다", "사다·소다"],
     L1Signature.VI_CODA_NASAL_MERGER: ["산·상", "감·강", "한국·항국"],
     L1Signature.ZH_CODA_NASAL_CONFUSION: ["산·상", "감·강", "한국·항국"],
     L1Signature.ZH_CODA_OBSTRUENT_LOSS: ["밥", "책", "옷", "꽃"],
@@ -307,6 +348,17 @@ DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
     L1Signature.VI_DIPHTHONG_SIMPLIFICATION: ["요리·오리", "야구·아구", "위·이"],
     L1Signature.VI_SIBILANT_FRICATIVE_FAILURE: ["사람·다람", "수업·두업", "시간·디간"],
     L1Signature.VI_VOWEL_QUALITY_LAX: ["가·아", "기·이", "구·우"],
+    L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT: ["가구·까구·카구", "다리·따리·타리", "비다·삐다·피다", "사다·싸다"],
+    # Cycle-2 expansion — VI.
+    L1Signature.VI_VOWEL_HEIGHT_MERGER: ["오리·우리", "고기·구기", "네·니", "세상·시상", "모음·무음"],
+    # Cycle-3 expansion — ZH / JA.
+    L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT: ["가구·까구·카구", "다리·따리·타리", "비다·삐다·피다", "사다·싸다"],
+    L1Signature.ZH_VOWEL_HEIGHT_MERGER: ["오리·우리", "고기·구기", "구두·고두", "수박·소박"],
+    L1Signature.JA_CODA_NASAL_OMISSION: ["산", "강", "감", "한국", "공원"],
+    # Cycle-4 expansion — ZH / JA.
+    L1Signature.ZH_GLIDE_DROP: ["야구·아구", "여자·어자", "요리·오리", "유리·우리", "과자·가자"],
+    L1Signature.JA_CODA_NASAL_FRONTING: ["산·상", "반·방", "한·항", "전·정"],
+    L1Signature.JA_VOWEL_FRONT_MERGER: ["그림·기림", "음식·임식", "구두·기두", "수업·시업"],
     # Phonological processes (when no L1 signature fired).
     PhonologicalProcess.NASALIZATION: ["국물", "받는다", "악마", "십만"],
     PhonologicalProcess.LATERALIZATION: ["신라", "칼날", "권력"],
@@ -344,6 +396,8 @@ PAIR_DRILL_BANK: Final[dict[tuple[str, str], list[str]]] = {
     ("ee", "aa"): ["네·나", "세상·사상"],
     ("oo", "uu"): ["오리·우리", "고기·구기"],                      # ㅗ↔ㅜ
     ("uu", "oo"): ["구두·고두", "수박·소박"],
+    ("ee", "ii"): ["네·니", "세상·시상", "게·기", "베개·비개"],   # ㅔ↔ㅣ
+    ("ii", "ee"): ["이·에", "기다·게다", "비·베"],
     # === Diphthong ↔ monophthong drops ===
     ("ya", "aa"): ["야구·아구", "야자·아자", "양산·앙산"],
     ("yv", "vv"): ["여자·어자", "여행·어행", "연필·언필"],

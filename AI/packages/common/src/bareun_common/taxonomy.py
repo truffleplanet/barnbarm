@@ -168,7 +168,7 @@ class L1Signature(StrEnum):
     (which mirrors BE's NationalCode: `CHINA`/`JAPAN`/`VIETNAM`).
     """
 
-    # Mandarin (7 original + 5 new)
+    # Mandarin (7 original + 5 new + 2 cycle-3)
     ZH_LARYNGEAL_3WAY_CONFUSION = "ZH_LARYNGEAL_3WAY_CONFUSION"
     ZH_CODA_OBSTRUENT_LOSS = "ZH_CODA_OBSTRUENT_LOSS"
     ZH_CODA_NASAL_CONFUSION = "ZH_CODA_NASAL_CONFUSION"
@@ -182,8 +182,21 @@ class L1Signature(StrEnum):
     ZH_ASPIRATION_DEFICIT = "ZH_ASPIRATION_DEFICIT"
     ZH_VOWEL_EO_EU_CONFUSION = "ZH_VOWEL_EO_EU_CONFUSION"
     ZH_FINAL_STOP_RELEASE = "ZH_FINAL_STOP_RELEASE"
+    # Cycle-3 additions (2026-05-19): ZH onset laryngeal overshoot 평음→경음/격음.
+    # `ZH_LARYNGEAL_3WAY_CONFUSION`은 어떤 방향이든 잡지만 specificity가 낮아
+    # 평음→경음 onset 패턴을 더 구체적으로 잡기 위해 별도 시그니처.
+    ZH_ONSET_LARYNGEAL_OVERSHOOT = "ZH_ONSET_LARYNGEAL_OVERSHOOT"
+    # Cycle-3 additions (2026-05-19): ZH ㅜ↔ㅗ rounded-pair height merger.
+    # `ZH_VOWEL_EO_O_MERGER`(vv↔oo)와 `ZH_VOWEL_EU_U_MERGER`(xx↔uu)에서 빠진
+    # 원순 모음 고·중 혼동(uu↔oo). VI_VOWEL_HEIGHT_MERGER의 ZH 평행 시그니처.
+    ZH_VOWEL_HEIGHT_MERGER = "ZH_VOWEL_HEIGHT_MERGER"
+    # Cycle-4 additions (2026-05-19): ZH 글라이드 드롭 (이중모음 → 단모음).
+    # JA_GLIDE_DROP의 ZH 평행 시그니처. n=500 ZH cohort 미커버 78건 (canon ∈
+    # DIPHTHONGS, realized ∈ MONOPHTHONGS). 중국어 학습자도 한국어 ya/yv/yo/yu/
+    # wa/we/wi/wv 같은 이중모음의 활음을 자주 누락한다.
+    ZH_GLIDE_DROP = "ZH_GLIDE_DROP"
 
-    # Japanese (8 original + 5 new)
+    # Japanese (8 original + 5 new + 1 cycle-3)
     JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE = "JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE"
     JA_LARYNGEAL_3WAY_CONFUSION = "JA_LARYNGEAL_3WAY_CONFUSION"
     JA_LIQUID_LATERAL = "JA_LIQUID_LATERAL"
@@ -198,8 +211,24 @@ class L1Signature(StrEnum):
     JA_TENSE_AS_PLAIN = "JA_TENSE_AS_PLAIN"
     JA_VOWEL_WI_MERGER = "JA_VOWEL_WI_MERGER"
     JA_INITIAL_PLAIN_VOICING = "JA_INITIAL_PLAIN_VOICING"
+    # Cycle-3 additions (2026-05-19): JA 종성 비음 탈락 (nn/mm/ng → ε).
+    # `JA_CODA_NASAL_TO_N`은 mm/ng → nn 치환만 잡으므로 비음 자체가 누락된
+    # 케이스를 별도 시그니처로. JA 학습자는 받침 비음을 매우 약하게 산출하므로
+    # 매번 nn 으로 통일되기 전에 ASR이 탈락으로 잡는 경우가 많음.
+    JA_CODA_NASAL_OMISSION = "JA_CODA_NASAL_OMISSION"
+    # Cycle-4 additions (2026-05-19): JA 종성 비음의 후설화 (nn → ng coda).
+    # `JA_CODA_NASAL_TO_N`(mm/ng → nn)의 반대 방향. 일본어 ん의 자유로운
+    # 동화 양상이 한국어 받침 ㄴ을 ㅇ으로 후설화시키는 현상으로 표면화된다.
+    # n=500 JA cohort 미커버 49건 (모두 coda nn→ng).
+    JA_CODA_NASAL_FRONTING = "JA_CODA_NASAL_FRONTING"
+    # Cycle-4 additions (2026-05-19): JA 모음 전설 평탄화 (xx/uu → ii).
+    # 일본어에는 한국어 ㅡ가 결핍돼 있고 ㅜ도 한국어와 미세히 다른 中設 [ɯ]
+    # 라서 학습자가 모호한 모음을 ㅣ(전설 고모음)로 평탄화하는 양상.
+    # `JA_VOWEL_EU_U_MERGER`(xx↔uu)와는 다른 음운 현상이라 별도 시그니처.
+    # n=500 JA cohort 미커버 34건 (xx→ii 14건 + uu→ii 20건).
+    JA_VOWEL_FRONT_MERGER = "JA_VOWEL_FRONT_MERGER"
 
-    # Vietnamese (8 original + 5 new)
+    # Vietnamese (8 original + 5 new + 1 matcher-booster)
     VI_INITIAL_PLAIN_VOICED = "VI_INITIAL_PLAIN_VOICED"
     VI_TENSE_CONSONANT_FAILURE = "VI_TENSE_CONSONANT_FAILURE"
     VI_CODA_LIQUID_LOSS = "VI_CODA_LIQUID_LOSS"
@@ -214,6 +243,18 @@ class L1Signature(StrEnum):
     VI_DIPHTHONG_SIMPLIFICATION = "VI_DIPHTHONG_SIMPLIFICATION"
     VI_SIBILANT_FRICATIVE_FAILURE = "VI_SIBILANT_FRICATIVE_FAILURE"
     VI_VOWEL_QUALITY_LAX = "VI_VOWEL_QUALITY_LAX"
+    # Matcher-booster: onset plain → tense/aspirated (overshoot).
+    # VI_TENSE_CONSONANT_FAILURE covers the *opposite* direction
+    # (tense → plain/aspirated); this covers plain → tense/aspirated.
+    VI_ONSET_LARYNGEAL_OVERSHOOT = "VI_ONSET_LARYNGEAL_OVERSHOOT"
+    # Cycle-2 additions.
+    # Coda nasal omission: 종성 비음(ㄴ/ㅁ/ㅇ) 탈락. SUBSTITUTION만 있던
+    # VI_CODA_NASAL_MERGER에 OMISSION 형태를 추가하기 위한 패턴으로 기존
+    # 시그니처 자체에 새 L1Pattern을 달아 처리 — 별도 enum 불필요.
+    # Vowel height merger: ㅜ↔ㅗ (rounded pair) 및 ㅔ↔ㅣ (front pair) 혼동.
+    # VI_VOWEL_BACK_MERGER(ㅓ/ㅡ/ㅗ/ㅏ)와 구별: 이쪽은 동일 조음 위치 내
+    # 고·중 높이 혼동이며 후설성이 아닌 원순성/전설성이 관건.
+    VI_VOWEL_HEIGHT_MERGER = "VI_VOWEL_HEIGHT_MERGER"
 
     @property
     def l1(self) -> L1:

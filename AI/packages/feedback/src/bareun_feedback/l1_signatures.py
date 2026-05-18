@@ -47,7 +47,10 @@ ASPIRATED_OBSTRUENTS: Final[frozenset[str]] = frozenset({"kh", "th", "ph", "ch"}
 CODA_OBSTRUENTS: Final[frozenset[str]] = frozenset({"k0", "t0", "p0"})
 
 # Vowel back-merger targets used by VI_VOWEL_BACK_MERGER.
-BACK_VOWELS_MERGED: Final[frozenset[str]] = frozenset({"vv", "xx", "oo"})
+# ㅏ(aa) included: vv→aa (ㅓ→ㅏ) is the single largest uncovered substitution
+# in the n=500 VI cohort (81 instances), as ㅓ is often realized as ㅏ by VI
+# speakers whose L1 lacks the unrounded mid-back vowel contrast.
+BACK_VOWELS_MERGED: Final[frozenset[str]] = frozenset({"vv", "xx", "oo", "aa"})
 
 
 # ---------- Pattern definition ----------
@@ -137,6 +140,19 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         position_in=frozenset({"coda"}),
         specificity=4,
     ),
+    # Cycle 3: 종성 비음 탈락(nn/mm/ng → ε). n=100 ZH cohort에서 coda nn→ε
+    # 21건, coda ng→ε 7건. VI cycle-2의 OMISSION 패턴 추가와 동일한 구조.
+    # specificity=3: 위 SUBSTITUTION(4)보다 낮지만 OMISSION은 독립 form이라
+    # 실제로는 겹치지 않음 — 방어적 설계.
+    L1Pattern(
+        signature=L1Signature.ZH_CODA_NASAL_CONFUSION,
+        l1=L1.ZH,
+        form=ErrorForm.OMISSION,
+        canon_in=NASALS,
+        position_in=frozenset({"coda"}),
+        realized_is_none=True,
+        specificity=3,
+    ),
 
     # Liquid retroflex: ㄹ을 다른 자음으로 / 종성 ㄹ 탈락. 자음군에서 정확한
     # 권설음을 잡진 못해도 LIQUID_VARIANT 카테고리는 신호.
@@ -157,22 +173,24 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         specificity=3,
     ),
 
-    # ㅓ→ㅗ merger.
+    # ㅓ↔ㅗ merger.  Cycle 3: 양방향 — n=100 ZH cohort에서 oo→vv 18건,
+    # vv→oo 도 자주 발생. ZH 학습자는 한국어 ㅓ/ㅗ 변별을 양방향으로
+    # 놓치므로 동일 시그니처에 통합.
     L1Pattern(
         signature=L1Signature.ZH_VOWEL_EO_O_MERGER,
         l1=L1.ZH,
         form=ErrorForm.SUBSTITUTION,
-        canon_in=frozenset({"vv"}),
-        realized_in=frozenset({"oo"}),
+        canon_in=frozenset({"vv", "oo"}),
+        realized_in=frozenset({"vv", "oo"}),
         specificity=4,
     ),
-    # ㅡ→ㅜ merger.
+    # ㅡ↔ㅜ merger. 양방향.
     L1Pattern(
         signature=L1Signature.ZH_VOWEL_EU_U_MERGER,
         l1=L1.ZH,
         form=ErrorForm.SUBSTITUTION,
-        canon_in=frozenset({"xx"}),
-        realized_in=frozenset({"uu"}),
+        canon_in=frozenset({"xx", "uu"}),
+        realized_in=frozenset({"xx", "uu"}),
         specificity=4,
     ),
 
@@ -229,22 +247,23 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         specificity=3,
     ),
 
-    # ㅓ→ㅗ merger.
+    # ㅓ↔ㅗ merger.  Cycle 3: 양방향 — n=100 JA cohort에서 oo→vv 34건이
+    # 가장 큰 미커버 패턴이었음. vv→oo 와 oo→vv 모두 한 시그니처로 통합.
     L1Pattern(
         signature=L1Signature.JA_VOWEL_EO_O_MERGER,
         l1=L1.JA,
         form=ErrorForm.SUBSTITUTION,
-        canon_in=frozenset({"vv"}),
-        realized_in=frozenset({"oo"}),
+        canon_in=frozenset({"vv", "oo"}),
+        realized_in=frozenset({"vv", "oo"}),
         specificity=4,
     ),
-    # ㅡ→ㅜ merger.
+    # ㅡ↔ㅜ merger. 양방향.
     L1Pattern(
         signature=L1Signature.JA_VOWEL_EU_U_MERGER,
         l1=L1.JA,
         form=ErrorForm.SUBSTITUTION,
-        canon_in=frozenset({"xx"}),
-        realized_in=frozenset({"uu"}),
+        canon_in=frozenset({"xx", "uu"}),
+        realized_in=frozenset({"xx", "uu"}),
         specificity=4,
     ),
 
@@ -333,6 +352,22 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         realized_in=frozenset({"t0", "k0"}),
         position_in=frozenset({"coda"}),
         specificity=4,
+    ),
+    # Coda nasal omission: 종성 비음(ㄴ/ㅁ/ㅇ) 탈락 (nn→ε, mm→ε, ng→ε).
+    # n=500에서 98건. 44건은 RESYLLABIFICATION 등 음운 규칙과 연계된 케이스
+    # (domain=PHONOLOGICAL_RULE_NONAPPLICATION)이지만, 종성 비음이 실현되지
+    # 않은 사실 자체가 VI L1 오류의 신호이므로 함께 잡는다.
+    # specificity=3: 위 SUBSTITUTION 패턴(4)보다 낮아 같은 오류에서
+    # SUBSTITUTION이 이미 잡히면 우선된다. OMISSION은 독립적 form이라
+    # 실제로는 겹치지 않지만 방어적 설계.
+    L1Pattern(
+        signature=L1Signature.VI_CODA_NASAL_MERGER,
+        l1=L1.VI,
+        form=ErrorForm.OMISSION,
+        canon_in=NASALS,
+        position_in=frozenset({"coda"}),
+        realized_is_none=True,
+        specificity=3,
     ),
 
     # ㅢ failure: xi → ii / uu / xx.
@@ -472,14 +507,25 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         specificity=5,
     ),
 
-    # ㅟ → ㅣ: 일본어 단모음 체계에 ㅟ(/wi/)에 정확히 대응되는 음이 없음.
+    # ㅟ → ㅣ/ㅜ/ε: 일본어 단모음 체계에 ㅟ(/wi/)에 정확히 대응되는 음이 없음.
+    # Cycle 3: SUBSTITUTION 패턴 외에 ASR이 wi를 잡지 못하고 탈락으로 잡는
+    # 케이스도 있어 OMISSION 추가. 또한 realized 후보를 모음 전반으로 확장
+    # (ii/uu 외에도 ee/aa 같은 monophthong 대체 가능).
     L1Pattern(
         signature=L1Signature.JA_VOWEL_WI_MERGER,
         l1=L1.JA,
         form=ErrorForm.SUBSTITUTION,
         canon_in=frozenset({"wi"}),
-        realized_in=frozenset({"ii", "uu"}),
+        realized_in=frozenset({"ii", "uu", "ee", "vv", "xx"}),
         specificity=5,
+    ),
+    L1Pattern(
+        signature=L1Signature.JA_VOWEL_WI_MERGER,
+        l1=L1.JA,
+        form=ErrorForm.OMISSION,
+        canon_in=frozenset({"wi"}),
+        realized_is_none=True,
+        specificity=4,
     ),
 
     # Initial plain voicing: 한국어 어두 평음을 일본어 학습자가 탁음처럼
@@ -496,6 +542,24 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
     ),
 
     # ===== WS3 expansion: VI =====
+
+    # Onset laryngeal overshoot: 어두 평음을 경음/격음으로 산출.
+    # VI_TENSE_CONSONANT_FAILURE는 경음→평음/격음 (tense as realized → plain/asp),
+    # 이 패턴은 정반대 — 평음 canonical이 경음/격음으로 실현.
+    # 학습자가 평음의 적절한 기식·후두 긴장 수준을 조절하지 못해 강화된 범주로
+    # 이동하는 현상. n=500에서 k0→kk(62), k0→kh(55), c0→ch(46), s0→ss(31)
+    # 총 200+ 건이 미커버 상태.
+    # specificity=4: VI_TENSE_CONSONANT_FAILURE(5)보다 낮아 충돌 시 TENSE_FAILURE가
+    # 이기고, VI_INITIAL_PLAIN_VOICED(1)보다 높아 이 패턴이 우선.
+    L1Pattern(
+        signature=L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT,
+        l1=L1.VI,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=PLAIN_OBSTRUENTS | frozenset({"s0"}),
+        realized_in=TENSE_OBSTRUENTS | ASPIRATED_OBSTRUENTS | frozenset({"ss"}),
+        position_in=frozenset({"onset"}),
+        specificity=4,
+    ),
 
     # Coda obstruent → glottal stop: 베트남어 종성은 비음/성문 폐쇄로
     # 단순화되는 경향. ASR이 종성 자체를 안 잡거나 다른 자음으로 잡는 양상.
@@ -558,6 +622,136 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         form=ErrorForm.DISTORTION,
         canon_in=frozenset({"aa", "ee", "ii", "oo", "uu", "vv", "xx"}),
         specificity=2,
+    ),
+
+    # ===== Cycle-2 expansion: VI =====
+
+    # Vowel height merger: ㅜ↔ㅗ 원순 고·중 혼동 (uu↔oo) 및 ㅔ↔ㅣ 전설 혼동
+    # (ee↔ii). n=500 분석에서 uu→oo 52건, oo→uu 15건, ee→ii 30건,
+    # ii→ee 9건 미커버.
+    # VI_VOWEL_BACK_MERGER(vv/xx/oo/aa)와는 별개 — 이쪽은 원순성/전설성이
+    # 공유된 쌍 내에서의 높이 혼동. uu와 oo는 둘 다 원순 모음이고 후설성은
+    # 동일하여 back merger와 의미적으로 겹치지 않는다.
+    # specificity=3: VI_VOWEL_BACK_MERGER(3)와 동등. 두 집합이 겹치지 않으므로
+    # (uu/ee/ii는 BACK_VOWELS_MERGED에 없고, vv/xx/aa는 여기 없음) 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.VI_VOWEL_HEIGHT_MERGER,
+        l1=L1.VI,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"uu", "oo"}),
+        realized_in=frozenset({"uu", "oo"}),
+        specificity=3,
+    ),
+    L1Pattern(
+        signature=L1Signature.VI_VOWEL_HEIGHT_MERGER,
+        l1=L1.VI,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"ee", "ii"}),
+        realized_in=frozenset({"ee", "ii"}),
+        specificity=3,
+    ),
+
+    # ===== Cycle-3 expansion: ZH =====
+
+    # Onset laryngeal overshoot: 어두 평음(`k0/t0/p0/c0/s0`)을 경음/격음으로
+    # 산출. ZH 학습자도 한국어 3-way 슬롯 중 경음/격음 측으로 자주 over-shoot
+    # 함. n=100 ZH cohort 미커버 k0→kk(8), s0→ss(6) 등 14건.
+    # VI_ONSET_LARYNGEAL_OVERSHOOT(VI, specificity=4)와 형태가 동일하지만
+    # L1 필터링이 caller(`match_l1_signature`)에서 처리되므로 패턴 충돌 없음.
+    # ZH_LARYNGEAL_3WAY_CONFUSION(specificity=2) 보다 높아 onset 평음→경음/격음
+    # 케이스에서 더 구체적인 라벨로 우선 매칭된다. ZH_ASPIRATION_DEFICIT
+    # (specificity=5, canon=ASP/realized=PLAIN)과는 방향 반대라 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT,
+        l1=L1.ZH,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=PLAIN_OBSTRUENTS | frozenset({"s0"}),
+        realized_in=TENSE_OBSTRUENTS | ASPIRATED_OBSTRUENTS | frozenset({"ss"}),
+        position_in=frozenset({"onset"}),
+        specificity=4,
+    ),
+
+    # Vowel height merger: ㅜ↔ㅗ 원순 모음 고·중 혼동. VI_VOWEL_HEIGHT_MERGER
+    # ZH 평행 시그니처. n=100 ZH cohort 에서 uu→oo 7건, oo→uu 6건 미커버.
+    # ZH_VOWEL_EO_O_MERGER(vv↔oo)와 집합 중 oo가 겹치지만 canon_in/realized_in
+    # 의 다른 쪽이 다름(uu vs vv) — 충돌 없음. specificity=3.
+    L1Pattern(
+        signature=L1Signature.ZH_VOWEL_HEIGHT_MERGER,
+        l1=L1.ZH,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"uu", "oo"}),
+        realized_in=frozenset({"uu", "oo"}),
+        specificity=3,
+    ),
+
+    # ===== Cycle-3 expansion: JA =====
+
+    # Coda nasal omission: 종성 비음(nn/mm/ng) 탈락. JA_CODA_NASAL_TO_N
+    # (mm/ng → nn 치환)이 잡지 못하는 비음 자체의 OMISSION을 별도로 잡는다.
+    # n=100 JA cohort 에서 coda nn→ε 16건, coda ng→ε 9건 미커버.
+    # JA_LIQUID_LATERAL이 ll OMISSION 종성을 잡는 것과 평행한 구조.
+    # specificity=4: JA_CODA_NASAL_TO_N(5)보다 낮지만 form이 OMISSION으로
+    # 다르므로 실제 충돌 없음 — 방어적 설계.
+    L1Pattern(
+        signature=L1Signature.JA_CODA_NASAL_OMISSION,
+        l1=L1.JA,
+        form=ErrorForm.OMISSION,
+        canon_in=NASALS,
+        position_in=frozenset({"coda"}),
+        realized_is_none=True,
+        specificity=4,
+    ),
+
+    # ===== Cycle-4 expansion: ZH =====
+
+    # Glide drop: 이중모음(ya/yv/yo/yu/wa/we/wi/wv/...) → 단모음. JA_GLIDE_DROP의
+    # ZH 평행 시그니처. n=500 ZH cohort 미커풀 78건 (wv→vv 10, yv→vv 8, wa→aa 7,
+    # ya→aa 6, yv→ee 6, yv→aa 6, yo→aa 5 등). 중국어 학습자도 한국어 활음을
+    # 자주 누락한다.
+    # specificity=4 (JA_GLIDE_DROP과 동일). L1 필터링은 caller(`match_l1_signature`)에서
+    # 처리되므로 두 시그니처가 동시에 점화하는 일은 없음.
+    # ZH_VOWEL_EO_O_MERGER 등 다른 ZH 모음 시그니처는 canon이 단모음이라 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.ZH_GLIDE_DROP,
+        l1=L1.ZH,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=DIPHTHONGS,
+        realized_in=frozenset({"aa", "ee", "ii", "oo", "uu", "vv", "xx"}),
+        specificity=4,
+    ),
+
+    # ===== Cycle-4 expansion: JA =====
+
+    # Coda nasal fronting: 종성 ㄴ→ㅇ. JA_CODA_NASAL_TO_N(mm/ng → nn)의 반대
+    # 방향이며 일본어 ん의 자유로운 동화 양상이 한국어 받침 ㄴ을 ㅇ으로 후설화하는
+    # 패턴. n=500 JA cohort 미커버 49건 (전부 coda nn→ng).
+    # specificity=6: JA_CODA_NASAL_TO_N(5)보다 높여 충돌 시 우선되도록 둔다.
+    # 실제로는 canon이 다르므로(nn vs mm/ng) 동시 매칭은 발생하지 않지만
+    # 의도된 우선순위를 명시한다.
+    L1Pattern(
+        signature=L1Signature.JA_CODA_NASAL_FRONTING,
+        l1=L1.JA,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"nn"}),
+        realized_in=frozenset({"ng"}),
+        position_in=frozenset({"coda"}),
+        specificity=6,
+    ),
+
+    # Vowel front merger: ㅡ/ㅜ → ㅣ. 일본어에 한국어 ㅡ가 없고 일본어 ㅜ도
+    # 한국어 ㅜ와 미세하게 다른 中設 [ɯ]라서 학습자가 모호한 모음을 ㅣ로
+    # 평탄화한다. n=500 JA cohort 미커버 34건 (xx→ii 14건 + uu→ii 20건).
+    # JA_VOWEL_EU_U_MERGER(canon∈{xx,uu}, realized∈{xx,uu})와 canon 집합이
+    # 겹치지만 realized 집합이 분리({ii} ∩ {xx,uu} = ∅)되어 충돌 없음.
+    # JA_GLIDE_DROP과는 canon이 분리(DIPHTHONGS vs {xx,uu}).
+    # specificity=4 (EU_U_MERGER와 동일 — 같은 패턴 류).
+    L1Pattern(
+        signature=L1Signature.JA_VOWEL_FRONT_MERGER,
+        l1=L1.JA,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"xx", "uu"}),
+        realized_in=frozenset({"ii"}),
+        specificity=4,
     ),
 )
 
