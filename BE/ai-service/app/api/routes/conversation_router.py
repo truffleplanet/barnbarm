@@ -16,6 +16,7 @@ from app.services.conversation_service import (
     expire_conversation_session,
     get_analyze_result,
     get_conversation_session,
+    get_session_word_results,
     save_next_question,
 )
 from app.services.vad_service import preprocess_audio
@@ -95,14 +96,23 @@ async def analyze_conversation(
         t_transcribe = time.perf_counter()
 
         job_id = await create_analyze_job(sessionId, user_text)
+        # 직전 turn 분석 wordResults 가 있으면 함께 실어보낸다 — 회화 워커가
+        # 학습자 발음 약점을 prompt 에 주입할 수 있도록. 첫 답변(=Redis 캐시
+        # 미스)에서는 None — 워커가 약점 없이 기존 prompt 로 폴백.
+        prior_word_results = await get_session_word_results(sessionId)
+        conversation_payload: dict = {
+            "jobId": job_id,
+            "sessionId": sessionId,
+            "messages": session["messages"],
+            "userText": user_text,
+        }
+        if prior_word_results is not None:
+            conversation_payload["priorWordResults"] = prior_word_results
+        if x_user_national_code:
+            conversation_payload["l1"] = x_user_national_code
         await publish(
             settings.kafka_topics.conversation_request,
-            {
-                "jobId": job_id,
-                "sessionId": sessionId,
-                "messages": session["messages"],
-                "userText": user_text,
-            },
+            conversation_payload,
         )
         speech_payload: dict = {
             "jobId": job_id,

@@ -21,6 +21,7 @@ from app.common.logging import get_logger
 from app.config.settings import settings
 from app.core.models import ConversationRequest, ConversationResponse, TutorEvaluation
 from app.core.prompt import build_system_message
+from app.core.weaknesses import display_l1, extract_user_weaknesses
 
 logger = get_logger(__name__)
 
@@ -58,9 +59,32 @@ def _build_messages(req: ConversationRequest) -> list[dict]:
     write one. The userText is appended here rather than relying on the
     producer including it in messages, matching how
     ``BE/ai-service`` publishes today (messages = history, userText separate).
+
+    Weakness injection: when ``req.priorWordResults`` carries the latest
+    speech-worker analysis, we aggregate the L1-signature frequencies
+    (``extract_user_weaknesses``) and weave the top 1~2 into the system
+    prompt as a [학습자 정보] block. Empty / None ⇒ baseline prompt with
+    no behavioral change — first answers and L1-less learners flow through
+    identically to the pre-injection path.
     """
     history = [m.model_dump() for m in req.messages]
-    return [build_system_message(), *history, {"role": "user", "content": req.userText}]
+    weaknesses = extract_user_weaknesses(req.priorWordResults)
+    l1_display = display_l1(req.l1)
+    system_msg = build_system_message(weaknesses=weaknesses, l1_display=l1_display)
+    if weaknesses:
+        logger.info(
+            "tutor.weakness_injected",
+            extra={
+                "sessionId": req.sessionId,
+                "jobId": req.jobId,
+                "weaknessCount": len(weaknesses),
+                "topSignature": weaknesses[0].l1_signature,
+                "topLabel": weaknesses[0].label,
+                "topFrequency": weaknesses[0].frequency,
+                "l1": req.l1,
+            },
+        )
+    return [system_msg, *history, {"role": "user", "content": req.userText}]
 
 
 def _grade_for(score: int) -> str:

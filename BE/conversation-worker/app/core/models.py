@@ -14,7 +14,7 @@ ai-service + worker share one source of truth (same approach used by
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -31,12 +31,32 @@ class ConversationRequest(BaseModel):
     For now it starts with one ``assistant`` opening (from the DB-seeded
     question) and grows with user + assistant turns. No system prompt is
     included — the worker prepends one of its own.
+
+    ``priorWordResults`` / ``l1`` are populated by ai-service when the
+    learner already submitted at least one prior turn in the same session:
+
+    * ``priorWordResults`` — the freshest ``wordResults`` list from the
+      previous speech-worker analysis (camelCase dicts identical to what
+      FE consumes). Stays as ``list[dict]`` rather than a typed model so
+      the worker doesn't need to track every WS3+ optional field — we
+      only read ``feedback[].l1Signature`` and
+      ``phonemeResults[].l1Signature`` out of it.
+    * ``l1`` — learner's L1 code (``CHINA`` / ``JAPAN`` / ``VIETNAM`` —
+      same shape ``ai-service`` sends to speech-worker via
+      ``speech_payload['l1']``). Used to surface the language name in
+      the prompt; aggregation itself is L1-agnostic.
+
+    Both fields are optional. When empty the worker builds the same
+    prompt as before — first-turn payloads pre-weakness data continue to
+    work without changes on either side.
     """
 
     jobId: str
     sessionId: int
     messages: list[ChatMessage] = Field(default_factory=list)
     userText: str
+    priorWordResults: list[dict[str, Any]] | None = None
+    l1: str | None = None
 
 
 class TutorEvaluation(BaseModel):
