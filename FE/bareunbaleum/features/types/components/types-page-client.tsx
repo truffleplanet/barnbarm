@@ -452,6 +452,7 @@ export default function TypesPageClient() {
                         evaluationStatusText={evaluationStatusText}
                         evaluationError={evaluationError}
                         pronunciationResults={[]}
+                        pronunciationDrills={[]}
                         recordedAudioUrl={recordedAudioUrl}
                         recordedDurationMs={recordedDurationMs}
                         recordedFileLabel={recordedFileLabel}
