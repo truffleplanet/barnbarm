@@ -2,8 +2,10 @@ package com.barnbarm.coreservice.domain.speech.service
 
 import com.barnbarm.coreservice.domain.speech.dto.request.NoticeItem
 import com.barnbarm.coreservice.domain.speech.dto.request.PhonemeResultItem
+import com.barnbarm.coreservice.domain.speech.dto.request.RetryAttemptRequest
 import com.barnbarm.coreservice.domain.speech.dto.request.SaveBookmarkRequest
 import com.barnbarm.coreservice.domain.speech.dto.response.BookmarkResponse
+import java.time.LocalDateTime
 import com.barnbarm.coreservice.domain.user.entity.UserPractice
 import com.barnbarm.coreservice.domain.user.entity.UserPracticeFeedback
 import com.barnbarm.coreservice.domain.user.repository.UserPracticeRepository
@@ -114,6 +116,64 @@ class SpeechService(
     fun getBookmarks(userId: Long): List<BookmarkResponse> =
         userPracticeRepository.findAllByUserId(userId).map { BookmarkResponse.from(it) }
 
+    /**
+     * P2.11 — 기존 북마크에 retry 결과를 기록한다.
+     * 1. 현재 `userPronunciation`을 `previousUserPronunciation`으로 백업
+     * 2. 새 `userPronunciation`, `feedbackJson`(phoneme/recognized/notice)로 교체
+     * 3. 기존 feedback 행 전부 제거하고 새 feedback으로 재구성 (orphanRemoval=true)
+     * 4. `attemptCount++`, `lastAttemptedAt = now()`
+     * 5. 갱신된 BookmarkResponse 반환 — FE 비교 뷰가 previousUserPronunciation을 활용
+     */
+    @Transactional
+    fun recordRetryAttempt(
+        userId: Long,
+        bookmarkId: Long,
+        request: RetryAttemptRequest,
+    ): BookmarkResponse {
+        val practice = userPracticeRepository.findById(bookmarkId)
+            .orElseThrow { BusinessException(ErrorCode.RESOURCE_NOT_FOUND) }
+        if (practice.user.id != userId) throw BusinessException(ErrorCode.FORBIDDEN)
+
+        practice.previousUserPronunciation = practice.userPronunciation
+        practice.userPronunciation = request.userPronunciation
+        practice.feedbackJson = buildFeedbackJsonFromRetry(request)
+        practice.attemptCount += 1
+        practice.lastAttemptedAt = LocalDateTime.now()
+
+        practice.feedbacks.clear()
+        request.feedback.forEach { item ->
+            practice.feedbacks.add(
+                UserPracticeFeedback(
+                    practice = practice,
+                    pronunciationType = item.type,
+                    content = item.content,
+                )
+            )
+        }
+
+        log.info(
+            "recordRetryAttempt.done userId={} bookmarkId={} attemptCount={}",
+            userId,
+            bookmarkId,
+            practice.attemptCount,
+        )
+        return BookmarkResponse.from(practice)
+    }
+
+    private fun buildFeedbackJsonFromRetry(request: RetryAttemptRequest): Map<String, Any?>? {
+        val phonemeResults = request.phonemeResults
+        val recognizedText = request.recognizedText
+        val notice = request.notice
+        if (phonemeResults == null && recognizedText == null && notice == null) {
+            return null
+        }
+        val payload = mutableMapOf<String, Any?>()
+        if (phonemeResults != null) payload["phonemeResults"] = phonemeResults.map { it.toMap() }
+        if (recognizedText != null) payload["recognizedText"] = recognizedText
+        if (notice != null) payload["notice"] = notice.toMap()
+        return payload
+    }
+
     @Transactional
     fun deleteBookmark(userId: Long, bookmarkId: Long) {
         val practice = userPracticeRepository.findById(bookmarkId)
@@ -149,6 +209,7 @@ private fun PhonemeResultItem.toMap(): Map<String, Any?> = mapOf(
     "syllableIndex" to syllableIndex,
     "errorForm" to errorForm,
     "l1Signature" to l1Signature,
+    "posterior" to posterior,
 )
 
 private fun NoticeItem.toMap(): Map<String, Any?> = mapOf(

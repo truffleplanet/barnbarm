@@ -31,6 +31,8 @@ data class PhonemeResultItem(
     val syllableIndex: Int,
     val errorForm: String? = null,
     val l1Signature: String? = null,
+    /** P1.8 — ASR posterior (0.0–1.0). FE renders "확신 낮음" chip when < 0.55. null = legacy. */
+    val posterior: Double? = null,
 )
 
 /** WS0 contract — utterance-level 안내. FE/TS의 `ReadingPerformanceNotice`와 동기화. */
