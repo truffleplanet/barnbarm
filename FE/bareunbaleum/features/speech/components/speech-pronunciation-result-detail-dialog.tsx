@@ -1,23 +1,55 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Lightbulb, TriangleAlert, X, RefreshCw, AlertCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Lightbulb, TriangleAlert, X, RefreshCw, AlertCircle, Volume2, Mic, Square, ChevronDown, ChevronUp } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArticulationGuideCard } from "@/features/articulation/components/articulation-guide-card";
 import { saveSpeechBookmark } from "@/features/speech/api/search-api";
-import type { PhonemeResult, PronunciationFeedback, PronunciationResultItem, ReadingPerformanceNotice, SpeechBookmarkRequest } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PhonemeResult, PronunciationFeedback, PronunciationResultItem, ReadingPerformanceNotice, SpeechBookmarkRequest } from "@/features/speech/types/pronunciation-result";
+import { FEEDBACK_DISPLAY_LIMIT, sortFeedbackBySeverity } from "@/features/speech/utils/feedback-display";
 import { feedbackTypeToSeverity, getSeverityStyle } from "@/features/speech/utils/severity-style";
+import { mapNationalCodeToL1 } from "@/features/recommendation/utils/l1-mapping";
+import { peekCachedProfile } from "@/features/auth/utils/profile-cache";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
 import { reportWarning } from "@/lib/reporter";
+import { useTTS } from "@/lib/tts/provider";
+import { cn } from "@/lib/utils";
 
 interface PronunciationResultDetailDialogProps {
     item: PronunciationResultItem | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onRetry?: () => void;
+    /** Utterance-level drill recommendations. Renders a practice section when non-empty. */
+    drills?: DrillPair[] | null;
+    /**
+     * Object URL of the learner's recorded audio (Blob URL). When provided,
+     * the dialog renders an A/B compare card so the user can replay their
+     * recording alongside the synthesized standard reading. ``null`` /
+     * ``undefined`` when no recording is available (e.g. drill drilldown
+     * navigation from a different sentence).
+     */
+    recordedAudioUrl?: string | null;
+    /**
+     * P2.11 — 다시 풀기 모드의 직전 시도 발음. 본 값이 있으면 dialog 상단에
+     * "이전 시도" vs "이번 시도" 비교 행이 렌더된다.
+     */
+    previousUserPronunciation?: string | null;
+    /** P2.11 — 누적 시도 횟수. 비교 헤더의 "n번째 시도" 라벨에 사용된다. */
+    attemptCount?: number | null;
 }
+
+/** Map errorForm enum value → Korean caption label for posterior context. */
+const ERROR_FORM_LABEL: Record<string, string> = {
+    SUBSTITUTION: "치환",
+    OMISSION: "탈락",
+    INSERTION: "삽입",
+    DISTORTION: "왜곡",
+};
 
 function toBookmarkPayload(item: PronunciationResultItem): SpeechBookmarkRequest {
     return {
@@ -110,6 +142,13 @@ function PhonemeHighlightRow({ phonemeResults }: { phonemeResults: PhonemeResult
                         </span>
                     );
                 }
+
+                const errorLabel = ph.errorForm ? ERROR_FORM_LABEL[ph.errorForm] : null;
+                // posterior is currently absent from the BE PhonemeResult payload — render
+                // the low-confidence chip only when the field arrives and is below the
+                // gate (matches the 0.55 threshold used by WS1 feedback grading).
+                const lowConfidence = typeof ph.posterior === "number" && ph.posterior < 0.55;
+
                 return (
                     <span key={i} className="inline-flex flex-col items-center gap-0.5">
                         <span className="font-pretendard rounded bg-red-50 px-1.5 py-0.5 text-sm font-medium text-red-500 line-through decoration-red-400">
@@ -122,6 +161,12 @@ function PhonemeHighlightRow({ phonemeResults }: { phonemeResults: PhonemeResult
                         )}
                         {ph.realized === null && (
                             <span className="font-pretendard rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-400">(생략)</span>
+                        )}
+                        {errorLabel && (
+                            <span className="text-xs text-[var(--color-text-secondary)]">{errorLabel}</span>
+                        )}
+                        {lowConfidence && (
+                            <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-600">확신 낮음</span>
                         )}
                     </span>
                 );
@@ -152,13 +197,286 @@ function FeedbackItem({ feedback, index }: { feedback: PronunciationFeedback; in
     );
 }
 
+/**
+ * 피드백 목록 렌더러 — severity 우선순위로 정렬 후 ``FEEDBACK_DISPLAY_LIMIT``
+ * 만큼만 노출, 초과분은 "더 보기 (+M)" 토글로 펼쳐 볼 수 있다.
+ *
+ * 정책: vi-cohort 분석에서 utt당 평균 3.86개로 과잉 노출(>=3) 비율이 54%였다.
+ * 백엔드 임계값 조정만으로는 컨트롤이 안 돼서 클라이언트 사이드 Top-N cap을
+ * 도입했다. 데이터 자체는 그대로 — 렌더링만 줄인다.
+ */
+function FeedbackList({ feedback }: { feedback: PronunciationFeedback[] }) {
+    const [isExpanded, setIsExpanded] = useState(false);
+
+    // severity 정렬은 매 렌더 시 다시 하지 않도록 캐시. 입력 배열이 바뀌면
+    // 자연스럽게 재계산.
+    const sorted = useMemo(() => sortFeedbackBySeverity(feedback), [feedback]);
+
+    const overflowCount = Math.max(0, sorted.length - FEEDBACK_DISPLAY_LIMIT);
+    const visibleItems = isExpanded ? sorted : sorted.slice(0, FEEDBACK_DISPLAY_LIMIT);
+    const hasOverflow = overflowCount > 0;
+
+    return (
+        <div className="space-y-3">
+            {visibleItems.map((feedbackItem, index) => (
+                <FeedbackItem key={`${feedbackItem.type}-${index}`} feedback={feedbackItem} index={index} />
+            ))}
+            {hasOverflow && (
+                <button
+                    type="button"
+                    onClick={() => setIsExpanded((cur) => !cur)}
+                    className="inline-flex items-center gap-1 text-sm text-[var(--color-brown-400)] underline underline-offset-2 transition hover:text-[var(--color-brown-500)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)] rounded-sm"
+                    aria-expanded={isExpanded}
+                >
+                    {isExpanded ? (
+                        <>
+                            <ChevronUp className="h-3.5 w-3.5" />
+                            접기
+                        </>
+                    ) : (
+                        <>
+                            <ChevronDown className="h-3.5 w-3.5" />
+                            더 보기 (+{overflowCount})
+                        </>
+                    )}
+                </button>
+            )}
+        </div>
+    );
+}
+
+// ─── drill 연습 섹션 ──────────────────────────────────────────────────────────
+
+interface DrillSectionProps {
+    drills: DrillPair[];
+    onWordClick: (word: string) => void;
+}
+
+function DrillSection({ drills, onWordClick }: DrillSectionProps) {
+    if (drills.length === 0) return null;
+
+    return (
+        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-4">
+            <p className="mb-3 text-sm font-semibold text-[var(--color-text-primary)]">이런 단어도 연습해 보세요</p>
+            <div className="space-y-3">
+                {drills.map((drill, i) => (
+                    <div key={`${drill.canonical}-${drill.realized}-${i}`} className="rounded-xl border border-[var(--color-border)] bg-white p-3">
+                        {/* canonical → realized 라벨 */}
+                        <p className="mb-2 text-xs font-medium text-[var(--color-text-secondary)]">
+                            <span className="text-[var(--color-success)]">{drill.canonical}</span>
+                            <span className="mx-1.5 text-[var(--color-text-secondary)]">→</span>
+                            <span className="text-[var(--color-error)]">{drill.realized}</span>
+                        </p>
+                        {/* example words as clickable chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                            {drill.exampleWords.map((word) => (
+                                <button
+                                    key={word}
+                                    type="button"
+                                    onClick={() => onWordClick(word)}
+                                    className="rounded-full border border-[var(--color-border)] bg-[var(--color-primary-100)] px-3 py-1 text-xs font-medium text-[var(--color-text-primary)] transition hover:border-[var(--color-primary-400)] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]"
+                                >
+                                    {word}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// ─── 표준/내 발음 A/B 비교 카드 ───────────────────────────────────────────────
+
+interface AudioCompareCardProps {
+    /** Korean text to synthesize for the standard reading. */
+    standardText: string;
+    /** Object URL of the learner's recording. Null disables the "my voice" button. */
+    recordedAudioUrl?: string | null;
+}
+
+/**
+ * Two-button A/B compare card with a 0.7x slow-mode toggle. Standard reading
+ * routes through ``useTTS`` (Supertonic when ready, speechSynthesis fallback);
+ * the learner recording plays via a hidden ``<audio>`` element so we can drive
+ * ``playbackRate``. Only one source is audible at a time — starting either
+ * stops the other.
+ *
+ * Slow mode (0.7x) is honored by both backends when supported; for the
+ * speechSynthesis fallback ``supportsRate`` is false and the toggle is
+ * disabled (Supertonic still loading or unavailable).
+ */
+function AudioCompareCard({ standardText, recordedAudioUrl }: AudioCompareCardProps) {
+    const tts = useTTS();
+    const [isSlow, setIsSlow] = useState(false);
+    const [activeSource, setActiveSource] = useState<"standard" | "recorded" | null>(null);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+
+    const stopAll = () => {
+        tts.stop();
+        const audio = audioRef.current;
+        if (audio) {
+            audio.pause();
+            try {
+                audio.currentTime = 0;
+            } catch {
+                /* ignore */
+            }
+        }
+        setActiveSource(null);
+    };
+
+    // Stop playback when the dialog unmounts or the recording URL changes
+    // out from under us (e.g. user navigates).
+    useEffect(() => {
+        return () => {
+            tts.stop();
+            const audio = audioRef.current;
+            if (audio) audio.pause();
+        };
+        // We intentionally don't depend on `tts` — its identity changes per render
+        // but `stop()` is stable enough for cleanup purposes here.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const rate = isSlow ? 0.7 : 1.0;
+
+    const playStandard = async () => {
+        if (!standardText) return;
+        stopAll();
+        setActiveSource("standard");
+        try {
+            await tts.speak(standardText, tts.supportsRate ? { rate } : undefined);
+        } catch (e) {
+            console.warn("[audio-compare] standard playback failed:", e);
+        } finally {
+            // Once speak() resolves we're done playing.
+            setActiveSource((cur) => (cur === "standard" ? null : cur));
+        }
+    };
+
+    const playRecorded = async () => {
+        const audio = audioRef.current;
+        if (!audio || !recordedAudioUrl) return;
+        stopAll();
+        try {
+            audio.playbackRate = rate;
+            audio.currentTime = 0;
+            await audio.play();
+            setActiveSource("recorded");
+        } catch (e) {
+            console.warn("[audio-compare] recorded playback failed:", e);
+            setActiveSource(null);
+        }
+    };
+
+    const handleRecordedEnded = () => {
+        setActiveSource((cur) => (cur === "recorded" ? null : cur));
+    };
+
+    const slowDisabled = !tts.supportsRate && !recordedAudioUrl;
+
+    return (
+        <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-[var(--color-text-primary)]">소리 비교</p>
+                {/* 슬로우 모드 토글 */}
+                <button
+                    type="button"
+                    onClick={() => setIsSlow((s) => !s)}
+                    disabled={slowDisabled}
+                    aria-pressed={isSlow}
+                    aria-label="슬로우 재생 모드 토글"
+                    title={slowDisabled ? "Supertonic 로딩 중이거나 사용 불가" : isSlow ? "현재 0.7배속" : "현재 1.0배속"}
+                    className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)] disabled:cursor-not-allowed disabled:opacity-50",
+                        isSlow
+                            ? "border-[var(--color-brown-300)] bg-[var(--color-brown-100)] text-[var(--color-brown-500)]"
+                            : "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)] hover:bg-[var(--color-primary-100)]",
+                    )}
+                >
+                    {isSlow ? "0.7×" : "1.0×"}
+                </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {/* 표준 재생 */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                        if (activeSource === "standard") {
+                            stopAll();
+                        } else {
+                            void playStandard();
+                        }
+                    }}
+                    disabled={!standardText}
+                    className={cn(
+                        "h-10 justify-center border-[var(--color-border)]",
+                        activeSource === "standard" && "border-[var(--color-success)] bg-[var(--color-success)]/10 text-[var(--color-success)]",
+                    )}
+                >
+                    {activeSource === "standard" ? <Square className="mr-1.5 h-3.5 w-3.5" /> : <Volume2 className="mr-1.5 h-3.5 w-3.5" />}
+                    {activeSource === "standard" ? "정지" : "표준 재생"}
+                </Button>
+
+                {/* 내 발음 재생 */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                        if (activeSource === "recorded") {
+                            stopAll();
+                        } else {
+                            void playRecorded();
+                        }
+                    }}
+                    disabled={!recordedAudioUrl}
+                    className={cn(
+                        "h-10 justify-center border-[var(--color-border)]",
+                        activeSource === "recorded" && "border-[var(--color-primary-400)] bg-[var(--color-primary-100)] text-[var(--color-primary-500)]",
+                    )}
+                >
+                    {activeSource === "recorded" ? <Square className="mr-1.5 h-3.5 w-3.5" /> : <Mic className="mr-1.5 h-3.5 w-3.5" />}
+                    {activeSource === "recorded" ? "정지" : recordedAudioUrl ? "내 발음 재생" : "녹음 없음"}
+                </Button>
+            </div>
+
+            <audio
+                ref={audioRef}
+                src={recordedAudioUrl ?? undefined}
+                onEnded={handleRecordedEnded}
+                onPause={handleRecordedEnded}
+                preload="metadata"
+                className="hidden"
+            />
+        </div>
+    );
+}
+
 // ─── 메인 Dialog ──────────────────────────────────────────────────────────────
 
 /** 알려진 notice.type 집합 */
 const KNOWN_NOTICE_TYPES = new Set(["reading_performance", "audio_off_script"]);
 
-export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRetry }: PronunciationResultDetailDialogProps) {
+export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRetry, drills, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultDetailDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
+    const router = useRouter();
+
+    // 학습자 L1 — 동기 캐시 스냅샷 사용. 캐시 미스 시 null(폴백 = 전체 노출).
+    const learnerL1 = useMemo(() => {
+        const cached = peekCachedProfile();
+        return cached ? mapNationalCodeToL1(cached.nationalCode) : null;
+    }, []);
+
+    const activeDrills = drills?.filter((d) => d.exampleWords.length > 0) ?? [];
+
+    const handleDrillWordClick = (word: string) => {
+        onOpenChange(false);
+        router.push(`/speech?q=${encodeURIComponent(word)}`);
+    };
 
     // 새 응답 필드 누락 / 미지 타입 추적 (WS3·WS4 호환 감시)
     useEffect(() => {
@@ -222,6 +540,29 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             <NoticeBlock notice={item.notice} onRetry={onRetry} />
                         )}
 
+                        {/* P2.11 — 다시 풀기 모드 비교 뷰 */}
+                        {previousUserPronunciation && (
+                            <div className="rounded-2xl border border-[var(--color-primary-300)] bg-[var(--color-primary-100)] p-4">
+                                <p className="mb-2 text-xs font-semibold text-[var(--color-brown-400)]">
+                                    {attemptCount && attemptCount > 1 ? `${attemptCount}번째 시도` : "다시 풀기"} · 이전과 비교
+                                </p>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <div className="rounded-xl bg-white/70 px-3 py-2">
+                                        <p className="text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)]">이전 시도</p>
+                                        <p className="font-pretendard text-lg font-semibold text-[var(--color-text-secondary)]">
+                                            {previousUserPronunciation}
+                                        </p>
+                                    </div>
+                                    <div className="rounded-xl bg-white px-3 py-2">
+                                        <p className="text-[10px] uppercase tracking-wider text-[var(--color-brown-400)]">이번 시도</p>
+                                        <p className={`font-pretendard text-lg font-semibold ${item.isCorrect ? "text-[var(--color-success)]" : "text-[var(--color-error)]"}`}>
+                                            {item.recognizedText || item.userPronunciation || "(분석 결과 없음)"}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {/* 원문 */}
                         {item.original && (
                             <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
@@ -255,6 +596,14 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             </div>
                         </div>
 
+                        {/* 표준 / 내 발음 A/B 재생 + 슬로우 토글 — 표준 텍스트 또는 녹음 중 하나라도 있을 때만 노출 */}
+                        {((item.original ?? item.standardPronunciation) || recordedAudioUrl) && (
+                            <AudioCompareCard
+                                standardText={item.original ?? item.standardPronunciation ?? ""}
+                                recordedAudioUrl={recordedAudioUrl}
+                            />
+                        )}
+
                         {/* phoneme-level 자모 하이라이트 */}
                         {item.phonemeResults && item.phonemeResults.length > 0 && (
                             <div className="rounded-2xl border border-[var(--color-border)] p-4">
@@ -277,17 +626,45 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             </div>
 
                             {item.feedback.length > 0 ? (
-                                <div className="space-y-3">
-                                    {item.feedback.map((feedback, index) => (
-                                        <FeedbackItem key={`${feedback.type}-${index}`} feedback={feedback} index={index} />
-                                    ))}
-                                </div>
+                                <FeedbackList feedback={item.feedback} />
                             ) : (
                                 <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm text-[var(--color-text-secondary)]">
                                     좋아요. 별도 피드백 없이 표준 발음과 일치합니다.
                                 </p>
                             )}
                         </div>
+
+                        {/* P3.14 — articulation 가이드 (텍스트 MVP). phoneme 진단의 l1Signature에
+                            매칭되는 카드만 노출되며, 매칭이 없으면 카드 컴포넌트 내부에서 null 반환.
+                            learnerL1 필터: 학습자 L1과 일치하는 prefix 시그니처만 노출. */}
+                        {item.phonemeResults && item.phonemeResults.length > 0 && (
+                            <ArticulationGuideCard
+                                signatures={item.phonemeResults.map((ph) => ph.l1Signature)}
+                                learnerL1={learnerL1}
+                            />
+                        )}
+
+                        {/* 일반 오답 — 다시 녹음 CTA (notice가 있으면 NoticeBlock의 CTA가 처리하므로 중복 방지) */}
+                        {!item.isCorrect && !item.notice && onRetry && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    onRetry();
+                                    onOpenChange(false);
+                                }}
+                                className="w-full border-[var(--color-border)] bg-white text-[var(--color-brown-400)] hover:bg-[var(--color-primary-100)]"
+                            >
+                                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                                이 문장 다시 녹음하기
+                            </Button>
+                        )}
+
+                        {/* 연습 단어 추천 (drills) */}
+                        {activeDrills.length > 0 && (
+                            <DrillSection drills={activeDrills} onWordClick={handleDrillWordClick} />
+                        )}
 
                         {/* 오답노트 저장 버튼 */}
                         <div>

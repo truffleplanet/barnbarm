@@ -5,13 +5,25 @@ import { TriangleAlert, AlertCircle, Lightbulb } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { PronunciationResultDetailDialog } from "@/features/speech/components/speech-pronunciation-result-detail-dialog";
-import type { PronunciationResultItem, ReadingPerformanceNotice } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem, ReadingPerformanceNotice } from "@/features/speech/types/pronunciation-result";
 
 interface PronunciationResultListProps {
     results: PronunciationResultItem[];
+    /** Utterance-level drill recommendations — passed through to the detail dialog. */
+    drills?: DrillPair[];
     className?: string;
     /** 발음 재시도 콜백 — notice가 reading_performance일 때 CTA에 전달 */
     onRetry?: () => void;
+    /**
+     * Object URL of the learner's recorded audio. Forwarded to the detail
+     * dialog's A/B compare card. Null/undefined when no recording is
+     * available (e.g. result rendered from cached drill drilldown).
+     */
+    recordedAudioUrl?: string | null;
+    /** P2.11 — retry 모드의 직전 시도 발음. dialog 비교 뷰에 전달. */
+    previousUserPronunciation?: string | null;
+    /** P2.11 — 누적 시도 횟수. dialog 비교 헤더에 전달. */
+    attemptCount?: number | null;
 }
 
 /** notice 유형별 아이콘 컴포넌트 반환 */
@@ -48,7 +60,7 @@ function NoticeBadge({ notice }: { notice: ReadingPerformanceNotice }) {
     );
 }
 
-export function PronunciationResultList({ results, className, onRetry }: PronunciationResultListProps) {
+export function PronunciationResultList({ results, drills, className, onRetry, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultListProps) {
     const [selectedItem, setSelectedItem] = useState<PronunciationResultItem | null>(null);
     const hasIncorrect = useMemo(() => results.some((item) => !item.isCorrect), [results]);
 
@@ -108,6 +120,10 @@ export function PronunciationResultList({ results, className, onRetry }: Pronunc
             <PronunciationResultDetailDialog
                 item={selectedItem}
                 open={selectedItem !== null}
+                drills={drills}
+                recordedAudioUrl={recordedAudioUrl}
+                previousUserPronunciation={previousUserPronunciation}
+                attemptCount={attemptCount}
                 onOpenChange={(open) => {
                     if (!open) setSelectedItem(null);
                 }}

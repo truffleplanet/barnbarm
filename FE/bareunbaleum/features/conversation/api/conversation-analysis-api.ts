@@ -1,4 +1,4 @@
-import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 import { api } from "@/lib/api/client";
 import { CONVERSATION_ENDPOINTS } from "@/lib/api/endpoints";
 import type { ApiResponse } from "@/lib/api/types";
@@ -21,6 +21,14 @@ export type ConversationAnalysisCompletedResult = {
     };
     pronunciationEvaluation: {
         wordResults: PronunciationResultItem[];
+        /**
+         * Utterance-level drill recommendations. Forwarded from
+         * speech-worker when the conversation BE threads them through; not
+         * yet guaranteed to be present, so callers should fall back to
+         * ``[]`` when undefined. See AI/docs/be-ai-contract.md
+         * ("drills (DrillPair) — ✅ 활성화").
+         */
+        drills?: DrillPair[] | null;
     };
     nextQuestion: string | null;
 };

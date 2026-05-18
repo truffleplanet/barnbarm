@@ -70,12 +70,13 @@ function createScenarioFromApi(groupId: GroupId, sessionId: number, question: st
     return { ...template, id: `${groupId}-${sessionId}`, prompt: question, sessionId };
 }
 
-function getPronunciationGrade(wordResults: PronunciationResultItem[]): FeedbackLevel {
-    if (wordResults.length === 0) return "중간";
-    const correctCount = wordResults.filter((item) => item.isCorrect).length;
-    if (correctCount === wordResults.length) return "좋음";
-    if (correctCount === 0) return "나쁨";
-    return "중간";
+function getPronunciationGrade(wordResults: PronunciationResultItem[]): FeedbackLevel | null {
+    if (wordResults.length === 0) return null;
+    const correctRate = wordResults.filter((item) => item.isCorrect).length / wordResults.length;
+    if (correctRate >= 0.9) return "좋음";
+    if (correctRate >= 0.7) return "중간";
+    if (correctRate >= 0.4) return "보완 필요";
+    return "나쁨";
 }
 
 export default function ConversationPage() {
@@ -106,6 +107,7 @@ export default function ConversationPage() {
     } = useAudioRecorder();
 
     const pronunciationResults = analysisResult?.pronunciationEvaluation.wordResults ?? [];
+    const pronunciationDrills = analysisResult?.pronunciationEvaluation.drills ?? [];
     const contextGrade = analysisResult?.contextEvaluation.grade ?? "중간";
     const pronunciationGrade = useMemo(() => getPronunciationGrade(pronunciationResults), [pronunciationResults]);
 
@@ -310,6 +312,7 @@ export default function ConversationPage() {
                                 evaluationStatusText={evaluationStatusText}
                                 evaluationError={evaluationError}
                                 pronunciationResults={[]}
+                                pronunciationDrills={[]}
                                 recordedAudioUrl={recordedAudioUrl}
                                 recordedDurationMs={recordedDurationMs}
                                 recordedFileLabel={recordedFileLabel}
@@ -365,18 +368,27 @@ export default function ConversationPage() {
 
                             <section className="space-y-5 rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)] md:p-8">
                                 <div className="flex flex-wrap gap-3">
-                                    <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[pronunciationGrade]}`}>발음 {pronunciationGrade}</span>
+                                    {pronunciationGrade !== null ? (
+                                        <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[pronunciationGrade]}`}>발음 {pronunciationGrade}</span>
+                                    ) : (
+                                        <span className="inline-flex rounded-full bg-[var(--color-surface)] px-3 py-1 text-sm font-bold text-[var(--color-text-secondary)]">발음 측정 불가</span>
+                                    )}
                                 </div>
 
                                 <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
                                     <p className="text-sm font-medium text-[var(--color-text-secondary)]">발음 요약</p>
-                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{pronunciationGrade}</p>
+                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{pronunciationGrade ?? "측정 불가"}</p>
                                 </div>
 
                                 {pronunciationResults.length > 0 ? (
                                     <div className="space-y-2">
                                         <p className="text-sm font-medium text-[var(--color-text-secondary)]">단어별 발음 결과</p>
-                                        <PronunciationResultList results={pronunciationResults} />
+                                        <PronunciationResultList
+                                            results={pronunciationResults}
+                                            drills={pronunciationDrills}
+                                            recordedAudioUrl={recordedAudioUrl}
+                                            onRetry={handleRetry}
+                                        />
                                     </div>
                                 ) : null}
                             </section>

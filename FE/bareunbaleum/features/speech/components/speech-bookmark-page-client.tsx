@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarDays, ChevronDown, ChevronUp, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { deleteSpeechBookmark, getSpeechBookmarks } from "@/features/speech/api/search-api";
-import type { SpeechBookmarkItem } from "@/features/speech/types/pronunciation-result";
+import type { PronunciationFeedback, SpeechBookmarkItem } from "@/features/speech/types/pronunciation-result";
+import { setBookmarkRetrySnapshot } from "@/features/speech/utils/bookmark-retry-cache";
+import { FEEDBACK_DISPLAY_LIMIT, sortFeedbackBySeverity } from "@/features/speech/utils/feedback-display";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
 
@@ -48,6 +51,54 @@ function getErrorMessage(error: unknown, fallback: string) {
     }
 
     return fallback;
+}
+
+/**
+ * 오답노트 카드의 피드백 목록 — dialog와 동일하게 severity Top-N(=2) cap +
+ * "더 보기" 토글. 카드 디자인 톤(회색 칩 + warning bg)에 맞춰 별도 렌더.
+ */
+function BookmarkFeedbackList({ bookmarkId, feedback }: { bookmarkId: number; feedback: PronunciationFeedback[] }) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const sorted = useMemo(() => sortFeedbackBySeverity(feedback), [feedback]);
+
+    const overflowCount = Math.max(0, sorted.length - FEEDBACK_DISPLAY_LIMIT);
+    const visibleItems = isExpanded ? sorted : sorted.slice(0, FEEDBACK_DISPLAY_LIMIT);
+    const hasOverflow = overflowCount > 0;
+
+    return (
+        <div className="space-y-3">
+            {visibleItems.map((feedbackItem, index) => (
+                <div key={`${bookmarkId}-${feedbackItem.type}-${index}`} className="rounded-xl bg-[var(--color-warning)]/10 p-3">
+                    <span className="mb-2 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-brown-500)]">
+                        {feedbackItem.type}
+                    </span>
+                    <p className="font-pretendard text-sm leading-6 text-[var(--color-text-secondary)]">
+                        {feedbackItem.content}
+                    </p>
+                </div>
+            ))}
+            {hasOverflow && (
+                <button
+                    type="button"
+                    onClick={() => setIsExpanded((cur) => !cur)}
+                    className="inline-flex items-center gap-1 text-sm text-[var(--color-brown-400)] underline underline-offset-2 transition hover:text-[var(--color-brown-500)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)] rounded-sm"
+                    aria-expanded={isExpanded}
+                >
+                    {isExpanded ? (
+                        <>
+                            <ChevronUp className="h-3.5 w-3.5" />
+                            접기
+                        </>
+                    ) : (
+                        <>
+                            <ChevronDown className="h-3.5 w-3.5" />
+                            더 보기 (+{overflowCount})
+                        </>
+                    )}
+                </button>
+            )}
+        </div>
+    );
 }
 
 function BookmarkCardSkeleton() {
@@ -83,12 +134,33 @@ function BookmarkCardSkeleton() {
 }
 
 export default function SpeechBookmarkPageClient() {
+    const router = useRouter();
     const [bookmarks, setBookmarks] = useState<SpeechBookmarkItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [error, setError] = useState("");
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [deletingId, setDeletingId] = useState<number | null>(null);
+
+    /**
+     * "다시 풀기" 진입점.
+     * 1. sessionStorage 에 북마크 snapshot 적재 (이전 발음 배너용)
+     * 2. /speech?q=<original>&from_bookmark=<id> 로 이동 — speech-page-client
+     *    의 useSearchParams effect가 q를 받아 검색 흐름을 자동 트리거한다.
+     */
+    const handleRetryBookmark = useCallback((bookmark: SpeechBookmarkItem) => {
+        const original = bookmark.original?.trim();
+        if (!original) {
+            showErrorToast("원문이 비어 있어 다시 풀 수 없어요.");
+            return;
+        }
+        setBookmarkRetrySnapshot(bookmark);
+        const params = new URLSearchParams({
+            q: original,
+            from_bookmark: String(bookmark.id),
+        });
+        router.push(`/speech?${params.toString()}`);
+    }, [router]);
 
     const loadBookmarks = useCallback(async (options?: { silent?: boolean }) => {
         const silent = options?.silent ?? false;
@@ -213,15 +285,26 @@ export default function SpeechBookmarkPageClient() {
                                                     <span>저장 날짜 {formatSavedDate(bookmark.createdAt)}</span>
                                                 </div>
 
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    onClick={() => setDeleteTargetId(bookmark.id)}
-                                                    className="h-9 self-start rounded-2xl px-3 text-[var(--color-text-secondary)] hover:bg-[#fff0f0] hover:text-[var(--color-error)] sm:self-auto"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                    삭제
-                                                </Button>
+                                                <div className="flex flex-row items-center gap-2 self-start sm:self-auto">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() => handleRetryBookmark(bookmark)}
+                                                        className="h-9 rounded-2xl border-[var(--color-brown-300)] bg-white px-3 text-[var(--color-brown-500)] hover:bg-[var(--color-primary-100)] hover:text-[var(--color-brown-500)]"
+                                                    >
+                                                        <RotateCcw className="h-4 w-4" />
+                                                        다시 풀기
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        onClick={() => setDeleteTargetId(bookmark.id)}
+                                                        className="h-9 rounded-2xl px-3 text-[var(--color-text-secondary)] hover:bg-[#fff0f0] hover:text-[var(--color-error)]"
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                        삭제
+                                                    </Button>
+                                                </div>
                                             </div>
 
                                             <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
@@ -256,18 +339,7 @@ export default function SpeechBookmarkPageClient() {
                                                 </div>
 
                                                 {bookmark.feedback.length > 0 ? (
-                                                    <div className="space-y-3">
-                                                        {bookmark.feedback.map((feedback, index) => (
-                                                            <div key={`${bookmark.id}-${feedback.type}-${index}`} className="rounded-xl bg-[var(--color-warning)]/10 p-3">
-                                                                <span className="mb-2 inline-flex rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[var(--color-brown-500)]">
-                                                                    {feedback.type}
-                                                                </span>
-                                                                <p className="font-pretendard text-sm leading-6 text-[var(--color-text-secondary)]">
-                                                                    {feedback.content}
-                                                                </p>
-                                                            </div>
-                                                        ))}
-                                                    </div>
+                                                    <BookmarkFeedbackList bookmarkId={bookmark.id} feedback={bookmark.feedback} />
                                                 ) : (
                                                     <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm leading-6 text-[var(--color-text-secondary)]">
                                                         저장된 피드백이 없어요.

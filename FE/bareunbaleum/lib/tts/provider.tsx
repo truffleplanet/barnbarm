@@ -4,11 +4,21 @@ import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode
 
 import { useSupertonicTTS } from "@/hooks/use-supertonic-tts";
 
+export interface TTSSpeakOptions {
+  /**
+   * Playback speed multiplier. 1.0 ≈ normal. Lower values slow speech down.
+   * Routed to Supertonic's ``speed`` param when available; ignored on the
+   * SpeechSynthesis fallback (browser API doesn't honor sub-second rate
+   * deltas reliably for ko-KR voices).
+   */
+  rate?: number;
+}
+
 interface TTSContextValue {
   // Speak text. Uses Supertonic if loaded; otherwise the browser's built-in
   // SpeechSynthesis as a zero-wait fallback while the model lazy-loads in the
   // background. The first call triggers Supertonic loading.
-  speak: (text: string) => Promise<void>;
+  speak: (text: string, options?: TTSSpeakOptions) => Promise<void>;
   stop: () => void;
   isLoading: boolean;
   isReady: boolean;
@@ -18,6 +28,8 @@ interface TTSContextValue {
   // Which backend produced the most recent utterance.
   lastBackend: "supertonic" | "speech-synthesis" | null;
   error: Error | null;
+  /** True iff the active backend honors ``rate``. Currently means Supertonic is ready. */
+  supportsRate: boolean;
 }
 
 const TTSContext = createContext<TTSContextValue | null>(null);
@@ -44,14 +56,19 @@ export function TTSProvider({ children }: { children: ReactNode }) {
   const loadStartedRef = useRef(false);
 
   const speak = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, options?: TTSSpeakOptions) => {
       const text = rawText.trim();
       if (!text) return;
 
       if (tts.status === "ready") {
         lastBackendRef.current = "supertonic";
         try {
-          await tts.speak(text);
+          // Supertonic interprets `speed` as a multiplier divided into per-token
+          // duration (see lib/tts/engine.ts). 1.05 is the engine default; we map
+          // a caller `rate` 1:1 to `speed`. Skip the key when undefined so the
+          // engine default still applies.
+          const synthOpts = options?.rate !== undefined ? { speed: options.rate } : undefined;
+          await tts.speak(text, synthOpts);
           return;
         } catch (e) {
           console.warn("[tts] supertonic speak failed, falling back to speechSynthesis:", e);
@@ -85,6 +102,10 @@ export function TTSProvider({ children }: { children: ReactNode }) {
       loadProgress: tts.status === "loading" ? tts.progress : null,
       lastBackend: lastBackendRef.current,
       error: tts.error,
+      // Supertonic exposes `speed`; the speechSynthesis fallback doesn't
+      // honor sub-second rate deltas reliably, so we only advertise support
+      // once Supertonic is loaded.
+      supportsRate: tts.status === "ready",
     }),
     [speak, stop, tts.status, tts.isSpeaking, tts.progress, tts.error],
   );

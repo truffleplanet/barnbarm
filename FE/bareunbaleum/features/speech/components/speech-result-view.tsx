@@ -1,13 +1,13 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SpeechGuidePanel } from "@/features/speech/components/speech-guide-panel";
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import { SpeechSelectionPanel } from "@/features/speech/components/speech-selection-panel";
-import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem, SpeechBookmarkItem } from "@/features/speech/types/pronunciation-result";
 
 interface SpeechResultViewProps {
     currentText: string;
@@ -20,12 +20,18 @@ interface SpeechResultViewProps {
     evaluationStatusText: string;
     evaluationError: string;
     pronunciationResults: PronunciationResultItem[];
+    pronunciationDrills: DrillPair[];
     recordingState: "idle" | "recording" | "review" | "complete";
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
     recordedFileLabel: string;
     recordingElapsedMs: number;
     recordingError: string;
+    /**
+     * P2.11 — 오답노트 "다시 풀기" 진입 시 채워진다. 결과 화면 상단 배너에
+     * 이전 사용자 발음을 보여줘 학습 루프를 닫는다. null이면 일반 검색.
+     */
+    retryBookmark?: SpeechBookmarkItem | null;
     searchTextRef: RefObject<HTMLParagraphElement | null>;
     onBack: () => void;
     onTextSelect: () => void;
@@ -48,12 +54,14 @@ export function SpeechResultView({
     evaluationStatusText,
     evaluationError,
     pronunciationResults,
+    pronunciationDrills,
     recordingState,
     recordedAudioUrl,
     recordedDurationMs,
     recordedFileLabel,
     recordingElapsedMs,
     recordingError,
+    retryBookmark,
     searchTextRef,
     onBack,
     onTextSelect,
@@ -72,6 +80,31 @@ export function SpeechResultView({
                 </Button>
                 <span className="text-sm text-[var(--color-text-secondary)]">검색 결과와 발음 분석 가이드</span>
             </div>
+
+            {/* P2.11 — 오답노트에서 "다시 풀기"로 진입했을 때만 노출되는 미니 배너.
+                이전 발음을 함께 보여 학습 맥락을 유지한다. */}
+            {retryBookmark && (
+                <div className="rounded-2xl border border-[var(--color-brown-300)] bg-[var(--color-primary-100)] p-4 shadow-[0_4px_12px_rgba(91,58,41,0.04)]">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-2">
+                            <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-brown-500)]" />
+                            <div className="space-y-0.5">
+                                <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+                                    북마크 #{retryBookmark.id} 다시 풀기 중
+                                </p>
+                                {retryBookmark.userPronunciation && (
+                                    <p className="font-pretendard text-xs text-[var(--color-text-secondary)]">
+                                        이전 발음:&nbsp;
+                                        <span className="font-semibold text-[var(--color-error)]">
+                                            {retryBookmark.userPronunciation}
+                                        </span>
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <SpeechSelectionPanel
                 currentText={currentText}
@@ -93,11 +126,13 @@ export function SpeechResultView({
                     evaluationStatusText={evaluationStatusText}
                     evaluationError={evaluationError}
                     pronunciationResults={pronunciationResults}
+                    pronunciationDrills={pronunciationDrills}
                     recordedAudioUrl={recordedAudioUrl}
                     recordedDurationMs={recordedDurationMs}
                     recordedFileLabel={recordedFileLabel}
                     recordingElapsedMs={recordingElapsedMs}
                     recordingError={recordingError}
+                    retryBookmark={retryBookmark}
                     onRecord={onRecord}
                     onConfirmRecording={onConfirmRecording}
                     onRetryRecording={onRetryRecording}

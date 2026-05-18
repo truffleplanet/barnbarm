@@ -17,6 +17,7 @@ export const USER_ENDPOINTS = {
     me: v1("/users"), // GET(조회), PATCH(수정)
     attendances: v1("/users/attendances"),
     images: v1("/users/images"),
+    analytics: v1("/users/analytics"),
 } as const;
 
 // 스피치 관련 엔드포인트

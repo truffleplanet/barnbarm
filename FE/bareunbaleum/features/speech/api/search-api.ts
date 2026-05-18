@@ -3,6 +3,7 @@ import { SPEECH_ENDPOINTS } from "@/lib/api/endpoints";
 import type { ApiResponse } from "@/lib/api/types";
 import type {
     PronunciationAnalysisResponse,
+    PronunciationResultItem,
     SpeechBookmarkItem,
     SpeechBookmarkRequest,
     SpeechRecordCompletedResult,
@@ -40,11 +41,43 @@ export async function getSpeechBookmarks() {
     return api.get<ApiResponse<SpeechBookmarkItem[]>>(SPEECH_ENDPOINTS.bookmarks);
 }
 
+/**
+ * Fetch a single bookmark snapshot by id. BE 단에는 별도 단건 엔드포인트가
+ * 없어 리스트를 한 번 받아 client-side find로 채운다. "다시 풀기" 진입
+ * 시점에 sessionStorage 캐시가 miss 했을 때 폴백으로 사용된다. 캐시가
+ * hit 했다면 ``getBookmarkRetrySnapshot(id)`` 로 끝나므로 이 함수는 호출되지
+ * 않는다.
+ */
+export async function getSpeechBookmark(bookmarkId: number): Promise<SpeechBookmarkItem | null> {
+    const response = await getSpeechBookmarks();
+    return response.result.find((item) => item.id === bookmarkId) ?? null;
+}
+
 export async function deleteSpeechBookmark(bookmarkId: number) {
     return api.delete<void>(`${SPEECH_ENDPOINTS.bookmarks}/${bookmarkId}`);
 }
 
-function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult {
+/**
+ * P2.11 — 기존 북마크에 retry 시도를 기록한다.
+ * 응답의 `previousUserPronunciation`/`attemptCount`/`lastAttemptedAt`을 활용해 비교 뷰를 그릴 수 있다.
+ */
+export async function recordBookmarkRetryAttempt(
+    bookmarkId: number,
+    body: SpeechBookmarkRequest,
+): Promise<SpeechBookmarkItem> {
+    const { original: _original, standardPronunciation: _standard, ...payload } = body;
+    return api.patch<SpeechBookmarkItem, typeof payload>(
+        `${SPEECH_ENDPOINTS.bookmarks}/${bookmarkId}/attempt`,
+        payload,
+    );
+}
+
+function isCompletedResult(result: SpeechRecordResult): result is SpeechRecordCompletedResult | PronunciationResultItem[] {
+    // New wire: { wordResults, drills? }
+    if (typeof result === "object" && result !== null && !Array.isArray(result) && "wordResults" in result) {
+        return true;
+    }
+    // Legacy wire: plain PronunciationResultItem[]
     return Array.isArray(result);
 }
 
@@ -65,9 +98,9 @@ export async function pollSpeechRecord(
     options?: {
         intervalMs?: number;
         timeoutMs?: number;
-        onProgress?: (status: string, meta: { elapsedMs: number; iteration: number }) => void;
+        onProgress?: (status: string, meta?: { elapsedMs: number; iteration: number }) => void;
     },
-) {
+): Promise<SpeechRecordCompletedResult> {
     const intervalMs = options?.intervalMs ?? 1500;
     const timeoutMs = options?.timeoutMs ?? 30000;
     const startedAt = Date.now();
@@ -81,7 +114,11 @@ export async function pollSpeechRecord(
         iteration += 1;
 
         if (isCompletedResult(result)) {
-            return result;
+            // Normalize to SpeechRecordCompletedResult regardless of legacy/new wire shape.
+            if (Array.isArray(result)) {
+                return { wordResults: result as PronunciationResultItem[] };
+            }
+            return result as SpeechRecordCompletedResult;
         }
 
         if (!isPendingStatus(result)) {
