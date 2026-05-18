@@ -88,17 +88,51 @@ build_feedback(errors, input_text, surface_policy="l1_only")
 | ASR posterior | `diagnosis` per-op | < 0.55 → suppress (sub/ins만) | native audit, 0.50도 FP 살아남음 |
 | GOP ratio | `confidence.compute_substitution_gop` | canonical/realized ≥ 0.75 → suppress (sub만) | native audit, 0.60→0.75 |
 | Reading gate | `reading_performance.detect_reading_performance` | mumble logprob −0.7 / char edit rate 40% | 53% → 3.3% (char-level 전환 후) |
-| Surface policy | `bareun_feedback.builder._should_surface` | `l1_only` (default), `l1_plus_process`, `all` | native FP 52% → 14% |
+| Surface policy | `bareun_feedback.builder._should_surface` | `l1_only` (**현재 production default**), `l1_plus_process`, `all` | B-2 L1 sweep 2026-05-19 |
 
 ### 5-2. Surface policy 결정 로직
 
 ```
-l1_only          (default) : L1 시그니처가 붙은 error만 surface
-l1_plus_process            : 위 + PhonologicalProcess가 붙은 error
-all              (debug)   : 모든 error (generic substitution 포함)
+l1_only          (production default) : L1 시그니처가 붙은 error만 surface
+l1_plus_process  (이전 default)        : 위 + PhonologicalProcess가 붙은 error
+all              (debug)              : 모든 error (generic substitution 포함)
 ```
 
 UI는 raw `UtteranceDiagnosis`를 별도로 가져갈 수 있다 — surface 정책은 메시지/하이라이트/drill에만 적용됨. dev/QA 도구는 `all`로 호출.
+
+### 5-3. Production surface_policy 이력
+
+| 날짜 | 변경 내용 | 근거 |
+|---|---|---|
+| WS1 | `l1_only` → `l1_plus_process` | L1 매처 recall 14% — process 없이 표면화 불가 |
+| B-2 (2026-05-19) | `l1_plus_process` → `l1_only` | VI/ZH/JA 매처 recall 71–79%로 상승; l1_plus_process 하에서 over-surface 55–62%, l1_only로 37–45%로 감소. 침묵율 6–9% 허용. |
+
+**현재 production 값**: `SURFACE_POLICY=l1_only` (BE/speech-worker 환경변수)
+
+**환경변수로 즉시 전환 가능**:
+```bash
+# 이전 behaviour 복원 (hotfix 시)
+SURFACE_POLICY=l1_plus_process
+
+# 현재 production
+SURFACE_POLICY=l1_only
+
+# QA/audit 전수 노출
+SURFACE_POLICY=all
+```
+
+**모니터링 지표** (production 전환 후 72h):
+- `bareun_worker_phase_duration_seconds{phase="feedback"}` — 피드백 단계 지연 이상 없는지
+- application log `pipeline.phase done phase=feedback feedbackCount=N` — feedbackCount 분포 확인
+  - 전환 전: avg 4.0–4.5 / 전환 후: avg 2.2–2.7 기대
+- bookmark 저장 비율 (core-service): 학습자가 저장을 더 많이 한다면 메시지 품질 향상 신호
+- 침묵율 (feedbackCount=0 비율): 6–9% 이내 유지되는지 확인. 10% 초과 시 매처 coverage 재점검
+
+**A/B test 가능성**:
+`SURFACE_POLICY` env var는 단일 서비스 레벨에서만 작동. 코호트 분리(L1별 다른 policy)를
+원하면 `l1-threshold-sweep.md §8-3` 패턴으로 request-level 분기 추가 필요.
+
+참고: `AI/docs/l1-threshold-sweep.md §2, §9` — B-2 sweep 수치 원본.
 
 ### 5-3. Reading-performance 게이트 (Part 0)
 
@@ -210,9 +244,43 @@ Stage 3 balanced가 ceiling 후보지만, 만약 학습자 데이터에서 코�
 - 코드 변경 없음 — Hydra config `model=...`만 바꾸면 됨
 - 단, V100 32GB로 1b 학습은 batch=4 + grad_accum 권장
 
-### P6. faster-whisper 의존성 결정
+### P6. faster-whisper 의존성 결정 ✅ (해결됨)
 
-현재 reading gate는 외부 word-level 결과만 받는 구조 — Whisper 자체는 demo extra에만 들어가 있다. Production에서 reading gate를 켜려면 `bareun-feedback` 혹은 ai-service에 `faster-whisper`를 정식 의존성으로 추가해야 한다. 분량(~1.5GB CTranslate2 모델 + RAM) 영향 검토 필요.
+`BE/speech-worker`에 optional extra `[reading-gate]`로 추가 완료. 분리된 extra로
+메인 이미지에 영향 없이 선택 활성화 가능.
+
+```bash
+# reading-gate 활성화 설치
+pip install "speech-worker[reading-gate]"
+
+# 환경변수로 on/off 토글 (기본 off)
+READING_GATE_ENABLED=true          # 활성
+READING_GATE_WHISPER_MODEL=tiny    # "tiny"(default) or "small"
+READING_GATE_WHISPER_BEAM_SIZE=1   # greedy(1) 권장, 5=faster-whisper default
+```
+
+**모델 크기 및 latency:**
+| 모델   | 크기   | 5s 발화 CPU latency |
+|--------|--------|---------------------|
+| tiny   | ~150MB | ~1–2s               |
+| small  | ~500MB | ~3–5s               |
+
+**Docker 이미지 pre-cache 권장:**
+```dockerfile
+RUN python -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu')"
+```
+
+**graceful fallback:** faster-whisper 미설치 또는 모델 로드 실패 시 게이트 자동 비활성.
+pipeline은 정상 진행 — 운영 중 silent failure 없음. 로그:
+`reading_gate: faster-whisper not installed — gate disabled`
+
+**notice type 분기:**
+- `MUMBLING` / `RESTART` / `FILLER` → `type="reading_performance"` (acoustic/disfluency)
+- `SUBSTITUTION_LEXICAL` / `OMISSION_LEXICAL` / `INSERTION_LEXICAL` → `type="audio_off_script"` (wrong script)
+
+adapter-side 보완 heuristic (faster-whisper 없을 때도 동작):
+K-SAMPA→한글 재구성 텍스트(`recognized_text`)와 원문(`input_text`) 사이의
+char-level edit rate > 0.70 또는 길이 비율 < 0.50이면 `audio_off_script` emit.
 
 ---
 

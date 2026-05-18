@@ -16,6 +16,7 @@ singleton automatically.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from pathlib import Path
 
@@ -40,6 +41,27 @@ def _resolve_device(name: str) -> str:
         return "cpu"
 
 
+def _load_recognizer(
+    checkpoint: Path,
+    vocab_path: Path,
+    device: str,
+    lm_path: Path | None,
+):
+    """Blocking load — runs in a thread executor so the event loop stays free.
+
+    Isolated as a named function so the executor can pickle it safely and
+    the lambda closure doesn't capture a mutable outer scope.
+    """
+    from bareun_asr import PhonemeRecognizer
+
+    return PhonemeRecognizer.from_checkpoint(
+        checkpoint_dir=checkpoint,
+        vocab_path=vocab_path,
+        device=device,
+        lm_path=lm_path,
+    )
+
+
 async def get_recognizer():
     """Return (recognizer, vocab) — loading on first call."""
     global _recognizer, _vocab
@@ -49,8 +71,6 @@ async def get_recognizer():
     async with _load_lock:
         if _recognizer is not None:
             return _recognizer, _vocab
-
-        from bareun_asr import PhonemeRecognizer
 
         device = _resolve_device(settings.model_device)
         checkpoint = Path(settings.model_checkpoint_dir)
@@ -63,26 +83,38 @@ async def get_recognizer():
         if not vocab_path.exists():
             raise FileNotFoundError(f"MODEL_VOCAB_PATH does not exist: {vocab_path}")
 
+        lm_path = settings.decoder_lm_path  # Path | None
+        if lm_path is not None and not lm_path.exists():
+            logger.warning(
+                "decoder_lm_path configured but file missing — falling back to greedy",
+                extra={
+                    "lm_path": str(lm_path),
+                    "action": "fallback_greedy",
+                },
+            )
+            lm_path = None
+
         logger.info(
-            "Loading PhonemeRecognizer checkpoint=%s vocab=%s device=%s",
+            "Loading PhonemeRecognizer checkpoint=%s vocab=%s device=%s lm=%s",
             checkpoint,
             vocab_path,
             device,
+            str(lm_path) if lm_path else "none",
         )
         # Loading is blocking I/O + torch init. Push it off the event loop
         # so the FastAPI health endpoint stays responsive during startup.
         loop = asyncio.get_running_loop()
         rec = await loop.run_in_executor(
             None,
-            lambda: PhonemeRecognizer.from_checkpoint(
-                checkpoint_dir=checkpoint,
-                vocab_path=vocab_path,
-                device=device,
-            ),
+            functools.partial(_load_recognizer, checkpoint, vocab_path, device, lm_path),
         )
         _recognizer = rec
         _vocab = rec.vocab
-        logger.info("PhonemeRecognizer ready (sample_rate=%d)", rec.sample_rate)
+        logger.info(
+            "PhonemeRecognizer ready (sample_rate=%d, lm_loaded=%s)",
+            rec.sample_rate,
+            rec.lm is not None,
+        )
 
         # 모델 로드 완료 → gauge 1로 설정
         from app.core.pipeline import _worker_model_loaded

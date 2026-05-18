@@ -25,6 +25,15 @@ dev = [
     "pytest>=8.4.0",
     "pytest-asyncio>=0.24.0",
 ]
+# reading-gate extra: activate with `pip install speech-worker[reading-gate]`
+# or by setting READING_GATE_ENABLED=true and ensuring faster-whisper is present.
+# Model files (~150 MB for "tiny") are downloaded on first use to the
+# HuggingFace cache directory.  For production images, pre-cache them during
+# the Docker build:
+#   RUN python -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu')"
+reading-gate = [
+    "faster-whisper>=1.0.0",
+]
 
 [tool.uv.sources]
 bareun-common = { path = "../../AI/packages/common", editable = true }
