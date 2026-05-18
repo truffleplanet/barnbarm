@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import io
 import logging
 import time
@@ -30,7 +31,7 @@ import time
 import numpy as np
 from prometheus_client import Counter, Gauge, Histogram
 
-from app.adapters.feedback_adapter import to_word_results
+from app.adapters.feedback_adapter import to_drill_pairs, to_word_results
 from app.common.logging import get_logger
 from app.config.settings import settings
 from app.core.models import (
@@ -75,6 +76,14 @@ _worker_model_loaded = Gauge(
 _worker_model_loaded.labels(model="wav2vec").set(0)
 _worker_model_loaded.labels(model="whisper").set(0)
 _worker_model_loaded.labels(model="forced_align").set(0)
+# surface_policy 별 완료 utterance 수 — policy 전환 시 어떤 policy로 처리됐는지 추적
+# label: surface_policy ∈ {l1_only, l1_plus_process, all}
+# cardinality: 3 (enum 수준으로 고정)
+_worker_utterances_total = Counter(
+    "bareun_worker_utterances_total",
+    "Total utterances processed, labelled by the active surface_policy.",
+    labelnames=("surface_policy",),
+)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -139,6 +148,7 @@ def _phoneme_results_per_word(
                 l1Signature=(
                     err.tags.l1_signature.value if err.tags.l1_signature else None
                 ),
+                posterior=err.asr_posterior,
             )
         )
     return buckets
@@ -263,6 +273,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     rec, vocab = await get_recognizer()
 
     # Lazy imports keep the recognizer-less paths (unit tests) light.
+    from bareun_asr import TranscribeOptions
     from bareun_feedback import attach_l1_signatures, build_feedback
     from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
@@ -291,15 +302,92 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         },
     )
 
-    # ── ASR 단계 ────────────────────────────────────────────────────────────
+    # ── Audio decode (공통) ─────────────────────────────────────────────────
     audio, sr = _decode_audio(req.audio, target_sr=rec.sample_rate)
+
+    # ── Reading gate (optional, READING_GATE_ENABLED=true 시 활성) ────────────
+    # Part 0: faster-whisper word-level로 발화 자체가 분석 가능한지 사전 판정.
+    # - mumble / 속삭임 → reading_performance notice 즉시 반환
+    # - 원문과 크게 다른 발화 → audio_off_script notice 즉시 반환
+    # - 정상 발화 or gate 비활성 → None, 이후 wav2vec2 ASR 진행
+    # Graceful fallback: faster-whisper 로드 실패 시 None 반환, pipeline 정상 진행.
+    t_gate_start = time.perf_counter()
+    _gate_loop = asyncio.get_running_loop()
+    from app.core.reading_gate import run_reading_gate
+    gate_notice_type: str | None = await _gate_loop.run_in_executor(
+        None,
+        lambda: run_reading_gate(audio, sr, req.inputText),
+    )
+    gate_ms = round((time.perf_counter() - t_gate_start) * 1000.0)
+    if gate_notice_type is not None:
+        # Gate fired — short-circuit phoneme diagnosis.
+        _worker_skipped_total.labels(reason=f"gate:{gate_notice_type}").inc()
+        logger.info(
+            "pipeline.reading_gate fired",
+            extra={
+                "noticeType": gate_notice_type,
+                "gateMs": gate_ms,
+            },
+        )
+        from app.adapters.labels import (
+            AUDIO_OFF_SCRIPT_CONTENT,
+            READING_PERF_DEFAULT_CONTENT,
+        )
+        from app.core.models import ReadingPerformanceNotice
+
+        msg = (
+            AUDIO_OFF_SCRIPT_CONTENT
+            if gate_notice_type == "audio_off_script"
+            else READING_PERF_DEFAULT_CONTENT
+        )
+        notice = ReadingPerformanceNotice(type=gate_notice_type, message=msg)
+        word_tokens = req.inputText.split()
+        gate_word_results = [
+            WordPronunciationResult(
+                original=tok,
+                standardPronunciation="",
+                userPronunciation="",
+                isCorrect=False,
+                feedback=[],
+                phonemeResults=None,
+                notice=notice if i == 0 else None,
+            )
+            for i, tok in enumerate(word_tokens)
+        ]
+        total_ms = round((time.perf_counter() - total_start) * 1000.0)
+        logger.info(
+            "pipeline.done (gate short-circuit)",
+            extra={
+                "totalElapsedMs": total_ms,
+                "noticeType": gate_notice_type,
+                "wordCount": len(gate_word_results),
+            },
+        )
+        return SpeechResponse(jobId=req.jobId, wordResults=gate_word_results)
+
+    # ── ASR 단계 ────────────────────────────────────────────────────────────
+    # Decoder selection: "auto" uses beam+lm when LM is loaded (diagnosis paths).
+    # "greedy" forces greedy regardless of LM presence.
+    _use_beam_lm = (
+        settings.decoder_mode == "auto"
+        and rec.lm is not None
+    )
+    _decoder_name = "beam+lm" if _use_beam_lm else "greedy"
+    _asr_options = (
+        TranscribeOptions(decoder="beam+lm", lm_alpha=0.3)
+        if _use_beam_lm
+        else None
+    )
     t_asr_start = time.perf_counter()
     try:
         # ASR is CPU/GPU-bound; push off the loop so concurrent Kafka messages
         # can interleave (loading is already executor'd in get_recognizer).
         loop = asyncio.get_running_loop()
         asr_out = await loop.run_in_executor(
-            None, lambda: rec.transcribe_full(audio, sample_rate=sr)
+            None,
+            functools.partial(
+                rec.transcribe_full, audio, sample_rate=sr, options=_asr_options
+            ),
         )
     except Exception as exc:
         _worker_errors_total.labels(phase="asr", error_type=type(exc).__name__).inc()
@@ -315,6 +403,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "elapsedMs": phase_breakdown["asr"],
             "audioSamples": int(audio.shape[0]),
             "phonemeTokenCount": len(asr_out.result.phoneme_tokens),
+            "decoder": _decoder_name,
         },
     )
 
@@ -392,6 +481,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             surface_policy=settings.surface_policy,
             skipped_reason=diag.skipped_reason,
         )
+        drill_pairs = to_drill_pairs(feedback)
     except Exception as exc:
         _worker_errors_total.labels(phase="feedback", error_type=type(exc).__name__).inc()
         raise
@@ -420,6 +510,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         for err in enriched
         if _should_surface(err, settings.surface_policy)
     ]
+    phase_start = time.perf_counter()
     if not diag.skipped_reason:
         word_results = _attach_diagnosis_to_word_results(
             word_results=word_results,
@@ -445,7 +536,15 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "phaseBreakdown": phase_breakdown,
             "wordCount": len(word_results),
             "skippedReason": diag.skipped_reason,
+            "decoder": _decoder_name,
         },
     )
+    # Track which surface_policy processed this utterance so policy transitions
+    # are visible in dashboards without log-scraping.
+    _worker_utterances_total.labels(surface_policy=settings.surface_policy).inc()
 
-    return SpeechResponse(jobId=req.jobId, wordResults=word_results)
+    return SpeechResponse(
+        jobId=req.jobId,
+        wordResults=word_results,
+        drills=drill_pairs if drill_pairs else None,
+    )

@@ -63,6 +63,17 @@ L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
     L1Signature.VI_DIPHTHONG_SIMPLIFICATION: "이중모음 활음",
     L1Signature.VI_SIBILANT_FRICATIVE_FAILURE: "ㅅ 발음",
     L1Signature.VI_VOWEL_QUALITY_LAX: "모음 또렷이",
+    L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT: "어두 평음 강화",
+    # Cycle-2 expansion — VI
+    L1Signature.VI_VOWEL_HEIGHT_MERGER: "모음 높이 구분",
+    # Cycle-3 expansion — ZH / JA
+    L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT: "어두 평음 강화",
+    L1Signature.ZH_VOWEL_HEIGHT_MERGER: "모음 높이 구분",
+    L1Signature.JA_CODA_NASAL_OMISSION: "종성 비음 탈락",
+    # Cycle-4 expansion — ZH / JA
+    L1Signature.ZH_GLIDE_DROP: "이중모음 활음",
+    L1Signature.JA_CODA_NASAL_FRONTING: "종성 ㄴ·ㅇ 구분",
+    L1Signature.JA_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
 }
 
 
@@ -102,6 +113,33 @@ DOMAIN_LABELS: dict[ErrorDomain, str] = {
 
 READING_PERF_LABEL = "읽기 오류"
 READING_PERF_DEFAULT_CONTENT = "발음이 잘 들리지 않거나 또렷하지 않아요. 한 번 더 또박또박 읽어볼까요?"
+
+# audio_off_script — learner read something very different from the target text.
+# FE branches on type=="audio_off_script" to show a re-read prompt.
+# See FE: speech-pronunciation-result-detail-dialog.tsx:99-109
+AUDIO_OFF_SCRIPT_CONTENT = "녹음 내용이 원문과 크게 달라요. 원문을 소리 내어 읽은 후 다시 시도해 보세요."
+
+# Thresholds for the adapter-side audio_off_script heuristic.
+# Applied to char-level edit distance between recognized_text and input_text
+# (whitespace stripped on both sides).  Two independent signals; either fires:
+#   1. char_edit_rate > OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD — mostly different text
+#   2. len(recognized_chars) / len(canonical_chars) < OFF_SCRIPT_LENGTH_RATIO_MIN
+#      — recognized text is less than 50% the length of the canonical
+#
+# Rationale:
+#   - 0.70 edit-rate threshold: learners with heavy disfluency naturally produce
+#     10-30% edits even on correct attempts; 0.70 targets genuine wrong-script
+#     cases (completely different 어절, trailing unrelated words, etc.).
+#   - 0.50 length ratio: a recognized text shorter than 50% of canonical almost
+#     certainly means the learner stopped mid-sentence or spoke something else
+#     entirely.  The reading_performance.py gate fires OMISSION_LEXICAL at 0.60,
+#     but that gate runs on faster-whisper word-level; the adapter heuristic
+#     here runs on K-SAMPA→한글 reconstruction, which may over- or under-count
+#     chars; a slightly tighter 0.50 keeps false-positives low.
+#
+# These constants are exposed so tests can import them directly.
+OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD: float = 0.70
+OFF_SCRIPT_LENGTH_RATIO_MIN: float = 0.50
 
 
 def resolve_type_label(tags) -> str:

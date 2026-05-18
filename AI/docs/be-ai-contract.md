@@ -151,11 +151,25 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 - **현재(이 컨트랙트)**: 어댑터는 highlights를 단어 어떤 글자 단위로 매핑하지 않고, `isCorrect=false`로 표시되는 word 자체가 시각적 highlight 역할을 한다.
 - **후속 확장 여지**: word-level 응답에 `wordResults[].highlight: {char_start, char_end} | null` 필드 추가 가능. 이 컨트랙트 버전에서는 미포함.
 
-### drills (DrillPair)
+### drills (DrillPair) — ✅ 활성화 (drill-activation 브랜치)
 
 - 후속 연습 단어 리스트는 word 단위로 1:1 매핑이 어색 (한 단어에 drill이 여러 개일 수도, 없을 수도).
-- **현재(이 컨트랙트)**: drills는 응답에 포함하지 않는다. FE는 mock과 동일하게 `{type, content}`만 처리한다.
-- **후속 확장 여지**: utterance-level `response.drills: [{canonical, realized, example_words}]` 필드를 wordResults 옆에 형제로 추가 가능. 후속 브랜치에서 FE의 "다음에 연습할 단어" UI 도입 시 결정.
+- **현재(이 컨트랙트, 활성화됨)**: utterance-level `response.drills` 필드를 `wordResults` 옆에 형제로 추가. FE dialog에서 "이런 단어도 연습해 보세요" 섹션으로 노출하며, 각 단어를 클릭하면 `/speech?q=<word>`로 라우팅된다.
+- **wire shape**:
+  ```json
+  {
+    "jobId": "...",
+    "wordResults": [...],
+    "drills": [
+      { "canonical": "ll", "realized": "nn", "exampleWords": ["달·난", "물·문"] },
+      { "canonical": "k0", "realized": "ng", "exampleWords": ["국·궁"] }
+    ]
+  }
+  ```
+- **dedupe 규칙**: `(canonical, realized)` 키가 동일한 DrillPair는 하나로 병합, exampleWords 내 중복 단어도 제거.
+- **정렬 기준**: exampleWords 수 내림차순 (더 많은 연습 예시를 가진 contrast가 위).
+- **빈 exampleWords**: drop — FE에서 클릭할 것이 없는 drill은 전달하지 않음.
+- **레거시 호환**: drills 필드는 optional(`None` / absent). drills가 없는 legacy 응답도 FE 깨지지 않음.
 
 ### reading_performance gate
 
@@ -170,7 +184,7 @@ Generic 폴백(`(Domain, Form)` 만 매칭된 경우):
 |---|---|---|
 | `wordResults[].severity: "info" \| "warn" \| "error"` | FeedbackMessage.severity 정보 전달 | FE 디자인 토큰 정의 필요 |
 | `wordResults[].l1Signature: string \| null` | 어떤 L1 시그니처가 발화됐는지 raw enum value 노출 | 통계/분석용; 사용자에게는 노출 안 함 |
-| `response.drills: DrillPair[]` | 연습 단어 리스트 | FE UI 신설 필요 |
+| `response.drills: DrillPair[]` | 연습 단어 리스트 | ✅ 활성화 (drill-activation 브랜치) |
 | `wordResults[].highlight: {char_start, char_end} \| null` | 단어 내 글자 단위 강조 | input_text 좌표 vs word 좌표 변환 |
 
 **규칙**: 새 필드는 모두 optional로 추가. 기존 필드는 절대 제거/리네임하지 않는다 (FE/core-service 무수정 보장).
@@ -215,6 +229,7 @@ class PhonemeResult(BaseModel):
     syllableIndex: int          # 0-based, 단어 내 음절 인덱스
     errorForm: str | None       # ErrorForm.value
     l1Signature: str | None     # L1Signature.value
+    posterior: float | None     # (P1.8) ASR posterior — see §7
 ```
 
 ```
@@ -246,6 +261,63 @@ feedback_adapter (WS1) when diagnosis.skipped_reason is not None
 
 위치: `AI/packages/scoring/src/bareun_scoring/diagnosis.py`. WS0에서 시그니처 잠금, 본문은 `NotImplementedError`. WS1이 `UtteranceDiagnosis → ScoringResult` 투영을 구현하여 wire-shape `ScoringResult`를 실제로 채움.
 
+### 6. `response.drills: DrillPairResponse[] | null` (drill-activation 브랜치)
+
+utterance-level 연습 단어 세트. `wordResults` 옆에 형제 키로 위치.
+
+```python
+class DrillPairResponse(BaseModel):
+    canonical: str        # target phoneme / jamo
+    realized: str         # erroneous realization
+    exampleWords: list[str]  # camelCase wire; minimal-pair words
+```
+
+```
+bareun_feedback.builder.build_feedback (AI)
+    └─ FeedbackResult.drills: list[DrillPair]
+        └─ feedback_adapter.to_drill_pairs (BE/speech-worker)
+            └─ dedupe by (canonical, realized) + sort by len(exampleWords)
+                └─ SpeechResponse.drills: list[DrillPairResponse] | None
+                    └─ Kafka → ai-service consumer (passthrough, no transform)
+                        └─ GET /speech/records/{job_id} → { wordResults, drills }
+                            └─ FE normalizeAnalyzeResult extracts drills
+                                └─ PronunciationResultDetailDialog DrillSection
+                                    └─ click → /speech?q=<word> router push
+```
+
+### 7. `PhonemeResult.posterior: float | None` (P1.8)
+
+ASR 모델이 realized phoneme 토큰을 emit할 때의 확률(0.0–1.0). `DiagnosedError.asr_posterior`를 직접 surface.
+
+```python
+# speech-worker feedback_adapter._build_phoneme_results + pipeline._phoneme_results_per_word
+PhonemeResult(
+    ...
+    posterior=err.asr_posterior,   # DiagnosedError.asr_posterior
+)
+```
+
+**의미**:
+- 높을수록 ASR 모델이 확신. `>= 0.55` → 진단 신뢰 가능.
+- `< 0.55` → ASR 자체가 이 token 분류에 낮은 확신; FE는 "확신 낮음" 칩 렌더.
+- `None` → omission(realized phoneme 없음) 또는 posterior 계산 skip.
+
+**FE 동작**: `PhonemeResult.posterior !== null && posterior < 0.55` → "확신 낮음" 칩 렌더 (FE에서 optional로 처리).
+
+**wire 예시**:
+```json
+{
+  "phonemeResults": [
+    { "canonical": "ll", "realized": null,  "isCorrect": false, "syllableIndex": 0, "errorForm": "OMISSION",     "l1Signature": "VI_CODA_LIQUID_LOSS", "posterior": null },
+    { "canonical": "k0", "realized": "ng",  "isCorrect": false, "syllableIndex": 1, "errorForm": "SUBSTITUTION", "l1Signature": null,                  "posterior": 0.42 }
+  ]
+}
+```
+
+**레거시 호환**: optional(`None` default). 기존 소비자가 필드를 모르더라도 안전.
+
+---
+
 ### 명세 적용 파일
 
 | 영역 | 파일 |
@@ -253,10 +325,14 @@ feedback_adapter (WS1) when diagnosis.skipped_reason is not None
 | AI 공통 스키마 | `AI/packages/common/src/bareun_common/schemas.py` |
 | AI scoring 어댑터 (stub) | `AI/packages/scoring/src/bareun_scoring/diagnosis.py` |
 | BE speech-worker 응답 모델 | `BE/speech-worker/app/core/models.py` |
+| BE speech-worker drill 추출 | `BE/speech-worker/app/adapters/feedback_adapter.py` (`to_drill_pairs`) |
+| BE speech-worker 파이프라인 | `BE/speech-worker/app/core/pipeline.py` |
 | BE ai-service 응답 모델 (동기화) | `BE/ai-service/app/models/speech.py` |
+| BE ai-service Kafka consumer | `BE/ai-service/app/kafka/consumer.py` |
+| BE ai-service speech router | `BE/ai-service/app/api/routes/speech_router.py` |
 | FE TS 타입 | `FE/bareunbaleum/features/speech/types/pronunciation-result.ts` |
 
-**호환성**: 모든 신규 필드가 default(`None` / `""`) optional. 기존 wordResults JSON 페이로드를 새 Pydantic 모델로 역직렬화해도 깨지지 않음 — `phonemeResults`, `notice`, `recognizedText` 모두 누락 시 자동으로 빈/None.
+**호환성**: 모든 신규 필드가 default(`None` / `""`) optional. 기존 wordResults JSON 페이로드를 새 Pydantic 모델로 역직렬화해도 깨지지 않음 — `phonemeResults`, `notice`, `recognizedText`, `posterior` 모두 누락 시 자동으로 빈/None.
 
 ---
 

@@ -242,4 +242,9 @@ async def get_record(job_id: str) -> SuccessResponse[Any]:
     _speech_get_duration.labels(phase="serialize").observe(t_serialize - t_augment)
     _speech_get_duration.labels(phase="total").observe(t_serialize - t0)
 
-    return ApiResponse.ok(word_results)
+    # drills: passthrough from speech-worker payload stored in Redis.
+    # None/absent when speech-worker did not produce drills (legacy jobs,
+    # skipped utterances, or jobs with no diagnosed contrasts).
+    drills = job.get("drills")
+
+    return ApiResponse.ok({"wordResults": word_results, "drills": drills})
