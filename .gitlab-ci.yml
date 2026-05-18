@@ -1,0 +1,176 @@
+# .gitlab-ci.yml
+#
+# GitLab CI/CD 파이프라인 — lint + test 게이트
+#
+# 이 파일은 Jenkinsfile(build/deploy)과 별도로 동작합니다.
+# lint/test는 GitLab CI에서, build/deploy는 Jenkins에서 처리합니다.
+#
+# stages:
+#   lint  - 코드 스타일/동기화 검사 (빠른 피드백, GPU 불필요)
+#   test  - 단위/통합 테스트 (패키지별 격리 실행)
+
+stages:
+  - lint
+  - test
+
+# ===========================================================================
+# LINT STAGE
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# L1Signature 라벨 동기화 (6개 파일)
+# taxonomy.py를 source of truth로 삼아 5개 파일의 키 셋을 검증합니다.
+# 관련 파일 변경 시에만 트리거됩니다.
+# ---------------------------------------------------------------------------
+ai-l1-label-sync:
+  stage: lint
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - AI/packages/common/src/bareun_common/taxonomy.py
+        - AI/packages/feedback/src/bareun_feedback/l1_signatures.py
+        - AI/packages/feedback/src/bareun_feedback/templates.py
+        - AI/scripts/check_l1_label_sync.py
+        - BE/speech-worker/app/adapters/labels.py
+        - BE/conversation-worker/app/core/weaknesses.py
+        - BE/core-service/src/main/kotlin/com/barnbarm/coreservice/domain/user/util/L1SignatureLabels.kt
+  before_script:
+    - pip install --quiet uv
+    - cd AI && uv sync --frozen
+  script:
+    - uv run python scripts/check_l1_label_sync.py
+
+# ---------------------------------------------------------------------------
+# AI ruff lint (AI/ Python 코드 변경 시)
+# ---------------------------------------------------------------------------
+ai-ruff-lint:
+  stage: lint
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - AI/**/*.py
+        - AI/pyproject.toml
+  before_script:
+    - pip install --quiet uv
+    - cd AI && uv sync --frozen
+  script:
+    - uv run ruff check .
+
+# ---------------------------------------------------------------------------
+# FE ESLint (FE/ 코드 변경 시)
+# ---------------------------------------------------------------------------
+fe-eslint:
+  stage: lint
+  image: node:20-alpine
+  rules:
+    - changes:
+        - FE/bareunbaleum/**/*.ts
+        - FE/bareunbaleum/**/*.tsx
+        - FE/bareunbaleum/**/*.js
+        - FE/bareunbaleum/**/*.jsx
+        - FE/bareunbaleum/package.json
+  before_script:
+    - cd FE/bareunbaleum && npm ci --prefer-offline
+  script:
+    - npm run lint
+
+# ===========================================================================
+# TEST STAGE
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# AI 패키지 단위/통합 테스트
+# GPU 불필요 — cpu만으로 실행되는 단위 테스트만 포함합니다.
+# ---------------------------------------------------------------------------
+ai-tests:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - AI/**/*.py
+        - AI/pyproject.toml
+  before_script:
+    - pip install --quiet uv
+    - cd AI && uv sync --frozen
+  script:
+    # GPU 의존 테스트는 -m "not gpu" 로 제외
+    - uv run pytest packages/ scripts/tests/ -v -m "not gpu" --tb=short
+  allow_failure: false
+
+# ---------------------------------------------------------------------------
+# BE ai-service 테스트 (FastAPI)
+# ---------------------------------------------------------------------------
+be-ai-service-tests:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - BE/ai-service/**/*.py
+        - BE/ai-service/pyproject.toml
+  before_script:
+    - pip install --quiet uv
+    - cd BE/ai-service && uv sync --frozen
+  script:
+    - uv run pytest tests/ -v --tb=short
+  allow_failure: false
+
+# ---------------------------------------------------------------------------
+# BE speech-worker 테스트 (FastAPI + Kafka consumer)
+# ---------------------------------------------------------------------------
+be-speech-worker-tests:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - BE/speech-worker/**/*.py
+        - BE/speech-worker/pyproject.toml
+  before_script:
+    - pip install --quiet uv
+    - cd BE/speech-worker && uv sync --frozen
+  script:
+    - uv run pytest tests/ -v --tb=short
+  allow_failure: false
+
+# ---------------------------------------------------------------------------
+# BE conversation-worker 테스트 (LLM pipeline)
+# ---------------------------------------------------------------------------
+be-conversation-worker-tests:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - changes:
+        - BE/conversation-worker/**/*.py
+        - BE/conversation-worker/pyproject.toml
+  before_script:
+    - pip install --quiet uv
+    - cd BE/conversation-worker && uv sync --frozen
+  script:
+    - uv run pytest tests/ -v --tb=short
+  allow_failure: false
+
+# ---------------------------------------------------------------------------
+# BE core-service 테스트 (Spring Boot / Kotlin)
+# JDK 21 필요. Gradle 테스트는 DB 없이 단위 테스트만 실행합니다.
+# ---------------------------------------------------------------------------
+be-core-service-tests:
+  stage: test
+  image: eclipse-temurin:21-jdk-alpine
+  rules:
+    - changes:
+        - BE/core-service/src/**
+        - BE/core-service/build.gradle.kts
+        - BE/core-service/settings.gradle.kts
+  variables:
+    SPRING_PROFILES_ACTIVE: test
+    GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+  before_script:
+    - cd BE/core-service
+  script:
+    - ./gradlew test --no-daemon --info
+  allow_failure: false
+  # Gradle 캐시 재사용으로 빌드 속도 향상
+  cache:
+    key: "core-service-gradle-$CI_COMMIT_REF_SLUG"
+    paths:
+      - BE/core-service/.gradle/
+      - BE/core-service/build/

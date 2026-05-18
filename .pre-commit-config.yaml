@@ -1,0 +1,54 @@
+# .pre-commit-config.yaml
+#
+# 사용법:
+#   pip install pre-commit
+#   pre-commit install          # git commit 시 자동 실행
+#   pre-commit run --all-files  # 전체 파일 대상 수동 실행
+#
+# 훅이 실패하면 커밋이 블록됩니다. 오류 내용을 확인하고
+# 6개 파일을 모두 갱신한 뒤 다시 커밋하세요.
+# 자세한 절차: AI/docs/l1-label-sync-policy.md
+
+repos:
+  - repo: local
+    hooks:
+      # ------------------------------------------------------------------
+      # L1Signature 라벨 동기화 lint (6개 파일)
+      # Source of truth: AI/packages/common/src/bareun_common/taxonomy.py
+      # 관련 파일 중 하나라도 변경되면 전체 검사를 실행합니다.
+      # ------------------------------------------------------------------
+      - id: l1-label-sync
+        name: "L1Signature label sync (6 files)"
+        entry: bash -c 'cd AI && uv run python scripts/check_l1_label_sync.py'
+        language: system
+        files: >-
+          (?x)^(
+            AI/packages/common/src/bareun_common/taxonomy\.py|
+            AI/packages/feedback/src/bareun_feedback/l1_signatures\.py|
+            AI/packages/feedback/src/bareun_feedback/templates\.py|
+            AI/scripts/check_l1_label_sync\.py|
+            BE/speech-worker/app/adapters/labels\.py|
+            BE/conversation-worker/app/core/weaknesses\.py|
+            BE/core-service/src/main/kotlin/com/barnbarm/coreservice/domain/user/util/L1SignatureLabels\.kt
+          )$
+        pass_filenames: false
+
+      # ------------------------------------------------------------------
+      # AI Python lint — ruff (AI/ 변경 시)
+      # ------------------------------------------------------------------
+      - id: ai-ruff-lint
+        name: "AI ruff lint"
+        entry: bash -c 'cd AI && uv run ruff check . --fix'
+        language: system
+        files: ^AI/.*\.py$
+        pass_filenames: false
+
+      # ------------------------------------------------------------------
+      # FE ESLint (FE/ 변경 시)
+      # ------------------------------------------------------------------
+      - id: fe-eslint
+        name: "FE ESLint"
+        entry: bash -c 'cd FE/bareunbaleum && npm run lint'
+        language: system
+        files: ^FE/bareunbaleum/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false

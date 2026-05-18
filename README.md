@@ -235,8 +235,44 @@ root
  ├── AI/
  ├── Infra/
  ├── docs/
+ ├── .pre-commit-config.yaml  # local dev lint gate
+ ├── .gitlab-ci.yml           # GitLab CI lint + test
  └── README.md
 ```
+
+## 🔧 개발 환경 — lint & CI
+
+### pre-commit (로컬 커밋 게이트)
+
+```bash
+pip install pre-commit
+pre-commit install       # 클론 후 1회 실행
+# 이후 git commit 시 자동으로 lint가 실행됩니다
+```
+
+등록된 게이트:
+- **L1 label sync** — `L1Signature` enum 6개 파일 동기화 검사 (taxonomy.py 기준)
+- **AI ruff lint** — AI Python 코드 스타일 검사
+- **FE ESLint** — FE TypeScript/JavaScript 코드 스타일 검사
+
+실패 시 `AI/docs/l1-label-sync-policy.md` 참고.
+
+### GitLab CI
+
+MR 생성/업데이트 시 변경된 모듈에 해당하는 job만 실행됩니다:
+
+| 단계 | job | 조건 |
+|------|-----|------|
+| lint | `ai-l1-label-sync` | L1 관련 파일 변경 |
+| lint | `ai-ruff-lint` | `AI/**/*.py` 변경 |
+| lint | `fe-eslint` | `FE/bareunbaleum/**` 변경 |
+| test | `ai-tests` | `AI/**/*.py` 변경 |
+| test | `be-ai-service-tests` | `BE/ai-service/**` 변경 |
+| test | `be-speech-worker-tests` | `BE/speech-worker/**` 변경 |
+| test | `be-conversation-worker-tests` | `BE/conversation-worker/**` 변경 |
+| test | `be-core-service-tests` | `BE/core-service/src/**` 변경 |
+
+빌드 및 배포는 기존 Jenkinsfile이 담당합니다.
 
 ---
 
