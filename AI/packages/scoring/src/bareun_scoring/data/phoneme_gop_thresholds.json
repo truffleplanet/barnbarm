@@ -1,0 +1,299 @@
+{
+  "_meta": {
+    "generated_at": "2026-05-19",
+    "percentile": 0.85,
+    "min_n": 30,
+    "default_threshold": 0.75,
+    "source": "AIHub L2 pronunciation + Seoul/Zeroth native — gop-realogit-sweep cache"
+  },
+  "thresholds": {
+    "aa": {
+      "threshold": 0.7023,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 242,
+      "n_l2_substitute": 65,
+      "n_used": 242
+    },
+    "c0": {
+      "threshold": 0.6295,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 212,
+      "n_l2_substitute": 144,
+      "n_used": 212
+    },
+    "cc": {
+      "threshold": 0.6108,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 84,
+      "n_l2_substitute": 48,
+      "n_used": 84
+    },
+    "ch": {
+      "threshold": 0.5925,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 70,
+      "n_l2_substitute": 85,
+      "n_used": 70
+    },
+    "ee": {
+      "threshold": 0.5392,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 205,
+      "n_l2_substitute": 73,
+      "n_used": 205
+    },
+    "hh": {
+      "threshold": 0.3,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 65,
+      "n_l2_substitute": 48,
+      "n_used": 65
+    },
+    "ii": {
+      "threshold": 0.5705,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 203,
+      "n_l2_substitute": 90,
+      "n_used": 203
+    },
+    "k0": {
+      "threshold": 0.418,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 224,
+      "n_l2_substitute": 244,
+      "n_used": 224
+    },
+    "kh": {
+      "threshold": 0.6175,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 59,
+      "n_l2_substitute": 62,
+      "n_used": 59
+    },
+    "kk": {
+      "threshold": 0.7243,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 72,
+      "n_l2_substitute": 95,
+      "n_used": 72
+    },
+    "ll": {
+      "threshold": 0.3967,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 198,
+      "n_l2_substitute": 226,
+      "n_used": 198
+    },
+    "mm": {
+      "threshold": 0.6167,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 197,
+      "n_l2_substitute": 87,
+      "n_used": 197
+    },
+    "ng": {
+      "threshold": 0.4897,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 238,
+      "n_l2_substitute": 131,
+      "n_used": 238
+    },
+    "nn": {
+      "threshold": 0.4724,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 333,
+      "n_l2_substitute": 214,
+      "n_used": 333
+    },
+    "oo": {
+      "threshold": 0.696,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 459,
+      "n_l2_substitute": 267,
+      "n_used": 459
+    },
+    "p0": {
+      "threshold": 0.4408,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 156,
+      "n_l2_substitute": 149,
+      "n_used": 156
+    },
+    "ph": {
+      "threshold": 0.3029,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 42,
+      "n_l2_substitute": 41,
+      "n_used": 42
+    },
+    "pp": {
+      "threshold": 0.3165,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 30,
+      "n_l2_substitute": 28,
+      "n_used": 30
+    },
+    "s0": {
+      "threshold": 0.3936,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 97,
+      "n_l2_substitute": 96,
+      "n_used": 97
+    },
+    "ss": {
+      "threshold": 0.6169,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 60,
+      "n_l2_substitute": 34,
+      "n_used": 60
+    },
+    "t0": {
+      "threshold": 0.4799,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 183,
+      "n_l2_substitute": 169,
+      "n_used": 183
+    },
+    "th": {
+      "threshold": 0.6379,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 59,
+      "n_l2_substitute": 63,
+      "n_used": 59
+    },
+    "tt": {
+      "threshold": 0.4117,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 54,
+      "n_l2_substitute": 37,
+      "n_used": 54
+    },
+    "uu": {
+      "threshold": 0.6591,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 314,
+      "n_l2_substitute": 276,
+      "n_used": 314
+    },
+    "vv": {
+      "threshold": 0.5739,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 507,
+      "n_l2_substitute": 169,
+      "n_used": 507
+    },
+    "wa": {
+      "threshold": 0.4877,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 66,
+      "n_l2_substitute": 34,
+      "n_used": 66
+    },
+    "we": {
+      "threshold": 0.4562,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 50,
+      "n_l2_substitute": 51,
+      "n_used": 50
+    },
+    "wi": {
+      "threshold": 0.75,
+      "method": "default_fallback_thin_native",
+      "percentile": 0.85,
+      "n_native_substitute": 26,
+      "n_l2_substitute": 31,
+      "n_used": 26
+    },
+    "wv": {
+      "threshold": 0.75,
+      "method": "default_fallback_thin_native",
+      "percentile": 0.85,
+      "n_native_substitute": 27,
+      "n_l2_substitute": 29,
+      "n_used": 27
+    },
+    "xi": {
+      "threshold": 0.75,
+      "method": "default_fallback_thin_native",
+      "percentile": 0.85,
+      "n_native_substitute": 13,
+      "n_l2_substitute": 39,
+      "n_used": 13
+    },
+    "xx": {
+      "threshold": 0.6085,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 391,
+      "n_l2_substitute": 137,
+      "n_used": 391
+    },
+    "ya": {
+      "threshold": 0.5037,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 39,
+      "n_l2_substitute": 15,
+      "n_used": 39
+    },
+    "ye": {
+      "threshold": 0.398,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 31,
+      "n_l2_substitute": 8,
+      "n_used": 31
+    },
+    "yo": {
+      "threshold": 0.3,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 70,
+      "n_l2_substitute": 104,
+      "n_used": 70
+    },
+    "yu": {
+      "threshold": 0.75,
+      "method": "default_fallback_thin_native",
+      "percentile": 0.85,
+      "n_native_substitute": 28,
+      "n_l2_substitute": 11,
+      "n_used": 28
+    },
+    "yv": {
+      "threshold": 0.4997,
+      "method": "native_substitute_percentile",
+      "percentile": 0.85,
+      "n_native_substitute": 166,
+      "n_l2_substitute": 65,
+      "n_used": 166
+    }
+  }
+}

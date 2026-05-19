@@ -35,7 +35,10 @@ import time
 import unicodedata
 from dataclasses import dataclass
 from os import getenv
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    import numpy as np
 
 from bareun_common.logging_util import get_logger
 from bareun_common.schemas import (
@@ -72,6 +75,11 @@ from bareun_scoring.phoneme_features import (
     VOWELS,
     is_consonant,
     is_vowel,
+)
+from bareun_scoring.phoneme_thresholds import (
+    PhonemeThresholdLookup,
+    load_phoneme_threshold_lookup,
+    phoneme_aware_enabled,
 )
 
 logger = get_logger(__name__)
@@ -215,7 +223,7 @@ def diagnose_utterance(
     canonical_pronunciation: str,
     rule_traces: list[RuleTrace],
     realized_posteriors: list[float] | None = None,
-    logits: "np.ndarray | None" = None,
+    logits: np.ndarray | None = None,
     emission_frames: list[int] | None = None,
     vocab: dict[str, int] | None = None,
     forced_align_spans: list[ForcedAlignSpan] | None = None,
@@ -228,6 +236,7 @@ def diagnose_utterance(
     use_forced_boundary_gop: bool = False,
     phoneme_alignment: list | None = None,
     frame_rate_hz: float = 50.0,
+    phoneme_threshold_lookup: PhonemeThresholdLookup | None = None,
 ) -> UtteranceDiagnosis:
     """Run the full Part II-A/II-B tagging pipeline on a single utterance.
 
@@ -299,6 +308,15 @@ def diagnose_utterance(
         CTC frame rate used to convert ms timestamps to frame indices.
         Defaults to 50 Hz (wav2vec2-large with 20 ms stride). Only
         relevant when ``use_forced_boundary_gop=True``.
+    phoneme_threshold_lookup:
+        Optional :class:`PhonemeThresholdLookup` from
+        :mod:`bareun_scoring.phoneme_thresholds` — when provided, the
+        GOP suppression threshold is read per-phoneme from this table
+        instead of using the flat ``max_gop_ratio_suppress`` for every
+        substitute op. Missing phonemes fall back to the flat default,
+        so backward compatibility is preserved.  Auto-loaded when the
+        ``BAREUN_GOP_PHONEME_AWARE`` env flag is set and this argument
+        is ``None`` — see :mod:`bareun_scoring.phoneme_thresholds`.
 
     Returns
     -------
@@ -428,6 +446,36 @@ def diagnose_utterance(
         extra={"gop_method": _gop_method_used, "n_gop_ops": len(gop_by_align_idx)},
     )
 
+    # Lazy phoneme-aware lookup. Two ways to enable:
+    #   1. Caller passes ``phoneme_threshold_lookup=<lookup>`` directly.
+    #   2. Env ``BAREUN_GOP_PHONEME_AWARE=1`` is set — we load the default
+    #      bundled table.  Either way the lookup defaults to the flat
+    #      heuristic for unseen phonemes, so behaviour degrades gracefully.
+    _phon_lookup = phoneme_threshold_lookup
+    if _phon_lookup is None and phoneme_aware_enabled():
+        try:
+            _phon_lookup = load_phoneme_threshold_lookup(
+                default_threshold=max_gop_ratio_suppress
+            )
+            logger.debug(
+                "phoneme-aware GOP thresholds enabled",
+                extra={
+                    "n_phonemes": len(_phon_lookup),
+                    "default": _phon_lookup.default_threshold,
+                },
+            )
+        except Exception as _e:
+            logger.warning(
+                "phoneme-aware GOP load failed — staying on flat threshold",
+                extra={"error": f"{type(_e).__name__}: {_e}"},
+            )
+            _phon_lookup = None
+
+    def _gop_threshold_for(canon: str | None) -> float:
+        if _phon_lookup is None or canon is None:
+            return max_gop_ratio_suppress
+        return _phon_lookup.get(canon)
+
     char_to_phon_range = _build_char_to_phoneme_ranges(canonical_pronunciation)
     phoneme_to_process = _phoneme_index_to_process(
         rule_traces, char_to_phon_range, len(canonical_phonemes)
@@ -504,7 +552,7 @@ def diagnose_utterance(
         canon_post: float | None = None
         if gop is not None:
             canon_post = gop.canonical_posterior
-            if op.op == "substitute" and gop.ratio >= max_gop_ratio_suppress:
+            if op.op == "substitute" and gop.ratio >= _gop_threshold_for(op.canon):
                 # DISTORTION path (b): GOP says ASR was nearly indifferent;
                 # if forced alignment also shows poor canonical span quality,
                 # the phoneme was acoustically degraded — tag as DISTORTION.
@@ -876,9 +924,7 @@ def _build_char_to_phoneme_ranges(pronunciation: str) -> list[tuple[int, int]]:
                 if 0x1100 <= jcp <= 0x1112:
                     if jc != "ᄋ":
                         phons += 1
-                elif 0x1161 <= jcp <= 0x1175:
-                    phons += 1
-                elif 0x11A8 <= jcp <= 0x11C2:
+                elif 0x1161 <= jcp <= 0x1175 or 0x11A8 <= jcp <= 0x11C2:
                     phons += 1
             out.append((cursor, cursor + phons))
             cursor += phons
