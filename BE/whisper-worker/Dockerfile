@@ -52,10 +52,10 @@ ENV PATH="/opt/BE/whisper-worker/.venv/bin:${PATH}"
 # ---- Bake the Whisper checkpoint into the image (선택적) ----
 # 런타임 HF 다운로드 (1.5GB) 비용을 첫 요청에서 피하려면 build-time 에
 # snapshot 을 받아 둔다. HF_TOKEN 은 build-time ARG — 실행 컨테이너에는
-# 들어가지 않음. WHISPER_MODEL_ID 가 public 변종(`openai/whisper-small`)
-# 이면 HF_TOKEN 없이도 가능. gated 변종 (예: 일부 KO fine-tune) 사용 시
+# 들어가지 않음. WHISPER_MODEL_ID 가 public 변종(`openai/whisper-large-v3-turbo`)
+# 이면 HF_TOKEN 없이도 가능. gated 변종 사용 시
 # Jenkins 가 deploy_env_runpod 의 HF_TOKEN 을 --build-arg 로 전달.
-ARG WHISPER_MODEL_ID=openai/whisper-small
+ARG WHISPER_MODEL_ID=openai/whisper-large-v3-turbo
 ARG HF_TOKEN=
 RUN mkdir -p /models/whisper && \
     if [ -n "$HF_TOKEN" ]; then \
