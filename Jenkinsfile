@@ -95,7 +95,10 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
                                 rm -f Infra/main_api/.env
                                 cp $ENV_FILE Infra/main_api/.env
@@ -127,7 +130,10 @@ pipeline {
                             sh '''
                                 cd /home/kafka/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
                                 rm -f Infra/kafka/.env
                                 cp $ENV_FILE Infra/kafka/.env
@@ -154,7 +160,10 @@ pipeline {
                             sh '''
                                 cd /home/monitoring/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
                                 rm -f Infra/monitoring/.env
                                 cp $ENV_FILE Infra/monitoring/.env
@@ -200,7 +209,10 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
 
                                 # 공유 .env: RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS
@@ -283,7 +295,10 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
 
                                 set -a
@@ -368,7 +383,10 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git fetch origin develop
+                                # parallel CD stages 가 같은 워크트리에서 동시 fetch 시
+                                # `cannot lock ref ... unable to update local ref` 발생.
+                                # 5회 retry 후 실패해도 다른 stage 가 이미 갱신했을 가능성이 커서 무시 — reset --hard 가 동기화.
+                                for i in 1 2 3 4 5; do git fetch origin develop && break; sleep 3; done
                                 git reset --hard origin/develop
 
                                 set -a
