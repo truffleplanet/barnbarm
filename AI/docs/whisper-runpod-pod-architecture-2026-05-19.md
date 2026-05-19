@@ -2,6 +2,7 @@
 
 날짜: 2026-05-19
 관련 트랙: Track J1 (ai-service 전체 GPU Pod) — 본 트랙은 그 대안인 **STT 분리** path 를 실제 구현.
+후속 트랙: **Track Q (2026-05-19)** — 본 문서의 HTTP/WS transport 결정을 **Kafka 기반**으로 영구 전환. 본 문서의 "ai-service 측 변경" / "RunPod 측 변경" 단락은 Track Q 이전의 시점 스냅샷. 현재 운영 상태는 [whisper-kafka-transport-2026-05-19.md](./whisper-kafka-transport-2026-05-19.md) 참조.
 
 ## 결정
 
