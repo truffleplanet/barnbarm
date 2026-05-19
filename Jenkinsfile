@@ -305,13 +305,13 @@ pipeline {
                                 . "$ENV_FILE"
                                 # Pod 식별값 — speech / conversation stage 와 다른 값.
                                 POD_NAME=bareun-whisper-worker
-                                # transformers + torch + cudnn runtime + whisper-small
-                                # bake (~500MB) + deps (~3GB) + 여유. large-v3 로 키우면
-                                # 30GB 권장.
-                                POD_CONTAINER_DISK_GB=20
-                                # 모델 토글 — 운영 권장은 large-v3 또는 KO fine-tune.
-                                # 초기 안정성은 small. .env override 가능.
-                                : "${WHISPER_MODEL_ID:=openai/whisper-small}"
+                                # transformers + torch + cudnn runtime + whisper-large-v3-turbo
+                                # bake (~1.6GB) + deps (~3GB) + 여유 = ~10GB. 30GB 로 안전 마진.
+                                POD_CONTAINER_DISK_GB=30
+                                # 모델: OpenAI 공식 large-v3-turbo (FP16 ~1.6GB, L4 24GB 여유 충분).
+                                # large-v3 대비 2x 빠르며 정확도는 거의 동일.
+                                # .env 의 WHISPER_MODEL_ID 로 override 가능.
+                                : "${WHISPER_MODEL_ID:=openai/whisper-large-v3-turbo}"
                                 set +a
 
                                 IMAGE=$DH_USER/bareun-whisper-worker
@@ -328,7 +328,7 @@ pipeline {
 
                                 # ---- build + push (retry 3 회) ----
                                 # WHISPER_MODEL_ID build-arg 로 이미지에 모델 snapshot 을 bake.
-                                # public 변종(openai/whisper-small)은 HF_TOKEN 없이 가능하나,
+                                # public 변종(openai/whisper-large-v3-turbo)은 HF_TOKEN 없이 가능하나,
                                 # gated KO fine-tune 으로 전환 시 deploy_env_runpod 의 HF_TOKEN
                                 # 이 그대로 전달돼 동작.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
