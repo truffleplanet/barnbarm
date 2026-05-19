@@ -89,14 +89,20 @@ def test_substitution_marked_mispronounced():
 
 
 def test_skipped_returns_empty_scoring_result():
-    """skipped_reason 발생 시 빈 ScoringResult — 캘러는 이걸로 분기."""
-    canonical = ["t0", "aa", "ll"]
-    realized = ["x", "y", "z", "a", "b", "c", "d", "e", "f"]  # length deviation
+    """skipped_reason 발생 시 빈 ScoringResult — 캘러는 이걸로 분기.
+
+    H2 hotfix (2026-05-19): high_error_rate path 는 이제 wholesale-drop
+    하지 않고 top-N truncation 으로 변경됨. 본 테스트는 ``too short``
+    guard (canonical < 3) 케이스만 검증한다 — 이쪽 guard 는 hotfix 와
+    무관하게 빈 결과를 반환해야 한다.
+    """
+    canonical = ["t0", "aa"]  # canonical_len < 3 → 무조건 skip
+    realized = ["t0", "aa"]
     diag = diagnose_utterance(
         canonical_phonemes=canonical,
         realized_phonemes=realized,
         realized_timestamps=_ts(realized),
-        canonical_pronunciation="달",
+        canonical_pronunciation="다",
         rule_traces=[],
     )
     assert diag.skipped_reason is not None

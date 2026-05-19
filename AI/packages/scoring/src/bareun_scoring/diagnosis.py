@@ -160,6 +160,14 @@ DEFAULT_MAX_GOP_RATIO_SUPPRESS: float = 0.75
 # via BAREUN_MAX_ERROR_RATE when sweeping.
 MAX_ERROR_RATE: float = _env_float("BAREUN_MAX_ERROR_RATE", 0.70)
 
+# H2 hotfix 2026-05-19 — when the error rate exceeds MAX_ERROR_RATE we
+# previously wholesale-dropped every error and the user saw zero feedback
+# even when the diagnoses were valid (heavy-accent L2 utterances tipped
+# right past 70% and lost everything). We now retain the top-N most
+# acoustically confident errors instead so the learner still receives
+# actionable surface text. Set to 0 to restore pre-hotfix behaviour.
+HIGH_ERROR_RATE_TOP_N: int = int(_env_float("BAREUN_HIGH_ERROR_RATE_TOP_N", 5))
+
 # Forced-align span score (mean log-prob of canonical token) below which
 # we tag the phoneme as DISTORTION rather than SUBSTITUTION/equal.
 # Native zeroth_korean medians cluster around −0.3 to −0.7; L2 distortion
@@ -616,6 +624,16 @@ def diagnose_utterance(
     # utterances (where a single error trivially exceeds 30%) from
     # being thrown out — those single-error cases are exactly what we
     # want to surface.
+    #
+    # H2 hotfix (2026-05-19): the wholesale-drop on high error rate was
+    # silencing real diagnoses in heavy-accent L2 utterances — production
+    # surfaced zero feedback as a result. We now degrade to a top-N
+    # truncation when ``HIGH_ERROR_RATE_TOP_N > 0``: keep the N most
+    # acoustically confident errors (highest ASR posterior; substitution
+    # ops with low canonical posterior preferred over insertions) and
+    # surface them with a ``skipped_reason`` that records the truncation.
+    # Set ``BAREUN_HIGH_ERROR_RATE_TOP_N=0`` to restore the legacy
+    # wholesale-drop behaviour.
     if (
         canonical_phonemes
         and len(errors) >= 3
@@ -626,6 +644,58 @@ def diagnose_utterance(
             f"= {len(errors)/len(canonical_phonemes):.0%}) — likely "
             "ASR misalignment or audio off-script"
         )
+        if HIGH_ERROR_RATE_TOP_N > 0:
+            # Rank by ASR posterior descending — highest-confidence errors
+            # are the most defensible diagnoses to surface. Ties broken by
+            # whether canonical_posterior is unusually low (GOP gap → the
+            # learner clearly missed the target phoneme) so substitutions
+            # against indifferent ASR get deprioritized.
+            def _err_rank(e: DiagnosedError) -> tuple:
+                ap = e.asr_posterior if e.asr_posterior is not None else 0.0
+                cp = (
+                    e.canonical_posterior
+                    if e.canonical_posterior is not None
+                    else 1.0
+                )
+                # Higher ap, lower cp first → (-ap, cp) sorts ascending correctly.
+                return (-ap, cp)
+
+            top_n = sorted(errors, key=_err_rank)[: HIGH_ERROR_RATE_TOP_N]
+            # Preserve the alignment order so downstream rendering matches
+            # the read-order the learner heard.
+            kept_pairs = {(e.op.canon_idx, e.op.real_idx, e.op.op) for e in top_n}
+            ordered_top = [
+                e
+                for e in errors
+                if (e.op.canon_idx, e.op.real_idx, e.op.op) in kept_pairs
+            ]
+            kept_keys = {(e.op.canon_idx, e.op.real_idx, e.op.op) for e in ordered_top}
+            truncated_events = [
+                ev
+                for op, ev in zip(
+                    (o for o in ops if o.op != "equal"), events, strict=True
+                )
+                if (op.canon_idx, op.real_idx, op.op) in kept_keys
+            ]
+            logger.info(
+                "scoring.diagnose done",
+                extra={
+                    "canonical_len": len(canonical_phonemes),
+                    "realized_len": len(realized_phonemes),
+                    "error_count": len(ordered_top),
+                    "skipped_reason": "high_error_rate_truncated",
+                    "raw_error_count": len(errors),
+                    "kept_top_n": HIGH_ERROR_RATE_TOP_N,
+                    "elapsed_ms": int((time.time() - _t_start) * 1000),
+                },
+            )
+            return UtteranceDiagnosis(
+                events=truncated_events,
+                errors=ordered_top,
+                alignment=ops,
+                skipped_reason=None,
+            )
+
         logger.info(
             "scoring.diagnose done",
             extra={

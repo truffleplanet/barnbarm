@@ -592,6 +592,10 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             surface_policy=surface_policy_effective,
         )
 
+        # H2 hotfix 2026-05-19 — propagate recognized_text so userPronunciation
+        # carries the K-SAMPA→한글 reconstruction the learner actually said.
+        # Without it every wordResults entry had userPronunciation="" (UX
+        # degradation; FE rendered an empty cell for the learner column).
         word_results = to_word_results(
             input_text=req.inputText,
             g2p=g2p_out,
@@ -599,6 +603,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             feedback=feedback,
             surface_policy=surface_policy_effective,
             skipped_reason=diag.skipped_reason,
+            recognized_text=asr_out.result.recognized_text or "",
         )
         drill_pairs = to_drill_pairs(feedback)
     except Exception as exc:
