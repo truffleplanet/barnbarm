@@ -82,6 +82,71 @@ class ASRResult(BaseModel):
     recognized_text: str = ""
 
 
+# ---------- Whisper STT (BE/whisper-worker ↔ BE/ai-service via Kafka) ----------
+#
+# Track Q (2026-05-19): whisper-worker 가 HTTP/WS 에서 Kafka transport 로
+# 영구 전환. RunPod Pod ID 변경 시마다 WHISPER_WORKER_URL 을 갱신해야 했던
+# 운영 부담을 제거 — speech-worker / conversation-worker 와 동일한 패턴
+# (outbound Kafka 연결만 사용) 으로 Pod 의 inbound port 의존을 끊는다.
+#
+# 페이로드 모양은 speech-worker 의 `SpeechRequest` 와 정합 — audio 는
+# base64 inline (운영 broker 가 이미 large message 허용 중, ~1.3MB 발화).
+# camelCase 필드명은 다른 worker 들과 일관성 유지를 위함.
+
+
+class WhisperRequest(BaseModel):
+    """Inbound payload to whisper-worker — published by ai-service to the
+    ``whisper_request`` Kafka topic.
+
+    audio 는 base64-encoded PCM/WAV 바이트 (speech-worker `SpeechRequest`
+    와 같은 wire shape). sessionId / requestId 는 correlation 용 — 둘 다
+    optional 이지만 운영에선 항상 채워져 들어옴.
+    """
+
+    jobId: str
+    # Optional — log correlation. ai-service producer 가 contextvar 에서
+    # 자동 스탬프.
+    requestId: str | None = None
+    # 회화 세션 id (회화 분석 plain STT 호출). 일반 STT 호출에선 비어있을 수
+    # 있다 — schema 호환 위해 str | int | None 셋 다 허용.
+    sessionId: str | int | None = None
+    # Base64-encoded audio bytes (PCM/WAV). Producer 가 인코드 → consumer
+    # 가 디코드해 transcribe_bytes 에 그대로 투입.
+    audio: str
+    # Whisper decoding knobs — None 이면 worker 의 settings 기본값을 사용.
+    language: str | None = "ko"
+    beamSize: int | None = None
+    returnSegments: bool = False
+    # 선택적 prompt — 회화 맥락 hint 를 worker 에 흘리고 싶을 때.
+    prompt: str | None = None
+
+
+class WhisperSegment(BaseModel):
+    """Whisper 의 timestamp segment — return_segments=True 시 채워짐."""
+
+    start: float
+    end: float
+    text: str
+
+
+class WhisperResponse(BaseModel):
+    """whisper-worker → ai-service, ``whisper_response`` Kafka topic.
+
+    오류 시에도 jobId/requestId 는 echo 되어 ai-service polling 측이
+    correlation 가능. ``text`` 가 빈 문자열 + ``error`` 채워지면 실패.
+    """
+
+    jobId: str
+    requestId: str | None = None
+    text: str = ""
+    language: str = "ko"
+    duration: float = 0.0
+    model: str = ""
+    segments: list[WhisperSegment] | None = None
+    # 실패 사유 (network / decode / model / timeout 등). 정상 응답에서는 None.
+    error: str | None = None
+
+
 # ---------- Alignment + Scoring ----------
 
 

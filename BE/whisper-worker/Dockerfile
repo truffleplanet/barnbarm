@@ -1,6 +1,11 @@
 # whisper-worker image — Korean conversation STT (transformers + PyTorch CUDA).
 # 빌드 context 는 REPO ROOT (Jenkins 가 거기서 호출). speech-worker 와
-# 동일 패턴: AI/packages/common (logging_util) 를 mount 하기 위함.
+# 동일 패턴: AI/packages/common (logging_util, schemas) 를 mount 하기 위함.
+#
+# Track Q (2026-05-19): transport 가 HTTP/WS → Kafka 로 영구 전환.
+# 컨테이너의 inbound port 의존이 사라졌고 (Kafka outbound 만 사용),
+# 노출되는 8004 는 healthcheck/metrics probe 전용. RunPod Pod 의 port
+# expose 도 함께 제거 (Infra/runpod/deploy.py).
 #
 # Base: nvidia/cuda 12.1 cudnn8 runtime, ubuntu 22.04 — PyTorch 2.3+ 의
 # CUDA wheel (cu121) 과 호환. Jenkins ec2-agent 는 GPU 없음 — 빌드는 그냥
@@ -78,8 +83,10 @@ COPY BE/whisper-worker/app ./app
 #   재빌드. 실 RunPod 에선 ENV 로 path-or-id 토글.
 # - WHISPER_DEVICE=auto: cuda 가용 시 자동 사용. cpu Pod 으로 임시 띄울 때도
 #   동일 이미지 사용 가능.
-# - HEALTH_PORT=8004: speech(8002)/conversation(8003)/whisper(8004) 셋이
-#   docker-compose.local 에서 공존.
+# - HEALTH_PORT=8004: healthcheck / metrics 만 노출. speech(8002) /
+#   conversation(8003) / whisper(8004) 셋이 docker-compose.local 에서 공존.
+#   Track Q 이후 inference 요청은 Kafka 로만 흐르므로 RunPod proxy port
+#   expose 는 불필요 (Infra/runpod/deploy.py 가 빈 문자열 ports 로 생성).
 ENV WHISPER_MODEL_ID=/models/whisper \
     WHISPER_DEVICE=auto \
     WHISPER_DTYPE=auto \
@@ -88,6 +95,7 @@ ENV WHISPER_MODEL_ID=/models/whisper \
     WHISPER_BEAM_SIZE=1 \
     HEALTH_PORT=8004
 
+# probe 용 health port. inference 는 Kafka outbound 만 사용.
 EXPOSE 8004
 
 CMD ["python", "-m", "app.main"]

@@ -43,25 +43,16 @@ class Settings(BaseSettings):
     # Gemini
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
-    # Whisper STT — track K (2026-05-19): 별도 RunPod GPU Pod (BE/whisper-worker).
-    # WHISPER_WORKER_URL 미설정이면 ai-service 가 부팅 시점에 RuntimeError 로
-    # hard fail — silent local fallback 으로 latency 가 가려지는 것 차단.
-    # WHISPER_WORKER_WS_URL 미설정 시 HTTP URL 의 scheme 만 ws/wss 로 바꿔 사용.
-    whisper_worker_url: str | None = Field(
-        default=None, validation_alias="WHISPER_WORKER_URL"
-    )
-    whisper_worker_ws_url: str | None = Field(
-        default=None, validation_alias="WHISPER_WORKER_WS_URL"
-    )
-    # Worker 호출 timeout (단일 utterance 기준). large-v3-turbo + L4 fp16 RTF
-    # ~0.05 면 30s audio → ~1.5s 추론, 네트워크 마진 포함 15s 면 충분.
+    # Whisper STT — Track Q (2026-05-19): HTTP/WS → **Kafka** transport 영구
+    # 전환. ``WHISPER_WORKER_URL`` / ``WHISPER_WORKER_RETRIES`` 는 더 이상
+    # 사용되지 않음 (제거됨). timeout 만 유지 — Kafka publish + 추론 + response
+    # consume 까지의 단일 utterance 응답 ceiling.
+    #
+    # Track K (2026-05-19) 시절의 ``WHISPER_WORKER_URL`` env 는 마이그레이션
+    # 완료 후 deploy_env_runpod / Infra/main_api/.env 에서 제거할 것
+    # (AI/docs/whisper-kafka-transport-2026-05-19.md 참고).
     whisper_worker_timeout_s: float = Field(
         default=30.0, validation_alias="WHISPER_WORKER_TIMEOUT_S"
-    )
-    # 일시적 5xx / 네트워크 장애 재시도. 2 회면 한 번의 RunPod proxy 깜빡임은
-    # 흡수, 영구 장애에선 빠르게 포기.
-    whisper_worker_retries: int = Field(
-        default=2, validation_alias="WHISPER_WORKER_RETRIES"
     )
     whisper_language: str = Field(default="ko", validation_alias="WHISPER_LANGUAGE")
     whisper_beam_size: int = Field(

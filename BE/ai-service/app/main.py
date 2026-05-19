@@ -18,9 +18,12 @@ from app.common.logging import (
 from app.config.settings import settings
 from app.api.routes.router import api_router
 from app.common.exception_handlers import register_exception_handlers
-from app.kafka.consumer import consume_conversation_responses, consume_speech_responses
+from app.kafka.consumer import (
+    consume_conversation_responses,
+    consume_speech_responses,
+    consume_whisper_responses,
+)
 from app.kafka.producer import stop_producer
-from app.services.whisper_service import _get_whisper_model, ping_worker
 
 # Configure structured logging once at import time so even modules that
 # emit during boot (lifespan startup) follow the JSON contract. The
@@ -77,25 +80,25 @@ async def lifespan(_: FastAPI):
         raise RuntimeError(
             "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
         )
-    # Track K: Whisper STT 는 BE/whisper-worker (RunPod GPU Pod) 가 처리.
-    # ai-service 는 단순 HTTP 클라이언트라 in-process warmup 불필요.
-    # 대신 worker URL 이 환경에 박혀 있고 도달 가능한지 부팅 시점에 검증.
-    await asyncio.to_thread(_get_whisper_model)
-    if not await ping_worker():
-        logger.warning(
-            "whisper-worker ping failed at startup — STT requests will surface "
-            "errors until the worker is reachable",
-            extra={"whisperWorkerUrl": settings.whisper_worker_url},
-        )
+    # Track Q (2026-05-19): Whisper STT 는 BE/whisper-worker (RunPod GPU Pod)
+    # 가 Kafka 로 처리. ai-service 는 더 이상 worker URL 을 쓰지 않으므로
+    # 부팅 시점 ping 검증이 사라짐 — broker 도달 실패는 첫 publish 에서
+    # 자연스럽게 surface 됨 (speech / conversation 패턴과 동일).
     speech_consumer_task = asyncio.create_task(consume_speech_responses())
     conversation_consumer_task = asyncio.create_task(consume_conversation_responses())
+    whisper_consumer_task = asyncio.create_task(consume_whisper_responses())
     try:
         yield
     finally:
         speech_consumer_task.cancel()
         conversation_consumer_task.cancel()
+        whisper_consumer_task.cancel()
         await stop_producer()
-        for task in (speech_consumer_task, conversation_consumer_task):
+        for task in (
+            speech_consumer_task,
+            conversation_consumer_task,
+            whisper_consumer_task,
+        ):
             try:
                 await task
             except asyncio.CancelledError:
