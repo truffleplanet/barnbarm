@@ -13,6 +13,7 @@ import {
 } from "@/features/conversation/api/conversation-analysis-api";
 import { createNextConversation } from "@/features/conversation/api/create-next-conversation-api";
 import { createConversationSession } from "@/features/conversation/api/create-conversation-api";
+import { NextQuestionPanel } from "@/features/conversation/components/next-question-panel";
 import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
@@ -23,6 +24,15 @@ type FeedbackLevel = "좋음" | "중간" | "보완 필요" | "나쁨";
 type ViewState = "group" | "practice" | "result";
 type ConversationCategory = "SHOPPING" | "EMERGENCY" | "DIRECTIONS" | "TRANSPORTATION" | "MEDICAL" | "ACCOMMODATION" | "BANKING" | "WORK_AND_SCHOOL" | "LEISURE";
 type GroupId = "shopping" | "emergency" | "directions" | "transportation" | "medical" | "accommodation" | "banking" | "work_and_school" | "leisure";
+
+/** 한 turn 의 대화 이력 항목 */
+interface ConversationTurnRecord {
+    turnIndex: number;
+    prompt: string;
+    userAnswer: string;
+    contextScore: number;
+    contextGrade: string;
+}
 
 type ScenarioTemplate = {
     groupId: GroupId;
@@ -82,6 +92,7 @@ function clearConversationSession() {
 }
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
+const AUTO_ADVANCE_PREF_KEY = "conversation_auto_advance";
 
 const groups: ScenarioTemplate[] = [
     { groupId: "shopping", groupLabel: "SHOPPING", title: "쇼핑/구매", description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다." },
@@ -139,6 +150,11 @@ export default function ConversationPageClient() {
     const [evaluationError, setEvaluationError] = useState("");
     const [analysisResult, setAnalysisResult] = useState<ConversationAnalysisCompletedResult | null>(null);
     const [nextQuestionForRequest, setNextQuestionForRequest] = useState<string | null>(null);
+    /** 자동 진행 토글 — localStorage 에 저장해 세션 간 유지 */
+    const [autoAdvance, setAutoAdvance] = useState(false);
+    /** 현재 세션의 turn 이력 */
+    const [turnHistory, setTurnHistory] = useState<ConversationTurnRecord[]>([]);
+    const [turnIndex, setTurnIndex] = useState(0);
 
     const hydrationDoneRef = useRef(false);
 
@@ -162,10 +178,16 @@ export default function ConversationPageClient() {
     const contextGrade = analysisResult?.contextEvaluation.grade ?? "중간";
     const pronunciationGrade = useMemo(() => getPronunciationGrade(pronunciationResults), [pronunciationResults]);
 
-    // G-Fix: 새로고침 시 localStorage에서 세션 복구
+    // G-Fix: 새로고침 시 localStorage에서 세션 복구 + autoAdvance 환경설정 로드
     useEffect(() => {
         if (hydrationDoneRef.current) return;
         hydrationDoneRef.current = true;
+
+        // autoAdvance 선호 복구
+        try {
+            const pref = localStorage.getItem(AUTO_ADVANCE_PREF_KEY);
+            if (pref === "true") setAutoAdvance(true);
+        } catch { /* ignore */ }
 
         const saved = loadConversationSession();
         if (!saved) return;
@@ -196,7 +218,14 @@ export default function ConversationPageClient() {
         resetEvaluationState();
     };
 
-    const applyAnalysisResult = async (result: ConversationAnalysisCompletedResult) => {
+    const handleAutoAdvanceToggle = (enabled: boolean) => {
+        setAutoAdvance(enabled);
+        try {
+            localStorage.setItem(AUTO_ADVANCE_PREF_KEY, String(enabled));
+        } catch { /* ignore */ }
+    };
+
+    const applyAnalysisResult = async (result: ConversationAnalysisCompletedResult, currentPrompt: string) => {
         setEvaluationStatusText("회화 분석이 완료됐어요.");
         setIsShowingEvaluationComplete(true);
         await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
@@ -205,6 +234,19 @@ export default function ConversationPageClient() {
         setAnalysisResult(result);
         setNextQuestionForRequest(result.nextQuestion);
         setIsShowingEvaluationComplete(false);
+
+        // turn 이력 쌓기
+        setTurnHistory((prev) => [
+            ...prev,
+            {
+                turnIndex: turnIndex,
+                prompt: currentPrompt,
+                userAnswer: result.userAnswer,
+                contextScore: result.contextEvaluation.score,
+                contextGrade: result.contextEvaluation.grade,
+            },
+        ]);
+        setTurnIndex((prev) => prev + 1);
         setView("result");
     };
 
@@ -221,6 +263,8 @@ export default function ConversationPageClient() {
             const scenario = createScenarioFromApi(groupId, response.sessionId, response.question);
             setSelectedScenario(scenario);
             setNextQuestionForRequest(null);
+            setTurnHistory([]);
+            setTurnIndex(0);
             resetPracticeUi();
             setView("practice");
             // G-Fix: 세션 저장
@@ -259,6 +303,8 @@ export default function ConversationPageClient() {
         resetPracticeUi();
         setSelectedScenario(null);
         setNextQuestionForRequest(null);
+        setTurnHistory([]);
+        setTurnIndex(0);
         setView("group");
         // G-Fix: 그룹 선택 화면으로 돌아갈 때 저장 세션 제거
         clearConversationSession();
@@ -310,6 +356,8 @@ export default function ConversationPageClient() {
         setEvaluationError("");
         setEvaluationStatusText("회화 분석을 요청하고 있어요.");
 
+        const currentPrompt = selectedScenario.prompt;
+
         try {
             const requestResponse = await requestConversationAnalysis(
                 selectedScenario.sessionId,
@@ -325,7 +373,7 @@ export default function ConversationPageClient() {
                 },
             });
 
-            await applyAnalysisResult(finalResult);
+            await applyAnalysisResult(finalResult, currentPrompt);
         } catch (error) {
             const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
             setEvaluationError(message);
@@ -420,6 +468,11 @@ export default function ConversationPageClient() {
                         <div className="space-y-3 text-center">
                             <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
+                            {turnHistory.length > 0 && (
+                                <p className="text-xs text-[var(--color-text-secondary)]">
+                                    {turnIndex}번째 답변 완료 · 누적 {turnHistory.length}턴
+                                </p>
+                            )}
                         </div>
 
                         <div className="rounded-[28px] border border-[var(--color-border)] bg-white p-6 shadow-[0_10px_24px_rgba(91,58,41,0.06)]">
@@ -436,6 +489,12 @@ export default function ConversationPageClient() {
                                 </Button>
                             </div>
                             <p className="mt-4 text-2xl font-bold leading-10 text-[var(--color-text-primary)]">{selectedScenario.prompt}</p>
+                            {analysisResult.userAnswer && (
+                                <div className="mt-3 rounded-[16px] bg-[var(--color-surface)] px-4 py-3">
+                                    <p className="text-xs font-medium text-[var(--color-text-secondary)]">내 답변</p>
+                                    <p className="mt-1 text-sm text-[var(--color-text-primary)]">{analysisResult.userAnswer}</p>
+                                </div>
+                            )}
                         </div>
 
                         <div className="grid gap-6 md:grid-cols-2">
@@ -483,30 +542,51 @@ export default function ConversationPageClient() {
                             </section>
                         </div>
 
-                        <div className="grid gap-3 md:grid-cols-3 md:items-center">
-                            <div className="flex justify-start">
-                                <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
-                                    처음으로
-                                </Button>
-                            </div>
+                        {/* 다음 질문 패널 — nextQuestion 이 있을 때만 표시 */}
+                        {analysisResult.nextQuestion && (
+                            <NextQuestionPanel
+                                nextQuestion={analysisResult.nextQuestion}
+                                isLoading={isFetchingScenario}
+                                onNext={() => void handleMoveToNextQuestion()}
+                                autoAdvance={autoAdvance}
+                                onAutoAdvanceToggle={handleAutoAdvanceToggle}
+                            />
+                        )}
 
-                            <div className="flex justify-center">
-                                <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
-                                    다시 연습하기
-                                </Button>
+                        {/* 이전 턴 이력 — 2턴 이상일 때 accordion 없이 간략히 표시 */}
+                        {turnHistory.length > 1 && (
+                            <div className="rounded-[24px] border border-[var(--color-border)] bg-white p-5 shadow-[0_4px_12px_rgba(91,58,41,0.04)]">
+                                <p className="mb-3 text-sm font-semibold text-[var(--color-text-secondary)]">이전 턴 요약</p>
+                                <ol className="space-y-2">
+                                    {turnHistory.slice(0, -1).map((turn) => (
+                                        <li
+                                            key={turn.turnIndex}
+                                            className="flex items-start gap-3 rounded-[14px] bg-[var(--color-surface)] px-4 py-3"
+                                        >
+                                            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-brown-100)] text-xs font-bold text-[var(--color-brown-400)]">
+                                                {turn.turnIndex + 1}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-xs font-medium text-[var(--color-text-secondary)]">{turn.prompt}</p>
+                                                <p className="mt-0.5 truncate text-sm text-[var(--color-text-primary)]">{turn.userAnswer}</p>
+                                            </div>
+                                            <span className="shrink-0 text-xs font-semibold text-[var(--color-text-secondary)]">
+                                                {turn.contextScore}점
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ol>
                             </div>
+                        )}
 
-                            <div className="flex justify-start md:justify-end">
-                                {analysisResult.nextQuestion ? (
-                                    <Button
-                                        variant="outline"
-                                        onClick={() => void handleMoveToNextQuestion()}
-                                        className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
-                                    >
-                                        다음 질문으로
-                                    </Button>
-                                ) : null}
-                            </div>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
+                                처음으로
+                            </Button>
+
+                            <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
+                                다시 연습하기
+                            </Button>
                         </div>
                     </section>
                 )}
