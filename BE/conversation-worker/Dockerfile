@@ -85,7 +85,17 @@ RUN --mount=type=cache,target=/root/.cache/huggingface,sharing=locked \
         hf download "$HF_GEMMA_REPO_ID" \
             --revision "$HF_REVISION" \
             --local-dir /models/gemma \
-            --token "$HF_TOKEN"
+            --token "$HF_TOKEN" \
+    && python3 -c "import json, sys; \
+cfg = json.load(open('/models/gemma/tokenizer_config.json')); \
+tpl = cfg.get('chat_template'); \
+sys.stderr.write(f'[gemma snapshot] chat_template present: {bool(tpl)}\n'); \
+sys.exit(0 if tpl else 1)" \
+    || { echo \
+        '[FATAL] Gemma snapshot at /models/gemma has no chat_template.' \
+        'Rebuild with HF_GEMMA_REPO_ID=google/gemma-4-E4B-it (or any' \
+        'instruct variant). See AI/docs/conversation-chat-template-hotfix-2026-05-19.md.' \
+        >&2; exit 1; }
 
 # ---- Application source ----
 COPY BE/conversation-worker/app ./app
