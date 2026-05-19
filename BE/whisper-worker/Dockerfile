@@ -7,6 +7,11 @@
 # `pip install` 만 하므로 CPU 에이전트에서 안전. 런타임 GPU 는 RunPod L4.
 FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
 
+# tzdata 등 일부 패키지가 첫 설치 시 timezone 선택 prompt 를 띄워 docker build 가 hang.
+# noninteractive frontend + TZ=Etc/UTC 으로 자동 무인 진행.
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=Etc/UTC
+
 # - python3.11: 워크스페이스 표준 (Hydra constraint).
 # - libsndfile1: soundfile 의 native 의존.
 # - ffmpeg: torchaudio 의 webm/m4a 디코드 backend (선택적이지만 안전망).
