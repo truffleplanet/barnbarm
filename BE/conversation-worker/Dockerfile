@@ -57,6 +57,13 @@ ENV PATH="/opt/BE/conversation-worker/.venv/bin:${PATH}"
 #
 # vLLM loads from a *directory* (not a single file), so we snapshot the
 # full repo — safetensors shards + tokenizer + config.
+#
+# **반드시 instruct (-it) 변종** 을 사용. base 모델 (`google/gemma-4-E4B`)은
+# tokenizer/모델 metadata 에 chat_template 이 없어서 transformers v4.44+
+# 의 vLLM OpenAI chat completions 가 "default chat template is no longer
+# allowed" 400 으로 모든 요청을 거절한다. `app.core.vllm_server.start()`
+# 가 부팅 시점에 `tokenizer_config.json` 의 chat_template 존재 여부를
+# 확인하므로 잘못된 변종으로 빌드되면 Pod 가 곧장 실패한다.
 ARG HF_GEMMA_REPO_ID=google/gemma-4-E4B-it
 ARG HF_REVISION=main
 ARG HF_TOKEN

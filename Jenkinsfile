@@ -204,7 +204,7 @@ pipeline {
                                 git reset --hard origin/develop
 
                                 # 공유 .env: RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS
-                                # (+ 선택적 HF_GEMMA_*; speech 빌드는 무시).
+                                # (+ 선택적 HF_GEMMA_REPO_ID / HF_REVISION; speech 빌드는 무시).
                                 set -a
                                 . "$ENV_FILE"
                                 # Pod 식별값은 stage 고유. .env에 두면 두 stage가 충돌.
@@ -260,7 +260,7 @@ pipeline {
                     }
                 }
 
-                // conversation-worker Pod: llama.cpp + Gemma 4 E4B GGUF.
+                // conversation-worker Pod: vLLM + Gemma 4 E4B-it (safetensors).
                 // 같은 공유 .env를 사용하지만 POD_NAME / 디스크 크기 / Gemma 빌드
                 // 인자를 stage가 직접 셋팅하므로 speech Pod과 분리됨.
                 stage('CD - Build & Deploy (conversation-worker)') {
@@ -300,11 +300,18 @@ pipeline {
                                 mkdir -p "$DOCKER_CONFIG"
 
                                 # ---- build + push (retry 3 회) ----
+                                #
+                                # HF_GEMMA_REPO_ID 기본값은 반드시 **instruct (-it)**.
+                                # base 모델(`google/gemma-4-E4B`)은 tokenizer/모델 metadata 에
+                                # chat_template 이 없어 transformers v4.44+ 에서 vLLM이
+                                # OpenAI chat completions 호출을 400 으로 거절한다
+                                # (`default chat template is no longer allowed`).
+                                # llama.cpp 시대의 `HF_GEMMA_FILE`(단일 GGUF) 인자는
+                                # vLLM 전환 후 사용되지 않으므로 제거.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                                 docker build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
-                                    --build-arg HF_GEMMA_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B}" \
-                                    --build-arg HF_GEMMA_FILE="${HF_GEMMA_FILE:-gemma-4-e4b.gguf}" \
+                                    --build-arg HF_GEMMA_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B-it}" \
                                     --build-arg HF_REVISION="${HF_REVISION:-main}" \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \

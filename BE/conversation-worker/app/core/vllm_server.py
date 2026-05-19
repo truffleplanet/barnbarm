@@ -16,6 +16,7 @@ start before that.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import shutil
@@ -35,6 +36,36 @@ _proc: subprocess.Popen | None = None
 def _binary() -> str:
     # `vllm/vllm-openai` image installs the `vllm` CLI on PATH.
     return shutil.which("vllm") or "/usr/local/bin/vllm"
+
+
+def _has_chat_template(model_dir: str) -> bool:
+    """``tokenizer_config.json`` 에 ``chat_template`` 키가 있는지 확인.
+
+    transformers v4.44+ 부터 default chat template 폴백이 제거됐기 때문에,
+    base 모델(`google/gemma-4-E4B`)처럼 tokenizer 에 chat_template 이 없는
+    스냅샷을 그대로 vLLM 으로 띄우면 OpenAI ``/v1/chat/completions`` 호출이
+    "default chat template is no longer allowed" 400 으로 즉시 실패한다.
+    빌드 측 가드(Jenkinsfile 기본값을 `-it` 로 고정)와 별개로, Pod 부팅
+    시점에 명시적 에러로 끊어 줘서 운영 중 트래픽이 들어오기 전에 잡는다.
+
+    Pre-tokenizer 디렉토리 / Q&A-only 변종 등 ``tokenizer_config.json`` 이
+    없는 케이스는 보수적으로 ``True`` 를 돌려 (확인 불가) 시작을 막지 않는다.
+    """
+    cfg_path = os.path.join(model_dir, "tokenizer_config.json")
+    if not os.path.isfile(cfg_path):
+        logger.warning(
+            "tokenizer_config.json not found under %s — skipping chat-template check",
+            model_dir,
+        )
+        return True
+    try:
+        with open(cfg_path, encoding="utf-8") as fp:
+            cfg = json.load(fp)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("failed to read %s (%s) — skipping chat-template check", cfg_path, exc)
+        return True
+    tmpl = cfg.get("chat_template")
+    return bool(tmpl) if not isinstance(tmpl, list) else len(tmpl) > 0
 
 
 def _command() -> list[str]:
@@ -65,6 +96,18 @@ def start() -> None:
     if not os.path.isdir(settings.gemma_model_dir):
         raise FileNotFoundError(
             f"GEMMA_MODEL_DIR does not exist: {settings.gemma_model_dir}"
+        )
+
+    # Fail-fast: base Gemma 모델은 chat_template 이 없어 OpenAI chat
+    # completions 가 400 으로 거절된다. Pod 부팅 단계에서 명시적 에러로
+    # 끊어 운영 트래픽이 들어오기 전에 잡는다.
+    if not _has_chat_template(settings.gemma_model_dir):
+        raise RuntimeError(
+            "Gemma snapshot at "
+            f"{settings.gemma_model_dir} has no chat_template — vLLM chat "
+            "completions will 400 on every request. Rebuild the image with "
+            "HF_GEMMA_REPO_ID=google/gemma-4-E4B-it (or any instruct variant "
+            "whose tokenizer_config.json carries a chat_template)."
         )
 
     cmd = _command()
