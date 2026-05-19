@@ -87,7 +87,16 @@ _whisper_failures = _safe_counter(
 
 
 class WhisperWorkerError(RuntimeError):
-    """worker 호출 실패. ai-service 가 명확하게 사용자에게 에러를 반환."""
+    """worker 호출 실패. ai-service 가 명확하게 사용자에게 에러를 반환.
+
+    ``reason`` 으로 실패 카테고리를 들고 다닌다 — 호출자(라우터)가
+    학습자에게 노출할 에러 코드/메시지를 정확히 분기할 수 있도록.
+    값: ``"timeout"`` | ``"empty"`` | ``"worker_error"`` | ``"publish"``.
+    """
+
+    def __init__(self, message: str, reason: str = "unknown") -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +187,8 @@ async def transcribe(audio_bytes: bytes) -> str:
                 transport=transport, status="error"
             ).observe(elapsed)
             raise WhisperWorkerError(
-                f"failed to publish whisper_request: {exc}"
+                f"failed to publish whisper_request: {exc}",
+                reason="publish",
             ) from exc
 
         timeout = float(settings.whisper_worker_timeout_s)
@@ -201,7 +211,8 @@ async def transcribe(audio_bytes: bytes) -> str:
                 },
             )
             raise WhisperWorkerError(
-                f"whisper worker timed out after {timeout}s"
+                f"whisper worker timed out after {timeout}s",
+                reason="timeout",
             ) from exc
 
         response = _pending_responses.get(job_id, {})
@@ -211,7 +222,10 @@ async def transcribe(audio_bytes: bytes) -> str:
             _whisper_latency_seconds.labels(
                 transport=transport, status="error"
             ).observe(elapsed)
-            raise WhisperWorkerError("whisper worker returned empty response")
+            raise WhisperWorkerError(
+                "whisper worker returned empty response",
+                reason="empty",
+            )
 
         if response.get("error"):
             _whisper_failures.labels(reason="worker_error").inc()
@@ -228,7 +242,10 @@ async def transcribe(audio_bytes: bytes) -> str:
                     "audioSeconds": audio_duration,
                 },
             )
-            raise WhisperWorkerError(f"worker error: {response.get('error')}")
+            raise WhisperWorkerError(
+                f"worker error: {response.get('error')}",
+                reason="worker_error",
+            )
 
         elapsed = time.perf_counter() - started
         text = (response.get("text") or "").strip()

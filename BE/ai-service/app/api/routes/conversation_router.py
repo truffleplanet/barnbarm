@@ -100,9 +100,36 @@ async def analyze_conversation(
             # "전혀 인식 안됨" 으로 보이고, 그 자체로 "잘못 발음한 것" 으로
             # 잘못 분석될 수 있음). 명시적 503 으로 폴백 — 호출자가 retry
             # 안내 UI 띄울 수 있게.
+            #
+            # ``exc.reason`` 으로 카테고리를 분리해 학습자가 "네트워크 문제"·
+            # "분석 지연"·"음성 미감지" 를 구분할 수 있도록 코드/메시지를 분기.
+            # 모두 동일 503 STT_UNAVAILABLE 로 묶으면 학습자가 원인을 못 잡고
+            # 자기 발음 탓으로 오해할 위험이 크다.
+            _stt_error_map: dict[str, tuple[str, str]] = {
+                "timeout": (
+                    "STT_TIMEOUT",
+                    "음성 인식이 평소보다 오래 걸리고 있어요. 네트워크 상태를 확인하고 잠시 후 다시 시도해 주세요.",
+                ),
+                "empty": (
+                    "STT_NO_SPEECH",
+                    "음성이 감지되지 않았어요. 마이크가 켜져 있는지 확인하고 다시 녹음해 주세요.",
+                ),
+                "worker_error": (
+                    "STT_FAILED",
+                    "음성 인식 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.",
+                ),
+                "publish": (
+                    "STT_UNAVAILABLE",
+                    "음성 인식 서비스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+                ),
+            }
+            code, message = _stt_error_map.get(
+                getattr(exc, "reason", "unknown"),
+                ("STT_UNAVAILABLE", "음성 인식 서비스에 일시적으로 연결할 수 없습니다."),
+            )
             raise AppException(
-                code="STT_UNAVAILABLE",
-                message="음성 인식 서비스에 일시적으로 연결할 수 없습니다.",
+                code=code,
+                message=message,
                 status_code=503,
             ) from exc
         t_transcribe = time.perf_counter()

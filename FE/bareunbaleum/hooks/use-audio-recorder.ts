@@ -221,7 +221,28 @@ export function useAudioRecorder() {
                 setRecordingState("recording");
             } catch (err: unknown) {
                 reportError(err, { context: "audio-recorder", phase: "permission" });
-                setRecordingError("마이크 권한을 확인한 뒤 다시 시도해 주세요.");
+                // getUserMedia 가 던지는 표준 오류명별로 actionable 메시지를 분기.
+                // 모두 동일 메시지를 보여주면 학습자가 "권한 거부"·"장치 부재"·
+                // "다른 앱이 점유 중" 을 구분할 수 없다.
+                const errName = err instanceof Error ? err.name : "";
+                let message: string;
+                switch (errName) {
+                    case "NotAllowedError":
+                    case "SecurityError":
+                        message = "마이크 권한이 거부됐어요. 브라우저 주소창 옆 자물쇠 아이콘에서 권한을 허용해 주세요.";
+                        break;
+                    case "NotFoundError":
+                    case "OverconstrainedError":
+                        message = "사용할 수 있는 마이크 장치를 찾지 못했어요. 마이크가 연결되어 있는지 확인해 주세요.";
+                        break;
+                    case "NotReadableError":
+                    case "AbortError":
+                        message = "다른 앱이나 탭에서 마이크를 사용 중이에요. 사용 중인 앱을 닫고 다시 시도해 주세요.";
+                        break;
+                    default:
+                        message = "마이크를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.";
+                }
+                setRecordingError(message);
                 setRecordingState("idle");
             }
             return;
