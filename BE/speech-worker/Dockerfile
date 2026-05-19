@@ -47,7 +47,7 @@ ENV PATH="/opt/BE/speech-worker/.venv/bin:${PATH}"
 # image layer. For maximum hygiene Jenkins should pass HF_TOKEN via
 # `--secret id=hf_token`; the ARG form is the simpler equivalent and
 # acceptable for a private-registry image.
-ARG HF_REPO_ID=seunghun9927/bareun-wav2vec2-korean-phoneme
+ARG HF_REPO_ID=seunghun9927/bareun-wav2vec2-korean-phoneme-v1
 ARG HF_REVISION=main
 ARG HF_TOKEN
 # `--mount=type=cache` keeps the HF download cache between builds on the
