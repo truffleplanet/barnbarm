@@ -38,6 +38,10 @@ data/
 datasets/
 artifacts/
 
+# Calibration lookup tables (small JSON, must travel with the code).
+!packages/scoring/src/bareun_scoring/data/
+!packages/scoring/src/bareun_scoring/data/**
+
 # Model weights
 *.ckpt
 *.pt

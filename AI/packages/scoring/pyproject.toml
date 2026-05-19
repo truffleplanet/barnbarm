@@ -16,5 +16,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/bareun_scoring"]
 
+# Ensure the bundled GOP threshold JSON ships in the wheel.
+[tool.hatch.build.targets.wheel.force-include]
+"src/bareun_scoring/data/phoneme_gop_thresholds.json" = "bareun_scoring/data/phoneme_gop_thresholds.json"
+
 [tool.uv.sources]
 bareun-common = { workspace = true }
