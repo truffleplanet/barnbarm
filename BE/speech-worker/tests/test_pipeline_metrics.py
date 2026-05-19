@@ -87,12 +87,16 @@ def test_utterances_counter_registered():
     """bareun_worker_utterances_total 카운터가 등록되어 있어야 한다.
 
     B-2 sweep (2026-05-19): surface_policy 레이블로 policy 전환 이력 추적.
+    Track 1 (2026-05-19): gop_method 라벨 추가.
     """
     import app.core.pipeline  # noqa: F401
 
     metric = _find_metric("bareun_worker_utterances_total")
     assert metric is not None, "bareun_worker_utterances_total 미등록"
     assert "surface_policy" in metric._labelnames
+    assert "gop_method" in metric._labelnames, (
+        "Track 1: gop_method 라벨 추가 — soft/forced/soft_boundary_fallback 추적"
+    )
 
 
 def test_utterances_counter_label_cardinality():

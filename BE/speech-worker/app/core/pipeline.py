@@ -78,11 +78,17 @@ _worker_model_loaded.labels(model="whisper").set(0)
 _worker_model_loaded.labels(model="forced_align").set(0)
 # surface_policy 별 완료 utterance 수 — policy 전환 시 어떤 policy로 처리됐는지 추적
 # label: surface_policy ∈ {l1_only, l1_plus_process, all}
-# cardinality: 3 (enum 수준으로 고정)
+# gop_method ∈ {soft, forced, soft_boundary_fallback, none} — Track 1 (2026-05-19) GOP 활성
+#   - "soft": compute_substitution_gop (default, 단일 emission 프레임)
+#   - "forced": compute_forced_boundary_gop + ctc_forced_align span
+#   - "soft_boundary_fallback": forced 요청됐으나 ctc_forced_align None 반환으로
+#                                soft GOP로 자동 fallback (관찰 가능성용)
+#   - "none": reading gate 등으로 진단 자체가 스킵됨
+# cardinality: 3 × 4 = 12 — enum 수준 고정이므로 안전.
 _worker_utterances_total = Counter(
     "bareun_worker_utterances_total",
-    "Total utterances processed, labelled by the active surface_policy.",
-    labelnames=("surface_policy",),
+    "Total utterances processed, labelled by the active surface_policy and gop_method.",
+    labelnames=("surface_policy", "gop_method"),
 )
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -263,6 +269,31 @@ def _resolve_l1(req: SpeechRequest):
         return None
 
 
+# ── Track 1: forced-boundary GOP — frame→ms conversion ─────────────────────
+def _spans_to_phoneme_alignment(
+    spans, frame_rate_hz: float
+) -> list[dict] | None:
+    """Convert ``ForcedAlignSpan`` list (frame-indexed) to the ms-indexed
+    dicts ``compute_forced_boundary_gop`` expects.
+
+    Returns ``None`` when ``spans`` is None (forced_align skipped) so the
+    caller can fall back to soft GOP. An empty list (e.g. empty canonical
+    sequence) is preserved as ``[]`` — diagnose_utterance treats it the
+    same as no spans available.
+    """
+    if spans is None:
+        return None
+    ms_per_frame = 1000.0 / frame_rate_hz
+    out: list[dict] = []
+    for s in spans:
+        start_ms = int(round(s.start_frame * ms_per_frame))
+        end_ms = int(round(s.end_frame * ms_per_frame))
+        out.append(
+            {"phoneme": s.phoneme, "start_ms": start_ms, "end_ms": end_ms}
+        )
+    return out
+
+
 async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     """Run G2P → ASR → forced-align (via diagnose) → scoring → feedback for one utterance.
 
@@ -273,7 +304,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     rec, vocab = await get_recognizer()
 
     # Lazy imports keep the recognizer-less paths (unit tests) light.
-    from bareun_asr import TranscribeOptions
+    from bareun_asr import TranscribeOptions, ctc_forced_align
     from bareun_feedback import attach_l1_signatures, build_feedback
     from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
@@ -363,6 +394,13 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
                 "wordCount": len(gate_word_results),
             },
         )
+        # Gate-short-circuited utterances are tracked with gop_method="none"
+        # since diagnosis didn't run; surface_policy still labels the
+        # active feedback policy at request time.
+        _worker_utterances_total.labels(
+            surface_policy=settings.surface_policy,
+            gop_method="none",
+        ).inc()
         return SpeechResponse(jobId=req.jobId, wordResults=gate_word_results)
 
     # ── ASR 단계 ────────────────────────────────────────────────────────────
@@ -426,6 +464,38 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_phase_duration.labels(phase="forced_align").observe(elapsed)
         phase_breakdown["forced_align"] = round(elapsed * 1000.0)
 
+    # ── Forced alignment (Track 1, conditional) ───────────────────────────
+    # When GOP_METHOD=forced, produce per-canonical-phoneme CTC forced-align
+    # spans and pass them as phoneme_alignment (ms-converted) so scoring
+    # aggregates canonical posterior over the ground-truth span instead of
+    # a single frame. ctc_forced_align returns None on CPU envs without
+    # torchaudio, vocab mismatches, or audio too short — we then drop back
+    # to soft GOP and surface the fallback via the gop_method metric label.
+    phoneme_alignment_arg: list[dict] | None = None
+    gop_method_used = "soft"
+    if settings.gop_method == "forced":
+        try:
+            spans = ctc_forced_align(
+                logits=asr_out.logits,
+                vocab=vocab,
+                canonical_phonemes=canonical_phonemes,
+                blank_id=rec.blank_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "ctc_forced_align raised — falling back to soft GOP",
+                extra={"error": str(exc), "errorType": type(exc).__name__},
+            )
+            spans = None
+        if spans is None or len(spans) == 0:
+            gop_method_used = "soft_boundary_fallback"
+            phoneme_alignment_arg = None
+        else:
+            phoneme_alignment_arg = _spans_to_phoneme_alignment(
+                spans, frame_rate_hz=settings.gop_frame_rate_hz
+            )
+            gop_method_used = "forced"
+
     # ── Scoring 단계 ─────────────────────────────────────────────────────────
     t_scoring_start = time.perf_counter()
     try:
@@ -439,6 +509,9 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             logits=asr_out.logits,
             emission_frames=asr_out.emission_frames,
             vocab=vocab,
+            use_forced_boundary_gop=phoneme_alignment_arg is not None,
+            phoneme_alignment=phoneme_alignment_arg,
+            frame_rate_hz=settings.gop_frame_rate_hz,
         )
     except Exception as exc:
         _worker_errors_total.labels(phase="scoring", error_type=type(exc).__name__).inc()
@@ -454,6 +527,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "elapsedMs": phase_breakdown["scoring"],
             "errorCount": len(diag.errors),
             "skippedReason": diag.skipped_reason,
+            "gopMethod": gop_method_used,
         },
     )
 
@@ -537,11 +611,16 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "wordCount": len(word_results),
             "skippedReason": diag.skipped_reason,
             "decoder": _decoder_name,
+            "gopMethod": gop_method_used,
         },
     )
-    # Track which surface_policy processed this utterance so policy transitions
-    # are visible in dashboards without log-scraping.
-    _worker_utterances_total.labels(surface_policy=settings.surface_policy).inc()
+    # Track which (surface_policy, gop_method) processed this utt so policy
+    # transitions and GOP method changes are visible in dashboards without
+    # log-scraping. Labels are enum-bounded so cardinality stays small.
+    _worker_utterances_total.labels(
+        surface_policy=settings.surface_policy,
+        gop_method=gop_method_used,
+    ).inc()
 
     return SpeechResponse(
         jobId=req.jobId,
