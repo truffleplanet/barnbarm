@@ -24,11 +24,33 @@ export function useSupertonicTTS(config: SupertonicConfig = {}): UseSupertonicTT
   const configRef = useRef(config);
   configRef.current = config;
 
+  // Track the voice the current engine was loaded with, so we can detect changes.
+  const loadedVoiceRef = useRef<string | undefined>(undefined);
+
   const [status, setStatus] = useState<LoadStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<Error | null>(null);
   const [executionProvider, setExecutionProvider] = useState<"webgpu" | "wasm" | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+
+  // When voice changes after the engine has already loaded, tear it down and
+  // reset to "idle" so the next speak() call triggers a fresh load.
+  useEffect(() => {
+    const newVoice = config.voice;
+    if (
+      engineRef.current !== null &&
+      loadedVoiceRef.current !== undefined &&
+      loadedVoiceRef.current !== newVoice
+    ) {
+      void engineRef.current.dispose();
+      engineRef.current = null;
+      loadedVoiceRef.current = undefined;
+      setStatus("idle");
+      setProgress(0);
+      setError(null);
+      setExecutionProvider(null);
+    }
+  }, [config.voice]);
 
   const load = useCallback(async () => {
     if (status === "loading" || status === "ready") return;
@@ -41,6 +63,7 @@ export function useSupertonicTTS(config: SupertonicConfig = {}): UseSupertonicTT
         setProgress(total > 0 ? loaded / total : 0);
       });
       engineRef.current = engine;
+      loadedVoiceRef.current = configRef.current.voice;
       setExecutionProvider(engine.executionProvider);
       setStatus("ready");
     } catch (e) {
