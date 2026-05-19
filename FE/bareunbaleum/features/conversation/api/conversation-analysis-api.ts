@@ -16,7 +16,7 @@ export type ConversationAnalysisCompletedResult = {
     userAnswer: string;
     contextEvaluation: {
         score: number;
-        grade: "좋음" | "중간" | "보완 필요" | "나쁨";
+        grade: "우수" | "좋음" | "중간" | "나쁨";
         feedback: string;
     };
     pronunciationEvaluation: {
