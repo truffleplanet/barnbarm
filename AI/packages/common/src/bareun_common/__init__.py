@@ -21,6 +21,9 @@ from bareun_common.schemas import (
     ScoringResult,
     TTSRequest,
     TTSResult,
+    WhisperRequest,
+    WhisperResponse,
+    WhisperSegment,
 )
 from bareun_common.taxonomy import (
     L1,
@@ -66,4 +69,7 @@ __all__ = [
     "TTSResult",
     "UtteranceType",
     "VowelSubdomain",
+    "WhisperRequest",
+    "WhisperResponse",
+    "WhisperSegment",
 ]
