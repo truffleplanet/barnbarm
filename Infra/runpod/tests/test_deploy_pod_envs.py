@@ -33,7 +33,8 @@ class TestWhisperPodEnv:
                 "WHISPER_LANGUAGE": "ko",
                 "WHISPER_BEAM_SIZE": "1",
                 "HF_TOKEN": "hf_secret",
-                "KAFKA_BOOTSTRAP_SERVERS": None,  # whisper Pod 은 Kafka 안 씀
+                # Track Q (2026-05-19) — whisper-worker 도 Kafka 통신.
+                "KAFKA_BOOTSTRAP_SERVERS": "10.0.0.1:9092",
             },
         )
         env = d._build_pod_env("dh/img:abc")
@@ -45,8 +46,9 @@ class TestWhisperPodEnv:
         assert env["DEPLOYED_IMAGE"] == "dh/img:abc"
         # HF_TOKEN 은 런타임 다운로드 가능성 위해 전달.
         assert env["HF_TOKEN"] == "hf_secret"
-        # Kafka 토픽 / surface_policy 등 speech-worker 전용 키는 빠져 있어야.
-        assert "KAFKA_BOOTSTRAP_SERVERS" not in env
+        # Track Q 이후 Kafka env 필수 — speech / conversation Pod 과 동일.
+        assert env["KAFKA_BOOTSTRAP_SERVERS"] == "10.0.0.1:9092"
+        # speech-worker 전용 키는 빠져 있어야.
         assert "SURFACE_POLICY" not in env
         assert "MODEL_DEVICE" not in env
 
@@ -56,11 +58,12 @@ class TestWhisperPodEnv:
             {
                 "POD_NAME": "bareun-whisper-worker",
                 "HF_TOKEN": None,
-                "KAFKA_BOOTSTRAP_SERVERS": None,
+                "KAFKA_BOOTSTRAP_SERVERS": "kafka:9092",
             },
         )
         env = d._build_pod_env("img:x")
         assert "HF_TOKEN" not in env  # 미설정이면 누락 (빈 문자열 노출 X)
+        assert env["KAFKA_BOOTSTRAP_SERVERS"] == "kafka:9092"
 
 
 class TestSpeechPodEnvUnchanged:
@@ -98,12 +101,15 @@ class TestSpeechPodEnvUnchanged:
 
 
 class TestResolvePorts:
-    def test_whisper_pod_exposes_http(self, monkeypatch):
+    def test_whisper_pod_has_no_ports(self, monkeypatch):
+        # Track Q (2026-05-19): whisper-worker 가 HTTP/WS → Kafka 로 전환.
+        # 따라서 Pod inbound proxy port 노출 불필요 — speech / conversation Pod
+        # 과 동일하게 빈 문자열.
         d = _reload(
             monkeypatch,
             {"POD_NAME": "bareun-whisper-worker", "POD_PORTS": None},
         )
-        assert d._resolve_pod_ports() == "8004/http"
+        assert d._resolve_pod_ports() == ""
 
     def test_speech_pod_has_no_ports(self, monkeypatch):
         d = _reload(

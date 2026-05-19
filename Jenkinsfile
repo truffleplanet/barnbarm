@@ -272,14 +272,18 @@ pipeline {
                     }
                 }
 
-                // whisper-worker Pod (Track K): Korean conversation STT — transformers
-                // Whisper + PyTorch CUDA, HTTP+WS API. ai-service 는 EC2 main_api 에
-                // CPU 로 남고, STT 만 별도 RunPod GPU Pod 으로 분리해 latency / cost
-                // / failure isolation 을 분리.
+                // whisper-worker Pod (Track K + Track Q): Korean conversation STT —
+                // transformers Whisper + PyTorch CUDA, Kafka transport. ai-service 는
+                // EC2 main_api 에 CPU 로 남고, STT 만 별도 RunPod GPU Pod 으로 분리해
+                // latency / cost / failure isolation 을 분리.
                 //
-                // 같은 deploy_env_runpod 자격 (RUNPOD_API_KEY/HF_TOKEN) 사용, Pod
-                // 식별값 (POD_NAME=bareun-whisper-worker, disk 20GB) 은 stage 가 export.
-                // deploy.py 가 POD_NAME 분기로 8004/http 포트를 자동 expose.
+                // Track Q (2026-05-19): HTTP/WS → Kafka 전환. RunPod Pod ID 변경 시
+                // 마다 WHISPER_WORKER_URL 을 갱신해야 했던 운영 부담 제거. deploy.py
+                // 가 빈 문자열 ports (Kafka outbound 만) 로 Pod 생성. KAFKA_BOOTSTRAP_SERVERS
+                // 는 deploy_env_runpod 의 공통 .env 가 그대로 전달.
+                //
+                // 같은 deploy_env_runpod 자격 (RUNPOD_API_KEY/HF_TOKEN/KAFKA_BOOTSTRAP_SERVERS)
+                // 사용, Pod 식별값 (POD_NAME=bareun-whisper-worker, disk 30GB) 은 stage 가 export.
                 stage('CD - Build & Deploy (whisper-worker)') {
                     agent { label 'ec2-agent' }
                     steps {

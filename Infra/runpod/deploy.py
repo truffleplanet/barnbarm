@@ -111,14 +111,18 @@ def _build_pod_env(image: str) -> dict[str, str]:
     """Pod 컨테이너 안에서 워커가 읽을 env.
 
     POD_NAME 분기:
-    * speech-worker / conversation-worker — Kafka 토픽 통신. 동일 env 셋.
-    * whisper-worker — Kafka 안 씀. HTTP 서버라 다른 env 셋 (모델 토글).
+    * speech-worker / conversation-worker / whisper-worker — 모두 Kafka 통신
+      (Track Q 이후). 공통 Kafka env + role 별 토글.
 
-    HF 토큰은 이미지 build-time 에 굽혀 있어 런타임 env 엔 들어가지 않음.
+    HF 토큰은 이미지 build-time 에 굽혀 있어 런타임 env 엔 들어가지 않음
+    (whisper Pod 의 모델 다운로드 시나리오만 예외).
     """
     pod_name = _envv("POD_NAME")
     if pod_name == _WHISPER_POD:
+        # Track Q (2026-05-19): whisper-worker 가 HTTP → Kafka 로 전환.
+        # 따라서 다른 워커들과 동일하게 KAFKA_BOOTSTRAP_SERVERS 가 필수.
         env = {
+            "KAFKA_BOOTSTRAP_SERVERS": _required("KAFKA_BOOTSTRAP_SERVERS"),
             # 모델 토글 — 이미지에 bake 한 로컬 path 또는 HF repo id.
             "WHISPER_MODEL_ID": _envv("WHISPER_MODEL_ID"),
             "WHISPER_DEVICE": _envv("WHISPER_DEVICE"),
@@ -147,16 +151,16 @@ def _build_pod_env(image: str) -> dict[str, str]:
 def _resolve_pod_ports() -> str:
     """RunPod proxy 가 노출할 포트.
 
-    speech / conversation 워커는 Kafka outbound 만 — proxy 노출 없음 (``""``).
-    whisper-worker 는 ai-service 가 HTTP/WS 로 호출 → 8004 노출 (RunPod 의
-    proxy 호스트 ``https://<pod-id>-8004.proxy.runpod.net`` 가 외부에서 hit
-    가능). ``POD_PORTS`` env 로 override 가능 (운영 escape hatch).
+    Track Q (2026-05-19) — 세 워커 모두 Kafka outbound 만 사용하므로 proxy
+    노출이 필요 없다 (``""``). whisper-worker 의 8004 expose 는 Track K 시절
+    HTTP/WS API 를 외부에 hit 시키기 위함이었지만 Kafka 전환 후엔 불필요.
+    Pod 내부 ``/actuator/health`` 는 RunPod 의 cluster-internal probe 가 (만약
+    필요하면) 별도로 노출 — public proxy 와 무관. ``POD_PORTS`` env 로
+    override 가능 (운영 escape hatch).
     """
     override = os.environ.get("POD_PORTS", "").strip()
     if override:
         return override
-    if _envv("POD_NAME") == _WHISPER_POD:
-        return "8004/http"
     return ""
 
 
