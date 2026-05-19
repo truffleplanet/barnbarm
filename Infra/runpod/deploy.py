@@ -50,8 +50,8 @@ logger = logging.getLogger("runpod-deploy")
 
 
 DEFAULTS = {
-    # POD_NAME 기본값은 speech-worker. conversation-worker stage는
-    # Jenkinsfile에서 POD_NAME=bareun-conversation-worker 로 export해 override.
+    # POD_NAME 기본값은 speech-worker. conversation-worker / whisper-worker stage는
+    # Jenkinsfile에서 POD_NAME=bareun-<role> 로 export해 override.
     "POD_NAME": "bareun-speech-worker",
     "POD_GPU_TYPE": "NVIDIA L4",
     # SECURE = RunPod 데이터센터 (24/7 SLA, ~$0.80/hr L4).
@@ -62,12 +62,25 @@ DEFAULTS = {
     "POD_VOLUME_GB": "0",
     "MODEL_DEVICE": "auto",
     "SURFACE_POLICY": "l1_plus_process",
+    # whisper-worker 전용 env defaults — 다른 Pod 에선 _build_pod_env 가 무시.
+    "WHISPER_MODEL_ID": "/models/whisper",
+    "WHISPER_DEVICE": "auto",
+    "WHISPER_DTYPE": "auto",
+    "WHISPER_LANGUAGE": "ko",
+    "WHISPER_BEAM_SIZE": "1",
     # 운영 시간 (KST). cron은 이 값과 일치하게 잡아둘 것.
     "OPERATING_HOUR_START": "9",
     "OPERATING_HOUR_END": "19",
     "OPERATING_TZ": "Asia/Seoul",
     # DEFAULT_L1 omitted — L1은 요청 페이로드 기준 (단일 출처).
 }
+
+
+# Pod 식별자 — Jenkins stage 가 POD_NAME 으로 분기 결정. 새 Pod 추가 시 여기만
+# 확장.
+_SPEECH_POD = "bareun-speech-worker"
+_CONVERSATION_POD = "bareun-conversation-worker"
+_WHISPER_POD = "bareun-whisper-worker"
 
 
 # ---------- helpers ----------
@@ -95,8 +108,33 @@ def _within_operating_hours() -> bool:
 
 
 def _build_pod_env(image: str) -> dict[str, str]:
-    """Pod 컨테이너 안에서 워커가 읽을 env. HF 토큰은 이미 이미지에
-    굽혀 있어 런타임엔 들어가지 않음."""
+    """Pod 컨테이너 안에서 워커가 읽을 env.
+
+    POD_NAME 분기:
+    * speech-worker / conversation-worker — Kafka 토픽 통신. 동일 env 셋.
+    * whisper-worker — Kafka 안 씀. HTTP 서버라 다른 env 셋 (모델 토글).
+
+    HF 토큰은 이미지 build-time 에 굽혀 있어 런타임 env 엔 들어가지 않음.
+    """
+    pod_name = _envv("POD_NAME")
+    if pod_name == _WHISPER_POD:
+        env = {
+            # 모델 토글 — 이미지에 bake 한 로컬 path 또는 HF repo id.
+            "WHISPER_MODEL_ID": _envv("WHISPER_MODEL_ID"),
+            "WHISPER_DEVICE": _envv("WHISPER_DEVICE"),
+            "WHISPER_DTYPE": _envv("WHISPER_DTYPE"),
+            "WHISPER_LANGUAGE": _envv("WHISPER_LANGUAGE"),
+            "WHISPER_BEAM_SIZE": _envv("WHISPER_BEAM_SIZE"),
+            "DEPLOYED_IMAGE": image,
+        }
+        # HF_TOKEN 은 build-time 에 굽혔지만, 모델을 런타임 다운로드 하는
+        # 시나리오 (WHISPER_MODEL_ID=hf-repo-id) 도 가능하므로 있으면 전달.
+        hf = os.environ.get("HF_TOKEN", "").strip()
+        if hf:
+            env["HF_TOKEN"] = hf
+        return env
+
+    # speech / conversation 워커 (기존 동작 보존).
     return {
         "KAFKA_BOOTSTRAP_SERVERS": _required("KAFKA_BOOTSTRAP_SERVERS"),
         "MODEL_DEVICE": _envv("MODEL_DEVICE"),
@@ -104,6 +142,22 @@ def _build_pod_env(image: str) -> dict[str, str]:
         # 이미지 tag를 env에 박아두면 로그/메트릭에 버전이 묻어 나옴.
         "DEPLOYED_IMAGE": image,
     }
+
+
+def _resolve_pod_ports() -> str:
+    """RunPod proxy 가 노출할 포트.
+
+    speech / conversation 워커는 Kafka outbound 만 — proxy 노출 없음 (``""``).
+    whisper-worker 는 ai-service 가 HTTP/WS 로 호출 → 8004 노출 (RunPod 의
+    proxy 호스트 ``https://<pod-id>-8004.proxy.runpod.net`` 가 외부에서 hit
+    가능). ``POD_PORTS`` env 로 override 가능 (운영 escape hatch).
+    """
+    override = os.environ.get("POD_PORTS", "").strip()
+    if override:
+        return override
+    if _envv("POD_NAME") == _WHISPER_POD:
+        return "8004/http"
+    return ""
 
 
 def _find_pod_by_name(name: str) -> dict | None:
@@ -147,6 +201,8 @@ def _create_pod(image: str) -> dict:
         _envv("POD_GPU_TYPE"),
         _envv("POD_CLOUD_TYPE"),
     )
+    ports = _resolve_pod_ports()
+    logger.info("pod ports=%r", ports if ports else "(none)")
     pod = runpod.create_pod(
         name=_envv("POD_NAME"),
         image_name=image,
@@ -155,8 +211,9 @@ def _create_pod(image: str) -> dict:
         container_disk_in_gb=int(_envv("POD_CONTAINER_DISK_GB")),
         volume_in_gb=int(_envv("POD_VOLUME_GB")),
         env=env,
-        # Kafka 통신만 사용 — HTTP 포트 열지 않음.
-        ports="",
+        # Kafka outbound 만 사용하는 워커는 ports="". whisper-worker 는
+        # 8004 (HTTP) 를 RunPod proxy 로 노출.
+        ports=ports,
     )
     logger.info("pod created id=%s", pod.get("id"))
     return pod
