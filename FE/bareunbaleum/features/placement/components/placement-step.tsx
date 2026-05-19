@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Volume2, RefreshCw, SkipForward } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AnalysisProgress } from "@/components/analysis-progress";
 import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import type { PlacementSentence } from "@/features/placement/types/placement";
@@ -186,10 +187,12 @@ export function PlacementStep({
                                 <p className="text-sm text-[var(--color-text-secondary)]">
                                     녹음을 마쳤어요. 분석하시려면 확인을 눌러 주세요.
                                 </p>
-                                {/* 분석 중 상태 텍스트 */}
-                                {isEvaluating && evaluationStatusText && (
-                                    <p className="text-xs text-[var(--color-text-secondary)]">{evaluationStatusText}</p>
-                                )}
+                                {/* 발음 분석 진행 상황 시각화 */}
+                                <AnalysisProgress
+                                    isActive={isEvaluating}
+                                    statusText={evaluationStatusText || undefined}
+                                    className="w-full max-w-xs"
+                                />
                                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
                                     <Button
                                         onClick={() => void handleConfirmAndAnalyze()}
