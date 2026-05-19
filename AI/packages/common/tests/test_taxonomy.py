@@ -102,15 +102,17 @@ def test_subtag_members():
 
 def test_l1_signature_counts_per_l1():
     # ZH: 7 original + 5 WS3 + 2 cycle-3 (ONSET_LARYNGEAL_OVERSHOOT,
-    #     VOWEL_HEIGHT_MERGER) + 1 cycle-4 (GLIDE_DROP) = 15
+    #     VOWEL_HEIGHT_MERGER) + 1 cycle-4 (GLIDE_DROP) + 2 cycle-5
+    #     (VOWEL_EU_OMISSION, VOWEL_FRONT_MERGER) = 17
     # JA: 8 original + 5 WS3 + 1 cycle-3 (CODA_NASAL_OMISSION) + 2 cycle-4
-    #     (CODA_NASAL_FRONTING, VOWEL_FRONT_MERGER) = 16
+    #     (CODA_NASAL_FRONTING, VOWEL_FRONT_MERGER) + 1 cycle-5
+    #     (CODA_NASAL_TO_M) = 17
     # VI: 8 original + 5 WS3 + 1 VI_ONSET_LARYNGEAL_OVERSHOOT (matcher-booster)
     #     + 1 VI_VOWEL_HEIGHT_MERGER (cycle-2) = 15
     by_l1: dict[L1, int] = {L1.ZH: 0, L1.JA: 0, L1.VI: 0}
     for sig in L1Signature:
         by_l1[sig.l1] += 1
-    assert by_l1 == {L1.ZH: 15, L1.JA: 16, L1.VI: 15}
+    assert by_l1 == {L1.ZH: 17, L1.JA: 17, L1.VI: 15}
 
 
 def test_l1_signature_prefix_matches_l1_property():

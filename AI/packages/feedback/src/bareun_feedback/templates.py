@@ -210,6 +210,17 @@ L1_MESSAGES: Final[dict[L1Signature, str]] = {
     L1Signature.JA_VOWEL_FRONT_MERGER:
         "{syllable}의 [{canonical}]을 [ㅣ]에 가깝게 발음하셨어요. "
         "ㅡ·ㅜ는 [ㅣ]보다 입을 더 좁히고 혀를 뒤로 두는 모음이에요.",
+
+    # ===== Cycle-5 expansion: ZH / JA =====
+    L1Signature.ZH_VOWEL_EU_OMISSION:
+        "{syllable}의 [ㅡ] 모음이 빠지거나 다른 소리로 바뀌었어요. "
+        "[ㅡ]는 입술을 펴고 혀를 뒤로 당긴 상태에서 입을 살짝 벌려 발음해요.",
+    L1Signature.ZH_VOWEL_FRONT_MERGER:
+        "{syllable}의 [{canonical}]을 [ㅣ]에 가깝게 발음하셨어요. "
+        "ㅡ·ㅜ는 [ㅣ]보다 입꼬리가 펴지지 않는 모음이에요. 입을 좌우로 당기지 마세요.",
+    L1Signature.JA_CODA_NASAL_TO_M:
+        "{syllable}의 종성 [{canonical}]을 [ㅁ]에 가깝게 발음하셨어요. "
+        "한국어 ㄴ은 혀끝이, ㅇ은 혀 뒤쪽이 관여하는 소리예요. 입술은 닫지 마세요.",
 }
 
 
@@ -359,6 +370,10 @@ DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
     L1Signature.ZH_GLIDE_DROP: ["야구·아구", "여자·어자", "요리·오리", "유리·우리", "과자·가자"],
     L1Signature.JA_CODA_NASAL_FRONTING: ["산·상", "반·방", "한·항", "전·정"],
     L1Signature.JA_VOWEL_FRONT_MERGER: ["그림·기림", "음식·임식", "구두·기두", "수업·시업"],
+    # Cycle-5 expansion — ZH / JA.
+    L1Signature.ZH_VOWEL_EU_OMISSION: ["그림·기림", "음식·임식", "으른·이른", "스스로·시시로"],
+    L1Signature.ZH_VOWEL_FRONT_MERGER: ["구두·기두", "수업·시업", "우리·이리"],
+    L1Signature.JA_CODA_NASAL_TO_M: ["산·삼", "한·함", "강·감", "전·점"],
     # Phonological processes (when no L1 signature fired).
     PhonologicalProcess.NASALIZATION: ["국물", "받는다", "악마", "십만"],
     PhonologicalProcess.LATERALIZATION: ["신라", "칼날", "권력"],

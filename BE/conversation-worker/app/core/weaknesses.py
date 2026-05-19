@@ -93,6 +93,10 @@ L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
     L1Signature.ZH_GLIDE_DROP: "이중모음 활음",
     L1Signature.JA_CODA_NASAL_FRONTING: "종성 ㄴ·ㅇ 구분",
     L1Signature.JA_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
+    # Cycle-5 expansion — ZH / JA
+    L1Signature.ZH_VOWEL_EU_OMISSION: "ㅡ 탈락",
+    L1Signature.ZH_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
+    L1Signature.JA_CODA_NASAL_TO_M: "종성 비음",
 }
 
 
@@ -153,6 +157,10 @@ DRILL_HINTS: dict[L1Signature, list[str]] = {
     L1Signature.ZH_GLIDE_DROP: ["야구", "여자", "요리", "유리", "과자"],
     L1Signature.JA_CODA_NASAL_FRONTING: ["산", "반", "한", "전", "신"],
     L1Signature.JA_VOWEL_FRONT_MERGER: ["그림", "음식", "구두", "수업"],
+    # Cycle-5 expansion — ZH / JA
+    L1Signature.ZH_VOWEL_EU_OMISSION: ["그림", "음식", "으른", "스스로"],
+    L1Signature.ZH_VOWEL_FRONT_MERGER: ["구두", "수업", "우리"],
+    L1Signature.JA_CODA_NASAL_TO_M: ["산", "한", "강", "전"],
 }
 
 
