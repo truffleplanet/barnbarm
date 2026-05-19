@@ -40,6 +40,7 @@ import { pickRecommendationTag } from "@/features/user-analytics/utils/weak-to-t
 import type { UserAnalyticsResult, WeakSignatureItem } from "@/features/user-analytics/types/analytics";
 import { PlacementSummaryCard } from "@/features/placement/components/placement-summary-card";
 import { RecommendationPanel } from "@/features/recommendation/components/recommendation-panel";
+import { VoiceSelectorCard } from "@/features/user-analytics/components/voice-selector-card";
 import { useLearnerL1 } from "@/features/recommendation/utils/use-learner-l1";
 import { usePlacementWeakness } from "@/features/recommendation/utils/use-placement-weakness";
 import type { NormalizedApiError } from "@/lib/api/types";
@@ -294,6 +295,7 @@ function AnalyticsContent({
             <div className="space-y-6">
                 <PlacementSummaryCard />
                 <NewUserHero />
+                <VoiceSelectorCard />
             </div>
         );
     }
@@ -320,6 +322,8 @@ function AnalyticsContent({
                 title="약점 보강 추천 문장"
                 className="w-full"
             />
+
+            <VoiceSelectorCard />
         </div>
     );
 }

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
 
 import { useSupertonicTTS } from "@/hooks/use-supertonic-tts";
+import { useVoice } from "@/lib/tts/voice-context";
 
 export interface TTSSpeakOptions {
   /**
@@ -51,7 +52,8 @@ function stopBrowser(): void {
 }
 
 export function TTSProvider({ children }: { children: ReactNode }) {
-  const tts = useSupertonicTTS();
+  const { voiceId } = useVoice();
+  const tts = useSupertonicTTS({ voice: voiceId });
   const lastBackendRef = useRef<"supertonic" | "speech-synthesis" | null>(null);
   const loadStartedRef = useRef(false);
 

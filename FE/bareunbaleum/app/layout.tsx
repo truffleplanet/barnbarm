@@ -3,6 +3,7 @@ import { Noto_Sans_KR } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/sonner";
 import { TTSProvider } from "@/lib/tts/provider";
+import { VoiceProvider } from "@/lib/tts/voice-context";
 import "./globals.css";
 
 const notoSansKr = Noto_Sans_KR({
@@ -29,10 +30,12 @@ export default function RootLayout({
     return (
         <html lang="ko" className="bg-[var(--color-bg)]">
             <body className={`${notoSansKr.variable} font-sans antialiased`}>
-                <TTSProvider>
-                    {children}
-                    <Toaster />
-                </TTSProvider>
+                <VoiceProvider>
+                    <TTSProvider>
+                        {children}
+                        <Toaster />
+                    </TTSProvider>
+                </VoiceProvider>
                 {process.env.NODE_ENV === "production" && <Analytics />}
             </body>
         </html>
