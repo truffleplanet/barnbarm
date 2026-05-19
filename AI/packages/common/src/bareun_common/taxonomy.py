@@ -195,6 +195,16 @@ class L1Signature(StrEnum):
     # DIPHTHONGS, realized ∈ MONOPHTHONGS). 중국어 학습자도 한국어 ya/yv/yo/yu/
     # wa/we/wi/wv 같은 이중모음의 활음을 자주 누락한다.
     ZH_GLIDE_DROP = "ZH_GLIDE_DROP"
+    # Cycle-5 additions (2026-05-19): ZH ㅡ 탈락/대체 (xx OMISSION or SUB→ㅓ/ㅣ).
+    # 중국어 普通话에 한국어 ㅡ[ɯ]에 직접 대응하는 모음이 없어서 학습자가
+    # ㅡ를 탈락(OMISSION)시키거나 ㅓ/ㅣ로 대체(SUBSTITUTION)하는 현상.
+    # n=500 ZH cohort 미커버: OMISSION 65+33=98건, SUB xx→vv/ii 16건.
+    ZH_VOWEL_EU_OMISSION = "ZH_VOWEL_EU_OMISSION"
+    # Cycle-5 additions (2026-05-19): ZH 전설 모음 평탄화 (xx/uu → ii).
+    # JA_VOWEL_FRONT_MERGER의 ZH 평행. 중국어 표준어 学習者도 ㅡ·ㅜ가 한국어
+    # 만큼 명확하지 않아 전설 고모음 ㅣ로 평탄화하는 패턴이 관찰된다.
+    # n=500 ZH cohort 미커버: xx→ii 16건.
+    ZH_VOWEL_FRONT_MERGER = "ZH_VOWEL_FRONT_MERGER"
 
     # Japanese (8 original + 5 new + 1 cycle-3)
     JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE = "JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE"
@@ -227,6 +237,12 @@ class L1Signature(StrEnum):
     # `JA_VOWEL_EU_U_MERGER`(xx↔uu)와는 다른 음운 현상이라 별도 시그니처.
     # n=500 JA cohort 미커버 34건 (xx→ii 14건 + uu→ii 20건).
     JA_VOWEL_FRONT_MERGER = "JA_VOWEL_FRONT_MERGER"
+    # Cycle-5 additions (2026-05-19): JA 어말 ㄴ/ㅇ → ㅁ coda transfer.
+    # 일본어 ん은 /p,b/ 앞에서 [m]으로 동화한다. JA 학습자가 이 동화 규칙을
+    # 한국어 받침에도 적용해 coda nn/ng를 mm으로 발음하는 현상.
+    # n=500 JA cohort 미커버: coda nn→mm 25건.
+    # JA_CODA_NASAL_TO_N(mm/ng → nn)과는 방향·canon이 달라 충돌 없음.
+    JA_CODA_NASAL_TO_M = "JA_CODA_NASAL_TO_M"
 
     # Vietnamese (8 original + 5 new + 1 matcher-booster)
     VI_INITIAL_PLAIN_VOICED = "VI_INITIAL_PLAIN_VOICED"

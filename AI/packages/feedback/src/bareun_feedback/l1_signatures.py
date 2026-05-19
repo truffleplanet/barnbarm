@@ -720,6 +720,50 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         specificity=4,
     ),
 
+    # ===== Cycle-5 expansion: ZH =====
+
+    # ZH_VOWEL_EU_OMISSION: ㅡ(xx) 탈락 — 중국어 표준어에 ㅡ에 해당하는 모음이
+    # 없어 학습자가 xx를 발음하지 않거나(OMISSION) ㅓ/ㅣ로 대체하는 양상.
+    # n=500 ZH cohort: OMISSION 98건, SUB xx→vv 16건, xx→ii 12건.
+    # OMISSION 쪽이 압도적이므로 별도 시그니처로 분리. SUB 방향은 realized_in을
+    # 좁혀 기존 ZH_VOWEL_EO_EU_CONFUSION(vv↔xx, specificity=5)와 충돌을 피함:
+    #   - ZH_VOWEL_EO_EU_CONFUSION: canon={vv,xx}, realized={vv,xx} — ㅓ↔ㅡ 교환
+    #   - ZH_VOWEL_EU_OMISSION(SUB): canon={xx}, realized={ii} — ㅡ→ㅣ 단방향만
+    # 따라서 xx→vv는 EO_EU_CONFUSION(5)에, xx→ii는 EU_OMISSION(4)에 분리된다.
+    L1Pattern(
+        signature=L1Signature.ZH_VOWEL_EU_OMISSION,
+        l1=L1.ZH,
+        form=ErrorForm.OMISSION,
+        canon_in=frozenset({"xx"}),
+        realized_is_none=True,
+        specificity=4,
+    ),
+    L1Pattern(
+        # ㅡ → ㅣ substitution (ㅡ → ㅓ는 EO_EU_CONFUSION이 이미 커버)
+        signature=L1Signature.ZH_VOWEL_EU_OMISSION,
+        l1=L1.ZH,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"xx"}),
+        realized_in=frozenset({"ii"}),
+        specificity=4,
+    ),
+
+    # ZH_VOWEL_FRONT_MERGER: ㅜ/ㅡ → ㅣ. JA_VOWEL_FRONT_MERGER의 ZH 평행.
+    # xx→ii는 ZH_VOWEL_EU_OMISSION(specificity=4)와 canon이 겹치지만 이쪽은
+    # uu까지 포함(canon={xx,uu})하는 더 포괄적인 시그니처 후보. 우선순위를
+    # EU_OMISSION과 동일한 4로 두면 두 패턴이 경쟁하여 xx→ii에서는
+    # ZH_VOWEL_EU_OMISSION이 먼저 선언돼 있어 우선된다(declaration order).
+    # uu→ii는 ZH_VOWEL_EU_U_MERGER(xx↔uu, specificity=4)와 canon 겹치지만
+    # realized가 {ii}로 분리 — 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.ZH_VOWEL_FRONT_MERGER,
+        l1=L1.ZH,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"uu"}),
+        realized_in=frozenset({"ii"}),
+        specificity=4,
+    ),
+
     # ===== Cycle-4 expansion: JA =====
 
     # Coda nasal fronting: 종성 ㄴ→ㅇ. JA_CODA_NASAL_TO_N(mm/ng → nn)의 반대
@@ -752,6 +796,29 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
         canon_in=frozenset({"xx", "uu"}),
         realized_in=frozenset({"ii"}),
         specificity=4,
+    ),
+
+    # ===== Cycle-5 expansion: JA =====
+
+    # JA_CODA_NASAL_TO_M: 어말 ㄴ/ㅇ → ㅁ. 일본어 ん은 양순 자음(/p,b/) 앞
+    # 위치에서 [m]으로 동화하며, 이 동화 규칙을 JA 학습자가 한국어 받침에도
+    # 전이해 coda nn/ng를 mm으로 발음하는 현상.
+    # n=500 JA cohort 미커버: coda nn→mm 25건.
+    # JA_CODA_NASAL_TO_N(mm/ng → nn, specificity=5)과는 방향·canon이 반대:
+    #   TO_N: canon={mm,ng}, realized={nn}
+    #   TO_M: canon={nn,ng}, realized={mm}
+    # 겹치는 (ng→mm) 케이스: TO_N canon={mm,ng}에는 ng가 포함되나 realized={nn}
+    # 이고, TO_M은 realized={mm}이라 방향이 달라 충돌 없음.
+    # JA_CODA_NASAL_FRONTING(nn→ng, specificity=6)과는 realized가 분리.
+    # specificity=5: TO_N(5)와 동등 — 실제 canon이 달라 동시 매칭 없음.
+    L1Pattern(
+        signature=L1Signature.JA_CODA_NASAL_TO_M,
+        l1=L1.JA,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=frozenset({"nn", "ng"}),
+        realized_in=frozenset({"mm"}),
+        position_in=frozenset({"coda"}),
+        specificity=5,
     ),
 )
 

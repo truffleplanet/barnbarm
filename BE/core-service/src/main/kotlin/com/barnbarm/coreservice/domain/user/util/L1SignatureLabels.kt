@@ -71,6 +71,10 @@ internal object L1SignatureLabels {
         "ZH_GLIDE_DROP" to "이중모음 활음",
         "JA_CODA_NASAL_FRONTING" to "종성 ㄴ·ㅇ 구분",
         "JA_VOWEL_FRONT_MERGER" to "ㅡ·ㅜ·ㅣ 구분",
+        // Cycle-5 expansion — ZH / JA
+        "ZH_VOWEL_EU_OMISSION" to "ㅡ 탈락",
+        "ZH_VOWEL_FRONT_MERGER" to "ㅡ·ㅜ·ㅣ 구분",
+        "JA_CODA_NASAL_TO_M" to "종성 비음",
     )
 
     /** Resolve a Korean label for the given L1 signature. Returns ``null`` when unknown. */

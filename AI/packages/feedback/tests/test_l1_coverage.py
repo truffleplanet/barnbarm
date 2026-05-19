@@ -171,6 +171,17 @@ FIXTURES: list[tuple[L1Signature, L1, list[str], list[str], str]] = [
     (L1Signature.JA_VOWEL_FRONT_MERGER, L1.JA,
      ["k0", "xx", "ll", "ii", "mm"],
      ["k0", "ii", "ll", "ii", "mm"], "그림"),
+    # Cycle-5 ZH: ㅡ 탈락/ㅣ 치환 (ZH_VOWEL_EU_OMISSION — SUB xx→ii).
+    (L1Signature.ZH_VOWEL_EU_OMISSION, L1.ZH,
+     ["k0", "xx", "ll", "ii", "mm"],
+     ["k0", "ii", "ll", "ii", "mm"], "그림"),
+    # Cycle-5 ZH: ㅜ→ㅣ 전설 평탄화 (ZH_VOWEL_FRONT_MERGER — SUB uu→ii).
+    (L1Signature.ZH_VOWEL_FRONT_MERGER, L1.ZH,
+     ["k0", "uu", "t0", "uu"],
+     ["k0", "ii", "t0", "uu"], "구두"),
+    # Cycle-5 JA: 종성 ㄴ/ㅇ→ㅁ coda transfer (JA_CODA_NASAL_TO_M).
+    (L1Signature.JA_CODA_NASAL_TO_M, L1.JA,
+     ["s0", "aa", "nn"], ["s0", "aa", "mm"], "산"),
 ]
 
 

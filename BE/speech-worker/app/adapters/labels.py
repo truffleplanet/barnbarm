@@ -74,6 +74,10 @@ L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
     L1Signature.ZH_GLIDE_DROP: "이중모음 활음",
     L1Signature.JA_CODA_NASAL_FRONTING: "종성 ㄴ·ㅇ 구분",
     L1Signature.JA_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
+    # Cycle-5 expansion — ZH / JA
+    L1Signature.ZH_VOWEL_EU_OMISSION: "ㅡ 탈락",
+    L1Signature.ZH_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
+    L1Signature.JA_CODA_NASAL_TO_M: "종성 비음",
 }
 
 

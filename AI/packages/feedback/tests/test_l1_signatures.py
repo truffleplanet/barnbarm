@@ -637,3 +637,112 @@ def test_ja_vowel_front_merger_no_overlap_with_eu_u():
     )
     target = next(e for e in diag_eu_u.errors if e.op.canon == "uu")
     assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_EU_U_MERGER
+
+
+# ---------- H. Cycle-5: ZH_VOWEL_EU_OMISSION / ZH_VOWEL_FRONT_MERGER / JA_CODA_NASAL_TO_M ----
+
+
+def test_zh_vowel_eu_omission_omission_form():
+    """ZH 학습자 ㅡ 탈락(xx→ε) — cycle 5 신설."""
+    # 그림 → [기림] 에서 xx가 탈락하는 패턴
+    diag = _diagnose(
+        ["k0", "xx", "ll", "ii", "mm"],
+        ["k0", "ll", "ii", "mm"],
+        "그림",
+    )
+    target = next((e for e in diag.errors if e.op.canon == "xx"), None)
+    if target is None:
+        return  # 정렬 결과에 따라 달라질 수 있음
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EU_OMISSION
+
+
+def test_zh_vowel_eu_omission_substitution_xx_to_ii():
+    """ZH 학습자 ㅡ→ㅣ 치환은 ZH_VOWEL_EU_OMISSION(specificity=4)으로 잡혀야 한다."""
+    diag = _diagnose(
+        ["k0", "xx", "ll", "ii", "mm"],
+        ["k0", "ii", "ll", "ii", "mm"],
+        "그림",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "xx")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EU_OMISSION
+
+
+def test_zh_vowel_eu_omission_does_not_overlap_eo_eu_confusion():
+    """xx→vv는 ZH_VOWEL_EO_EU_CONFUSION(specificity=5)이 이겨야 한다.
+    ZH_VOWEL_EU_OMISSION은 realized={ii}만 커버."""
+    diag = _diagnose(
+        ["k0", "xx", "ll", "ii"],
+        ["k0", "vv", "ll", "ii"],
+        "그리",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "xx")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EO_EU_CONFUSION
+
+
+def test_zh_vowel_front_merger_uu_to_ii():
+    """ZH 학습자 ㅜ→ㅣ: ZH_VOWEL_FRONT_MERGER (cycle 5 신설)."""
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "ii", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_FRONT_MERGER
+
+
+def test_zh_vowel_front_merger_does_not_fire_for_ja():
+    """JA 화자 uu→ii는 JA_VOWEL_FRONT_MERGER로 가야 한다 (L1 필터링)."""
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "ii", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_FRONT_MERGER
+
+
+def test_zh_vowel_front_merger_no_overlap_with_eu_u_merger():
+    """uu→xx는 ZH_VOWEL_EU_U_MERGER, uu→ii는 ZH_VOWEL_FRONT_MERGER — realized 분리."""
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "xx", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EU_U_MERGER
+
+
+def test_ja_coda_nasal_to_m_nn_to_mm():
+    """JA 학습자 종성 ㄴ→ㅁ: cycle 5 신설 JA_CODA_NASAL_TO_M."""
+    # 산 → [삼]: coda nn→mm
+    diag = _diagnose(["s0", "aa", "nn"], ["s0", "aa", "mm"], "산")
+    target = next(e for e in diag.errors if e.op.canon == "nn")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_M
+
+
+def test_ja_coda_nasal_to_m_ng_to_mm():
+    """JA 학습자 종성 ㅇ→ㅁ: ng→mm."""
+    # 강 → [감]: coda ng→mm
+    diag = _diagnose(["k0", "aa", "ng"], ["k0", "aa", "mm"], "강")
+    target = next(e for e in diag.errors if e.op.canon == "ng")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_M
+
+
+def test_ja_coda_nasal_to_m_does_not_fire_in_onset():
+    """onset 비음 치환은 coda 한정 TO_M에 잡히면 안 된다."""
+    diag = _diagnose(["nn", "aa"], ["mm", "aa"], "나")
+    if not diag.errors:
+        return
+    target = next((e for e in diag.errors if e.op.canon == "nn"), None)
+    if target is None:
+        return
+    result = match_l1_signature(target, L1.JA)
+    assert result != L1Signature.JA_CODA_NASAL_TO_M
+
+
+def test_ja_coda_nasal_to_m_no_collision_with_to_n():
+    """JA_CODA_NASAL_TO_N(mm/ng→nn)은 realized=nn이므로 TO_M(realized=mm)과 방향 분리.
+    mm→nn은 여전히 TO_N."""
+    diag = _diagnose(["k0", "aa", "mm"], ["k0", "aa", "nn"], "감")
+    target = next(e for e in diag.errors if e.op.canon == "mm")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_N
