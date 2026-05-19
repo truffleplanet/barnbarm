@@ -22,13 +22,22 @@ surface form (``g2pk_pronunciation``) still pay nothing extra.
 
 from __future__ import annotations
 
+import os
 import re
+from functools import lru_cache
 
 from bareun_common.logging_util import get_logger
 from bareun_common.schemas import G2PResult, RuleTrace
 from bareun_common.taxonomy import PhonologicalProcess
 
 logger = get_logger(__name__)
+
+# Result-level LRU cache size. Same input_text → same G2PResult; learners
+# replay the same prompts often enough that even a small cache (default
+# 256 entries ≈ a few hundred KB) covers ~the entire prompt bank. Override
+# via env for benchmarking; 0 disables the cache entirely (callers fall
+# back to ``to_g2p_result``).
+_G2P_CACHE_SIZE = int(os.getenv("BAREUN_G2P_CACHE_SIZE", "256"))
 
 _MORPH_TAG_RE = re.compile(r"/[EJPB]")
 
@@ -240,10 +249,66 @@ def to_g2p_result(text: str) -> G2PResult:
     )
 
 
+# Result-level memoization. Same text → same G2PResult, full stop —
+# G2PResult is a frozen Pydantic model and downstream consumers treat
+# it as immutable. Using ``lru_cache`` keeps it process-local (matches
+# the model-per-worker process model the rest of the pipeline assumes)
+# and gives us a hit-rate dashboard knob via ``cache_info()``.
+#
+# Why a separate function instead of decorating ``to_g2p_result``:
+# unit tests + the trace_g2p ContextVar both expect cache-free behaviour
+# on every call, and some downstream uses (e.g. native fp audits that
+# vary on prompt micro-text) prefer no caching. Callers in the hot
+# serving path opt in explicitly via ``to_g2p_result_cached``.
+@lru_cache(maxsize=_G2P_CACHE_SIZE if _G2P_CACHE_SIZE > 0 else None)
+def _to_g2p_result_cached_impl(text: str) -> G2PResult:
+    return to_g2p_result(text)
+
+
+def to_g2p_result_cached(text: str) -> G2PResult:
+    """LRU-cached wrapper around :func:`to_g2p_result`.
+
+    Cache key is the raw input text. Repeated invocations for the same
+    prompt (the common case for learners replaying example sentences)
+    skip the g2pk2 + mecab + table-walk cost entirely — the result hits
+    a Python dict and returns in microseconds.
+
+    Cache size is process-local and tunable via the
+    ``BAREUN_G2P_CACHE_SIZE`` env var (default 256). Set to 0 to disable
+    caching entirely (this wrapper then becomes a passthrough).
+    """
+    if _G2P_CACHE_SIZE == 0:
+        return to_g2p_result(text)
+    return _to_g2p_result_cached_impl(text)
+
+
+def g2p_cache_info():
+    """Expose ``functools.lru_cache.cache_info()`` for observability.
+
+    Returns ``None`` when caching is disabled. Callers (e.g. /metrics
+    handlers) can read ``info.hits`` / ``info.misses`` to plot a hit
+    rate without reaching into private state.
+    """
+    if _G2P_CACHE_SIZE == 0:
+        return None
+    return _to_g2p_result_cached_impl.cache_info()
+
+
+def reset_g2p_result_cache() -> None:
+    """Clear the cached G2PResults. Useful in tests and after model
+    reloads where canonical sequences may have shifted.
+    """
+    if _G2P_CACHE_SIZE > 0:
+        _to_g2p_result_cached_impl.cache_clear()
+
+
 __all__ = [
+    "g2p_cache_info",
     "g2pk_phoneme_seq",
     "g2pk_pronunciation",
     "pronunciation_to_jamo",
+    "reset_g2p_result_cache",
     "reset_g2pk_cache",
     "to_g2p_result",
+    "to_g2p_result_cached",
 ]
