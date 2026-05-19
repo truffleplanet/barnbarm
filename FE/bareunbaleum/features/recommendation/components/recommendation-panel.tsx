@@ -10,6 +10,7 @@ import type {
     RecommendedTag,
 } from "@/features/recommendation/data/sentences";
 import { rankSentencesForLearner } from "@/features/recommendation/utils/recommend";
+import type { PlacementWeakSignature } from "@/features/placement/types/placement";
 import { cn } from "@/lib/utils";
 
 const INITIAL_VISIBLE = 6;
@@ -36,6 +37,11 @@ interface RecommendationPanelProps {
      * 매칭 문장이 0개일 때는 fallback으로 전체 추천을 노출하며 상단 안내 문구를 바꾼다.
      */
     tagFilter?: RecommendedTag | null;
+    /**
+     * P3.15 — placement 약점 시그니처. 지정 시 L1 가중치와 합산하여
+     * 약점 자극 문장이 상위에 노출된다. ``null``이면 L1 baseline만 사용.
+     */
+    placementWeakSignatures?: PlacementWeakSignature[] | null;
     /** 패널 타이틀 (기본: "이런 문장은 어떠세요?"). 약점 기반 카드에서는 다른 문구로 교체. */
     title?: string;
     /** 패널 부제. 지정 시 학습자 L1에 따른 기본 문구 대신 사용한다. */
@@ -124,8 +130,12 @@ export function RecommendationPanel({
     tagFilter = null,
     title,
     subtitleOverride,
+    placementWeakSignatures = null,
 }: RecommendationPanelProps) {
-    const ranked = useMemo(() => rankSentencesForLearner(userL1 ?? null), [userL1]);
+    const ranked = useMemo(
+        () => rankSentencesForLearner(userL1 ?? null, placementWeakSignatures ?? null),
+        [userL1, placementWeakSignatures],
+    );
 
     // tagFilter 가 지정되면 매칭 문장만 우선 노출. 매칭이 0건이면 전체 추천으로 fallback
     // 하여 카드를 빈 채로 두지 않는다 (사용자 입장에서는 "추천 자체"가 사라지는 게 더 혼란).
@@ -153,10 +163,14 @@ export function RecommendationPanel({
                 ? "많은 학습자에게 검증된 표준 문장을 모았어요."
                 : "어떤 문장으로 시작할지 고민될 때, 화자들에게 가장 많이 녹음된 문장부터 보여드려요.";
 
+    const hasPlacementWeakness = placementWeakSignatures && placementWeakSignatures.length > 0;
+
     const subtitle = subtitleOverride
         ?? (isFiltered
             ? "최근 자주 틀리는 발음에 맞춘 문장을 골랐어요."
-            : baseSubtitle);
+            : hasPlacementWeakness
+                ? "진단에서 발견된 약점을 자극하는 문장을 우선으로 보여드려요."
+                : baseSubtitle);
 
     return (
         <section
