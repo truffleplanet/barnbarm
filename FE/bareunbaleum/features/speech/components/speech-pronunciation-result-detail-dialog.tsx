@@ -587,7 +587,10 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                     <div className="space-y-5">
                         {/* notice 유형별 UI 분기 — 가장 먼저 표시 */}
                         {item.notice && (
-                            <NoticeBlock notice={item.notice} onRetry={onRetry} />
+                            <NoticeBlock
+                                notice={item.notice}
+                                onRetry={onRetry ? () => { onRetry(); onOpenChange(false); } : undefined}
+                            />
                         )}
 
                         {/* P2.11 — 다시 풀기 모드 비교 뷰 */}
