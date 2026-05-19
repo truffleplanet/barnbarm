@@ -32,6 +32,64 @@ configure_logging(level=os.getenv("BAREUN_LOG_LEVEL", "INFO"), json=True)
 logger = get_logger(__name__)
 
 
+async def _warmup_g2p() -> None:
+    """Run a dummy G2P pass to pay the g2pk2 + mecab + table init cost
+    at startup instead of on the first user request.
+
+    g2pk2 lazy-loads mecab dictionaries + builds its 표준발음법 table on
+    first call, which takes ~600–800 ms cold. Warming here moves that
+    onto the worker's startup latency budget where it's invisible to
+    end users. Failure is logged but never fatal — first request will
+    just pay the cost itself.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+
+        def _do_warmup() -> tuple[float, float]:
+            import time as _time
+
+            from bareun_g2p import hangul_to_ksampa, to_g2p_result_cached
+
+            t0 = _time.perf_counter()
+            out = to_g2p_result_cached("바른발음 워밍업")
+            t1 = _time.perf_counter()
+            # Also touch hangul_to_ksampa so its tables are imported.
+            hangul_to_ksampa(out.pronunciation)
+            t2 = _time.perf_counter()
+            return ((t1 - t0) * 1000.0, (t2 - t1) * 1000.0)
+
+        g2p_ms, ksampa_ms = await loop.run_in_executor(None, _do_warmup)
+        logger.info(
+            "g2p warmup complete",
+            extra={"g2pColdMs": round(g2p_ms), "ksampaMs": round(ksampa_ms)},
+        )
+    except Exception as exc:
+        logger.warning(
+            "g2p warmup failed — non-fatal", extra={"error": repr(exc)}
+        )
+
+
+async def _warmup_recognizer_at_startup() -> None:
+    """Trigger the recognizer singleton load + warm forward at startup.
+
+    ``get_recognizer`` is otherwise called lazily from the first Kafka
+    message — that first message would pay ~1.4 s of weight load on top
+    of the inference cost. Calling it here in the lifespan moves both
+    weight load and warm forward off the user-visible latency budget.
+    Failure is non-fatal: the lazy path still works and the next real
+    request just absorbs the cold-start cost.
+    """
+    try:
+        from app.core.recognizer import get_recognizer
+
+        await get_recognizer()
+    except Exception as exc:
+        logger.warning(
+            "recognizer startup warmup failed — non-fatal",
+            extra={"error": repr(exc)},
+        )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info(
@@ -42,12 +100,18 @@ async def lifespan(_: FastAPI):
             "device": settings.model_device,
         },
     )
+    # Warm G2P + recognizer in parallel with the Kafka consumer boot so
+    # the first real message arrives into a hot pipeline.
+    warmup_task = asyncio.create_task(
+        asyncio.gather(_warmup_g2p(), _warmup_recognizer_at_startup())
+    )
     task = asyncio.create_task(run_kafka_worker())
     try:
         yield
     finally:
+        warmup_task.cancel()
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(warmup_task, task, return_exceptions=True)
         logger.info("speech-worker.stopped")
 
 

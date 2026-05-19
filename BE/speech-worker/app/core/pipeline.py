@@ -341,7 +341,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     # Lazy imports keep the recognizer-less paths (unit tests) light.
     from bareun_asr import TranscribeOptions, ctc_forced_align
     from bareun_feedback import attach_l1_signatures, build_feedback
-    from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
+    from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result_cached
     from bareun_scoring import diagnose_utterance
 
     total_start = time.perf_counter()
@@ -352,9 +352,14 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     surface_policy_effective = _surface_policy_for_bucket(ab_bucket)
 
     # ── G2P 단계 ────────────────────────────────────────────────────────────
+    # ``to_g2p_result_cached`` memoizes by input_text so repeat-prompt
+    # learners (the common case) skip the g2pk2 + mecab + table walk.
+    # First call for any unique text still pays the full ~20 ms warm
+    # cost; the cache lives at the process level and survives across
+    # Kafka messages handled by the same worker.
     t_g2p_start = time.perf_counter()
     try:
-        g2p_out = to_g2p_result(req.inputText)
+        g2p_out = to_g2p_result_cached(req.inputText)
         canonical_phonemes = hangul_to_ksampa(g2p_out.pronunciation)
     except Exception as exc:
         _worker_errors_total.labels(phase="g2p", error_type=type(exc).__name__).inc()

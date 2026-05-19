@@ -155,6 +155,10 @@ def _install_pipeline_stubs(monkeypatch, *, ctc_spans):
         "bareun_g2p",
         SimpleNamespace(
             to_g2p_result=lambda text: fake_g2p_result,
+            # Track N (analysis-speedup): pipeline calls the cached wrapper.
+            # The test exercises the same code path, so route to the same
+            # fake result.
+            to_g2p_result_cached=lambda text: fake_g2p_result,
             hangul_to_ksampa=lambda s: ["k0", "aa"],
             ksampa_to_hangul=lambda toks, ts: "".join(toks),
         ),

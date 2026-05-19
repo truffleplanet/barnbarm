@@ -62,6 +62,19 @@ def _load_recognizer(
     )
 
 
+def _warmup_recognizer(rec, *, n_samples: int = 16_000) -> int:
+    """Run one dummy forward pass through the recognizer.
+
+    First inference call after model load triggers JIT compilation,
+    CUDA kernel autotune, and (on CPU) MKL-DNN buffer allocation; that
+    cost can be 200–500 ms on top of the already non-trivial cold
+    forward. By running a 1 s zero-signal forward at startup we shift
+    that cost out of the first real request's latency budget. Isolated
+    here so the executor pickles cleanly.
+    """
+    return rec.warmup(n_samples=n_samples)
+
+
 async def get_recognizer():
     """Return (recognizer, vocab) — loading on first call."""
     global _recognizer, _vocab
@@ -115,6 +128,27 @@ async def get_recognizer():
             rec.sample_rate,
             rec.lm is not None,
         )
+
+        # First forward-pass is materially slower than steady-state
+        # (CUDA kernel autotune, MKL allocator priming, autograd
+        # initialization). Pay that cost now so the first real Kafka
+        # message doesn't see a ~200–500 ms penalty stacked on top of
+        # normal inference. Failure here is logged but non-fatal — the
+        # next real call will just absorb the cold-start hit instead.
+        try:
+            warmup_ms = await loop.run_in_executor(
+                None,
+                functools.partial(_warmup_recognizer, rec),
+            )
+            logger.info(
+                "PhonemeRecognizer warmup forward complete (%d ms)",
+                warmup_ms,
+            )
+        except Exception as exc:
+            logger.warning(
+                "PhonemeRecognizer warmup forward failed — non-fatal: %r",
+                exc,
+            )
 
         # 모델 로드 완료 → gauge 1로 설정
         from app.core.pipeline import _worker_model_loaded

@@ -174,6 +174,12 @@ def _install_pipeline_stubs(monkeypatch):
         "bareun_g2p",
         SimpleNamespace(
             to_g2p_result=lambda text: SimpleNamespace(pronunciation="가", rule_traces=[]),
+            # Track N (analysis-speedup): pipeline now consumes the cached
+            # wrapper so memo'd inputs skip the g2pk2 cold-start. Mock both
+            # entry points to the same fake to keep the stub minimal.
+            to_g2p_result_cached=lambda text: SimpleNamespace(
+                pronunciation="가", rule_traces=[]
+            ),
             hangul_to_ksampa=lambda s: ["k0", "aa"],
             ksampa_to_hangul=lambda toks, ts: "".join(toks),
         ),
