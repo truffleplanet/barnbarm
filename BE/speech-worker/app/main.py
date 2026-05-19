@@ -102,9 +102,19 @@ async def lifespan(_: FastAPI):
     )
     # Warm G2P + recognizer in parallel with the Kafka consumer boot so
     # the first real message arrives into a hot pipeline.
-    warmup_task = asyncio.create_task(
-        asyncio.gather(_warmup_g2p(), _warmup_recognizer_at_startup())
-    )
+    #
+    # 주의: asyncio.gather(...) 는 `_GatheringFuture` 를 반환하는데,
+    # asyncio.create_task() 는 coroutine 만 받는다. 직접 넘기면
+    # `TypeError: a coroutine was expected, got <_GatheringFuture>` 로
+    # lifespan 자체가 죽어 워커 부팅이 실패한다. wrapper coroutine 으로 감쌈.
+    async def _warmup_all() -> None:
+        await asyncio.gather(
+            _warmup_g2p(),
+            _warmup_recognizer_at_startup(),
+            return_exceptions=True,
+        )
+
+    warmup_task = asyncio.create_task(_warmup_all())
     task = asyncio.create_task(run_kafka_worker())
     try:
         yield
