@@ -462,6 +462,7 @@ export default function SpeechPageClient() {
                         onRecord={handleRecord}
                         onConfirmRecording={() => void handleConfirmAndEvaluateRecording()}
                         onRetryRecording={handleRetryAndResetEvaluation}
+                        onSkip={handleBack}
                     />
                 )}
             </main>

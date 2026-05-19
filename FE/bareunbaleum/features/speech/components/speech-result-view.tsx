@@ -41,6 +41,8 @@ interface SpeechResultViewProps {
     onRecord: () => void;
     onConfirmRecording: () => void;
     onRetryRecording: () => void;
+    /** 빈 결과에서 "넘어가기" — SpeechRecordingPanel으로 전달 */
+    onSkip?: () => void;
 }
 
 export function SpeechResultView({
@@ -71,6 +73,7 @@ export function SpeechResultView({
     onRecord,
     onConfirmRecording,
     onRetryRecording,
+    onSkip,
 }: SpeechResultViewProps) {
     return (
         <div className="space-y-6">
@@ -145,6 +148,7 @@ export function SpeechResultView({
                     onRecord={onRecord}
                     onConfirmRecording={onConfirmRecording}
                     onRetryRecording={onRetryRecording}
+                    onSkip={onSkip}
                 />
             </div>
         </div>

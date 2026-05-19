@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { TriangleAlert, AlertCircle, Lightbulb } from "lucide-react";
+import { TriangleAlert, AlertCircle, Lightbulb, RefreshCw, SkipForward } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { PronunciationResultDetailDialog } from "@/features/speech/components/speech-pronunciation-result-detail-dialog";
 import type { DrillPair, PronunciationResultItem, ReadingPerformanceNotice } from "@/features/speech/types/pronunciation-result";
 
@@ -14,6 +15,11 @@ interface PronunciationResultListProps {
     className?: string;
     /** 발음 재시도 콜백 — notice가 reading_performance일 때 CTA에 전달 */
     onRetry?: () => void;
+    /**
+     * 결과 건너뛰기 콜백 — 빈 결과일 때 "넘어가기" CTA에 사용.
+     * 제공되지 않으면 버튼이 표시되지 않는다.
+     */
+    onSkip?: () => void;
     /**
      * Object URL of the learner's recorded audio. Forwarded to the detail
      * dialog's A/B compare card. Null/undefined when no recording is
@@ -60,9 +66,50 @@ function NoticeBadge({ notice }: { notice: ReadingPerformanceNotice }) {
     );
 }
 
-export function PronunciationResultList({ results, drills, className, onRetry, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultListProps) {
+export function PronunciationResultList({ results, drills, className, onRetry, onSkip, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultListProps) {
     const [selectedItem, setSelectedItem] = useState<PronunciationResultItem | null>(null);
     const hasIncorrect = useMemo(() => results.some((item) => !item.isCorrect), [results]);
+    const isEmpty = results.length === 0;
+
+    // 결과가 0건인 경우: "연습 필요" / 아이콘 안내 대신 중립 메시지와 재녹음 CTA 표시
+    if (isEmpty) {
+        return (
+            <div className={cn("flex flex-1 flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5", className)}>
+                <div className="flex flex-col items-center gap-4 py-4 text-center">
+                    <p className="text-sm font-semibold text-[var(--color-text-primary)]">추가 분석이 필요한 발화입니다</p>
+                    <p className="text-xs text-[var(--color-text-secondary)]">
+                        발화가 충분히 인식되지 않았어요. 또렷하게 다시 한 번 녹음해 보세요.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                        {onRetry && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={onRetry}
+                                className="border-[var(--color-border)] bg-white text-[var(--color-brown-400)] hover:bg-[var(--color-primary-100)]"
+                            >
+                                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                                다시 녹음하기
+                            </Button>
+                        )}
+                        {onSkip && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={onSkip}
+                                className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                            >
+                                <SkipForward className="mr-1.5 h-3.5 w-3.5" />
+                                넘어가기
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <>
@@ -96,7 +143,7 @@ export function PronunciationResultList({ results, drills, className, onRetry, r
                             ))}
                         </div>
 
-                        {/* 전체 결과 요약 배지 */}
+                        {/* 전체 결과 요약 배지 — 결과가 있을 때만 표시 */}
                         {hasIncorrect ? (
                             <span className="mt-1 shrink-0 rounded-full bg-[var(--color-error)]/10 px-2.5 py-1 text-xs font-medium text-[var(--color-error)]">
                                 연습 필요
@@ -108,7 +155,7 @@ export function PronunciationResultList({ results, drills, className, onRetry, r
                         )}
                     </div>
 
-                    {/* notice 안내 텍스트 — 하단에 한 줄로 요약 */}
+                    {/* notice 안내 텍스트 — 결과가 있고 notice 있는 단어가 있을 때만 표시 */}
                     {results.some((r) => r.notice) && (
                         <p className="text-xs text-[var(--color-text-secondary)]">
                             아이콘이 표시된 단어를 눌러 상세 안내를 확인해 보세요.
