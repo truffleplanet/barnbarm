@@ -208,11 +208,21 @@ export default function SpeechPageClient() {
         };
     };
 
-    const loadPronunciationForText = async (text: string) => {
-        const scriptResponse = await correctSpeechScript({
-            inputText: text,
-        });
-        const processedText = scriptResponse.result.processed;
+    // gemini-flash 기반 입력 교정(correctSpeechScript)은 사용자가 직접 새 문장을
+    // 타이핑한 경우에만 가치가 있고, 다음 케이스들에서는 매 호출마다 같은 결과로
+    // 수렴해 비용/지연만 늘린다:
+    //   - 드래그 부분 선택 (이미 교정된 결과의 일부)
+    //   - 추천/북마크/드릴 단어 클릭으로 들어오는 ?q= 자동 진입 (이미 검증된 문장)
+    //   - 새로고침 후 localStorage 기반 복구
+    // 위 케이스에서는 `skipCorrection=true` 로 호출해 곧바로 analyze 만 수행한다.
+    const loadPronunciationForText = async (text: string, skipCorrection = false) => {
+        let processedText = text;
+        if (!skipCorrection) {
+            const scriptResponse = await correctSpeechScript({
+                inputText: text,
+            });
+            processedText = scriptResponse.result.processed;
+        }
 
         const analyzeResponse = await analyzeSpeech({
             inputText: processedText,
@@ -245,7 +255,8 @@ export default function SpeechPageClient() {
         resetEvaluationState();
 
         try {
-            const response = await loadPronunciationForText(text);
+            // 자동 검색(추천/북마크/드릴 클릭/새로고침 복구)은 교정 skip — 직접 타이핑한 경우에만 correct.
+            const response = await loadPronunciationForText(text, isAutoSearch);
             setCurrentText(response.processedText);
             setPronunciationText(response.pronunciation);
             setOriginalText("");
@@ -365,7 +376,8 @@ export default function SpeechPageClient() {
         resetEvaluationState();
 
         try {
-            const response = await loadPronunciationForText(trimmedText);
+            // 드래그 부분 선택은 이미 교정된 문장의 일부이므로 correct 단계는 skip.
+            const response = await loadPronunciationForText(trimmedText, true);
 
             // 드래그 진입 전 원본 텍스트 저장 (back 시 복원용)
             if (!isDragApplied) {
