@@ -1,17 +1,16 @@
-"""ai-service whisper_service — worker HTTP client 회귀 단위.
+"""ai-service whisper_service — Kafka 클라이언트 회귀 단위 (Track Q).
 
-Track K (2026-05-19): faster-whisper 인-프로세스 모델이 빠지고
-``WHISPER_WORKER_URL`` 기반 HTTP 클라이언트로 전환됨. 핵심 회귀:
+Track Q (2026-05-19): HTTP/WS 클라이언트가 Kafka publisher + polling
+패턴으로 영구 전환. 핵심 회귀:
 
-* WHISPER_WORKER_URL 미설정 시 ``_require_worker_url`` 가 hard fail
-  (silent local fallback 금지 — 트랙 K 약속).
-* 정상 200 응답 → text 추출.
-* 5xx → 재시도 후 ``WhisperWorkerError``.
-* 4xx → 즉시 ``WhisperWorkerError``.
-* WS URL 도출 (HTTP scheme → WS scheme).
+* publish 성공 + worker 가 ``whisper_response`` 를 deliver → transcribe()
+  가 ``text`` 를 strip 해서 반환.
+* worker 가 ``error`` 채운 응답 → ``WhisperWorkerError`` raise.
+* publish 자체가 실패 (broker 도달 불가) → ``WhisperWorkerError`` raise.
+* timeout — worker 가 응답하지 않으면 ``WhisperWorkerError`` raise (silent
+  빈 문자열 반환 금지, 트랙 K 약속 보존).
 
-이 패키지는 pytest-asyncio 의존이 없으므로, 다른 ai-service 테스트 패턴
-(예: test_speech_service.py) 과 동일하게 ``asyncio.run`` 직접 사용.
+이 패키지는 pytest-asyncio 의존이 없으므로 기존 패턴 (asyncio.run) 유지.
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ import importlib
 import io
 import wave
 
-import httpx
 import pytest
 
 
@@ -41,57 +39,36 @@ def _silent_wav(duration_s: float = 1.0) -> bytes:
     return buf.getvalue()
 
 
-def _reload_service(monkeypatch, url: str | None):
-    """settings + service 를 새 env 로 재로딩."""
-    if url is None:
-        monkeypatch.delenv("WHISPER_WORKER_URL", raising=False)
-    else:
-        monkeypatch.setenv("WHISPER_WORKER_URL", url)
-
+def _reload_service():
+    """settings + service 를 새로 reload — pending-event dict 가 깨끗하게
+    리셋되도록.
+    """
     import app.config.settings as cfg
     importlib.reload(cfg)
     cfg.get_settings.cache_clear()
 
     import app.services.whisper_service as ws
     importlib.reload(ws)
-    ws._http_client.cache_clear()
     return ws
-
-
-def _install_mock_transport(ws_module, handler) -> None:
-    """``ws._http_client`` 가 mock transport 를 쓰도록 패치."""
-    client = httpx.AsyncClient(
-        base_url=ws_module.settings.whisper_worker_url,
-        transport=httpx.MockTransport(handler),
-        timeout=httpx.Timeout(5.0),
-    )
-    ws_module._http_client.cache_clear()
-    ws_module._http_client = lambda: client  # type: ignore[assignment]
-
-
-class TestRequireWorkerUrl:
-    def test_missing_url_raises_at_call_time(self, monkeypatch):
-        ws = _reload_service(monkeypatch, None)
-        # _get_whisper_model 은 부팅 시점에 호출 — RuntimeError.
-        with pytest.raises(RuntimeError, match="WHISPER_WORKER_URL"):
-            ws._get_whisper_model()
-
-    def test_url_present_passes(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-        # 예외 없이 None 반환.
-        assert ws._get_whisper_model() is None
 
 
 class TestTranscribeHappyPath:
     def test_returns_text_from_worker(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
+        ws = _reload_service()
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            assert request.method == "POST"
-            assert request.url.path == "/v1/transcribe"
-            return httpx.Response(
-                200,
-                json={
+        captured: dict = {}
+
+        async def fake_publish(topic, message):
+            # 첫 publish 시 즉시 응답 deliver (실 worker 의 round-trip 모방).
+            assert topic == ws.settings.kafka_topics.whisper_request
+            captured["topic"] = topic
+            captured["jobId"] = message["jobId"]
+            captured["language"] = message["language"]
+            captured["audio_len"] = len(message["audio"])
+            ws.deliver_response(
+                message["jobId"],
+                {
+                    "jobId": message["jobId"],
                     "text": " 안녕하세요. ",
                     "language": "ko",
                     "duration": 1.5,
@@ -99,101 +76,109 @@ class TestTranscribeHappyPath:
                 },
             )
 
-        _install_mock_transport(ws, handler)
+        monkeypatch.setattr(ws, "publish", fake_publish)
         text = _run(ws.transcribe(_silent_wav()))
         assert text == "안녕하세요."  # strip 적용
+        assert captured["topic"] == ws.settings.kafka_topics.whisper_request
+        assert captured["language"] == "ko"
+        assert captured["audio_len"] > 0
+        # 캐시는 비워져야 함.
+        assert ws._pending_responses == {}
+        assert ws._pending_events == {}
 
     def test_handles_empty_text(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
+        ws = _reload_service()
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, json={"text": "", "duration": 0.5})
+        async def fake_publish(topic, message):
+            ws.deliver_response(
+                message["jobId"],
+                {
+                    "jobId": message["jobId"],
+                    "text": "",
+                    "duration": 0.5,
+                    "language": "ko",
+                },
+            )
 
-        _install_mock_transport(ws, handler)
+        monkeypatch.setattr(ws, "publish", fake_publish)
         text = _run(ws.transcribe(_silent_wav()))
         assert text == ""
 
 
 class TestTranscribeErrors:
-    def test_5xx_retries_then_raises(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-        monkeypatch.setattr(ws.settings, "whisper_worker_retries", 1)
+    def test_worker_error_raises(self, monkeypatch):
+        ws = _reload_service()
 
-        calls = {"n": 0}
+        async def fake_publish(topic, message):
+            ws.deliver_response(
+                message["jobId"],
+                {
+                    "jobId": message["jobId"],
+                    "text": "",
+                    "language": "ko",
+                    "duration": 0.0,
+                    "error": "model_error",
+                },
+            )
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            calls["n"] += 1
-            return httpx.Response(503, text="overload")
-
-        _install_mock_transport(ws, handler)
-        with pytest.raises(ws.WhisperWorkerError, match="503"):
-            _run(ws.transcribe(_silent_wav()))
-        # 1 회 + 재시도 1 회 = 총 2 회.
-        assert calls["n"] == 2
-
-    def test_4xx_does_not_retry(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-        monkeypatch.setattr(ws.settings, "whisper_worker_retries", 3)
-
-        calls = {"n": 0}
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            calls["n"] += 1
-            return httpx.Response(400, text="bad audio")
-
-        _install_mock_transport(ws, handler)
-        with pytest.raises(ws.WhisperWorkerError, match="400"):
-            _run(ws.transcribe(_silent_wav()))
-        assert calls["n"] == 1  # 4xx 는 재시도 없음
-
-    def test_network_error_raises_worker_error(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-        monkeypatch.setattr(ws.settings, "whisper_worker_retries", 0)
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError("no route to host")
-
-        _install_mock_transport(ws, handler)
-        with pytest.raises(ws.WhisperWorkerError, match="network"):
+        monkeypatch.setattr(ws, "publish", fake_publish)
+        with pytest.raises(ws.WhisperWorkerError, match="model_error"):
             _run(ws.transcribe(_silent_wav()))
 
+    def test_publish_failure_raises(self, monkeypatch):
+        ws = _reload_service()
 
-class TestWsUrlResolution:
-    def test_https_becomes_wss(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod-id-8004.proxy.runpod.net")
-        assert (
-            ws._ws_transcribe_url()
-            == "wss://pod-id-8004.proxy.runpod.net/v1/transcribe-ws"
-        )
+        async def fake_publish(topic, message):
+            raise ConnectionError("kafka broker unavailable")
 
-    def test_http_becomes_ws(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "http://localhost:8004")
-        assert ws._ws_transcribe_url() == "ws://localhost:8004/v1/transcribe-ws"
+        monkeypatch.setattr(ws, "publish", fake_publish)
+        with pytest.raises(ws.WhisperWorkerError, match="publish"):
+            _run(ws.transcribe(_silent_wav()))
 
-    def test_explicit_ws_url_wins(self, monkeypatch):
-        monkeypatch.setenv("WHISPER_WORKER_WS_URL", "wss://custom.example.com/stt")
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-        assert (
-            ws._ws_transcribe_url() == "wss://custom.example.com/stt/v1/transcribe-ws"
-        )
+    def test_timeout_raises(self, monkeypatch):
+        ws = _reload_service()
+        # 타임아웃을 짧게.
+        monkeypatch.setattr(ws.settings, "whisper_worker_timeout_s", 0.1)
+
+        async def fake_publish(topic, message):
+            # 응답 보내지 않음 — timeout 유도.
+            return None
+
+        monkeypatch.setattr(ws, "publish", fake_publish)
+        with pytest.raises(ws.WhisperWorkerError, match="timed out"):
+            _run(ws.transcribe(_silent_wav()))
 
 
-class TestPingWorker:
-    def test_ping_true_on_200(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
+class TestDeliverResponse:
+    def test_unknown_job_id_is_dropped(self):
+        ws = _reload_service()
+        # 등록 안된 jobId 로 deliver — 조용히 무시.
+        ws.deliver_response("unknown-job", {"jobId": "unknown-job", "text": "hi"})
+        # 캐시 / 이벤트 어디에도 잔여 없음.
+        assert ws._pending_responses == {}
+        assert ws._pending_events == {}
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            assert request.url.path == "/actuator/health"
-            return httpx.Response(200, json={"status": "UP"})
+    def test_pending_round_trip(self):
+        ws = _reload_service()
+        event = ws._register_pending("job-abc")
+        assert not event.is_set()
+        ws.deliver_response("job-abc", {"jobId": "job-abc", "text": "ok"})
+        assert event.is_set()
+        assert ws._pending_responses["job-abc"]["text"] == "ok"
+        ws._discard_pending("job-abc")
+        assert "job-abc" not in ws._pending_responses
+        assert "job-abc" not in ws._pending_events
 
-        _install_mock_transport(ws, handler)
+
+class TestCompatShims:
+    """Track K 의 lifecycle shims (`_get_whisper_model`, `ping_worker`) 가
+    Kafka 전환 후 noop 으로 동작 — caller 변경을 줄이기 위해 유지.
+    """
+
+    def test_get_whisper_model_is_noop(self):
+        ws = _reload_service()
+        assert ws._get_whisper_model() is None
+
+    def test_ping_worker_always_true(self):
+        ws = _reload_service()
         assert _run(ws.ping_worker()) is True
-
-    def test_ping_false_on_5xx(self, monkeypatch):
-        ws = _reload_service(monkeypatch, "https://pod.example.runpod.net")
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(503)
-
-        _install_mock_transport(ws, handler)
-        assert _run(ws.ping_worker()) is False

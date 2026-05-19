@@ -4,6 +4,10 @@ WS4가 추가한 ``app.kafka.consumer._normalize_speech_result``와
 ``_resolve_schema_version`` 등이 import time에 ``app.config.settings``를
 빨아들이므로, .env 미설정 환경에서도 테스트가 import할 수 있도록 더미
 환경 변수를 prepare한다.
+
+Track Q (2026-05-19): WHISPER_WORKER_URL 의존이 사라졌으므로 conftest
+에서도 더미 URL 셋업이 제거됨 — whisper 호출은 Kafka publisher path 를
+타며, 단위 테스트는 publish 함수를 monkeypatch 해서 검증한다.
 """
 
 from __future__ import annotations
@@ -23,8 +27,3 @@ os.environ.setdefault("LOCAL_REDIS_HOST", "localhost")
 os.environ.setdefault("LOCAL_REDIS_PORT", "6379")
 os.environ.setdefault("REDIS_TTL_SECONDS", "60")
 os.environ.setdefault("GOOGLE_API_KEY", "test")
-# Track K: whisper STT 가 별도 Pod 으로 분리됐고, 모듈 import 시
-# settings 가 캐시되므로 미설정이면 다른 테스트의 settings 로딩 시점에
-# 라우팅 부재 경고가 발생. 단위 테스트 기본은 mock URL 로 채워주고,
-# 라우팅 검증이 필요한 테스트만 env 토글로 재로딩한다.
-os.environ.setdefault("WHISPER_WORKER_URL", "https://pod.example.runpod.net")

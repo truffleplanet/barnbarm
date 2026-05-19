@@ -51,6 +51,21 @@ async def consume_conversation_responses() -> None:
     )
 
 
+async def consume_whisper_responses() -> None:
+    """Track Q (2026-05-19) — whisper-worker Kafka 전환 후 추가.
+
+    ``whisper_response`` 토픽을 소비해 ``app.services.whisper_service`` 의
+    in-memory cache (``deliver_response``) 로 페이로드를 흘려보낸다.
+    transcribe() 의 polling 측은 jobId 키의 asyncio.Event 로 깨어남.
+    """
+    await _consume_topic(
+        topic=settings.kafka_topics.whisper_response,
+        group_id="ai-service-whisper-group",
+        handler=_handle_whisper_message,
+        error_log="whisper_response 처리 중 오류 발생",
+    )
+
+
 async def _consume_topic(
     *,
     topic: str,
@@ -331,3 +346,20 @@ def _get_job_id(data: dict[str, Any]) -> str | None:
         extra={"keys": sorted(data.keys())},
     )
     return None
+
+
+async def _handle_whisper_message(data: dict[str, Any]) -> None:
+    """``whisper_response`` 페이로드를 whisper_service 의 polling 캐시로 전달.
+
+    Track Q (2026-05-19) — whisper-worker 가 Kafka 로 전환됨에 따라 추가.
+    페이로드 모양은 ``bareun_common.WhisperResponse`` — text/error/duration/...
+    """
+    job_id = _get_job_id(data)
+    if job_id is None:
+        return
+
+    # whisper_service 는 ai-service.app.services 경로에 살아 있어서
+    # 순환 import 회피를 위해 함수 내부에서 lazy import.
+    from app.services.whisper_service import deliver_response
+
+    deliver_response(job_id, data)

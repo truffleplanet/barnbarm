@@ -1,36 +1,38 @@
-"""Whisper STT 호출 — RunPod GPU Pod (whisper-worker) HTTP/WS 클라이언트.
+"""Whisper STT 호출 — RunPod GPU Pod (whisper-worker) Kafka 클라이언트.
 
-Track K (2026-05-19): 이전엔 faster-whisper 를 ai-service 안에서 로드해
-EC2 main_api CPU 로 돌렸음. 그 모델 무게가 ai-service 전체를 GPU Pod 로
-강제하거나 추론 latency 를 망쳤기 때문에, STT 만 별도 Pod
-(``BE/whisper-worker``) 으로 분리.
+Track Q (2026-05-19): 트랙 K가 HTTP/WS endpoint 로 도입한 path 를 영구
+**Kafka 기반**으로 전환. RunPod Pod ID 변경 시마다 ``WHISPER_WORKER_URL``
+을 EC2/Jenkins env 에 갱신해야 했던 운영 부담을 제거 — speech-worker /
+conversation-worker 와 동일한 패턴 (outbound Kafka 만 사용) 으로 Pod 의
+inbound port 의존이 사라짐.
 
 운영 원칙:
 
-* ``WHISPER_WORKER_URL`` 미설정 시 모듈 import 가 RuntimeError 로 hard fail.
-  silent local fallback 은 금지 — 잘못된 라우팅이 production 에서 조용히
-  RTF 10배 차이로 굳어지는 사고를 차단 (트랙 J1 약속).
-* HTTP path 가 기본. WebSocket 은 추후 streaming 활성화 시 활성. 두 path
-  는 같은 ``transcribe()`` interface 를 만족.
-* ``httpx.AsyncClient`` 단일 인스턴스 + 재시도 2 회 (잠깐의 5xx / 네트워크
-  깜빡임 흡수). 영구 장애에선 빠르게 포기 → 호출자가 PENDING 으로 만들어
-  사용자에 명확한 에러.
+* HTTP 클라이언트 / ``WHISPER_WORKER_URL`` 의존 제거.
+* ai-service publish → ``whisper_request`` → worker consume → 추론 →
+  ``whisper_response`` publish → ai-service consume → 그 결과를 jobId 키로
+  in-memory dict 에 캐싱 → ``transcribe`` 호출자가 polling.
+* 회화 라우터는 transcribe() 호출 → 결과 반환까지 동기적으로 await. polling
+  체감 latency 는 broker 왕복 + GPU 추론 latency 와 거의 같음 (~1–2초).
+* 실패 시 ``WhisperWorkerError`` raise → 호출자가 503 STT_UNAVAILABLE 로
+  변환 (silent 빈 문자열 반환 금지 — 트랙 K 약속 보존).
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import logging
 import time
+import uuid
 import wave
-from functools import lru_cache
-from urllib.parse import urlparse, urlunparse
+from typing import Any
 
-import httpx
 from prometheus_client import REGISTRY, Counter, Histogram
 
 from app.config.settings import settings
+from app.kafka.producer import publish
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +81,7 @@ _whisper_rtf = _safe_histogram(
 )
 _whisper_failures = _safe_counter(
     "whisper_transcribe_failures_total",
-    "Worker-call failures by category (network/http/decode/empty).",
+    "Worker-call failures by category (timeout/error/empty).",
     labelnames=("reason",),
 )
 
@@ -88,28 +90,45 @@ class WhisperWorkerError(RuntimeError):
     """worker 호출 실패. ai-service 가 명확하게 사용자에게 에러를 반환."""
 
 
-def _require_worker_url() -> str:
-    url = settings.whisper_worker_url
-    if not url:
-        raise RuntimeError(
-            "WHISPER_WORKER_URL is not configured. Whisper STT runs in the "
-            "BE/whisper-worker RunPod Pod (Track K). Set the env var to the "
-            "RunPod proxy URL (e.g. https://<pod-id>-8004.proxy.runpod.net). "
-            "Refusing to silently fall back to in-process inference."
+# ---------------------------------------------------------------------------
+# Kafka response cache — populated by ``consume_whisper_responses`` (in
+# app.kafka.consumer), drained by ``transcribe`` waiting on a per-jobId event.
+# ---------------------------------------------------------------------------
+
+
+# jobId → response dict.
+_pending_responses: dict[str, dict[str, Any]] = {}
+# jobId → asyncio.Event signalling that the response has arrived.
+_pending_events: dict[str, asyncio.Event] = {}
+
+
+def _register_pending(job_id: str) -> asyncio.Event:
+    """Register a pending whisper request — caller awaits the returned event."""
+    event = asyncio.Event()
+    _pending_events[job_id] = event
+    return event
+
+
+def _discard_pending(job_id: str) -> None:
+    _pending_responses.pop(job_id, None)
+    _pending_events.pop(job_id, None)
+
+
+def deliver_response(job_id: str, payload: dict[str, Any]) -> None:
+    """Called by the Kafka consumer for every ``whisper_response`` message.
+
+    If nobody is waiting for this jobId (consumer restarted mid-flight, e.g.)
+    the message is dropped — there's no consumer to hand it to.
+    """
+    event = _pending_events.get(job_id)
+    if event is None:
+        logger.info(
+            "whisper_response for unknown jobId — dropping",
+            extra={"jobId": job_id},
         )
-    return url.rstrip("/")
-
-
-@lru_cache(maxsize=1)
-def _http_client() -> httpx.AsyncClient:
-    base = _require_worker_url()
-    # follow_redirects 는 RunPod proxy 가 location 헤더를 주는 경우 (드물지만)
-    # 잡아내기 위함.
-    return httpx.AsyncClient(
-        base_url=base,
-        timeout=httpx.Timeout(settings.whisper_worker_timeout_s),
-        follow_redirects=True,
-    )
+        return
+    _pending_responses[job_id] = payload
+    event.set()
 
 
 def _audio_duration_seconds(audio_bytes: bytes) -> float | None:
@@ -124,148 +143,150 @@ def _audio_duration_seconds(audio_bytes: bytes) -> float | None:
         return None
 
 
-def _post_transcribe_url() -> str:
-    return "/v1/transcribe"
-
-
-def _ws_transcribe_url() -> str:
-    """HTTP URL 의 scheme 만 wss/ws 로 바꿔 WS endpoint 도출."""
-    explicit = settings.whisper_worker_ws_url
-    if explicit:
-        return explicit.rstrip("/") + "/v1/transcribe-ws"
-    http = _require_worker_url()
-    parsed = urlparse(http)
-    scheme = "wss" if parsed.scheme == "https" else "ws"
-    rebuilt = urlunparse((scheme, parsed.netloc, parsed.path, "", "", ""))
-    return rebuilt.rstrip("/") + "/v1/transcribe-ws"
-
-
-async def _post_transcribe(
-    audio_bytes: bytes, *, language: str, beam_size: int
-) -> dict:
-    """단일 호출 + 재시도. 마지막 시도 실패 시 WhisperWorkerError."""
-    client = _http_client()
-    last_exc: Exception | None = None
-    attempts = max(1, int(settings.whisper_worker_retries) + 1)
-    for attempt in range(1, attempts + 1):
-        try:
-            files = {
-                "audio": ("audio.wav", audio_bytes, "audio/wav"),
-            }
-            data = {
-                "language": language,
-                "beam_size": str(beam_size),
-            }
-            resp = await client.post(
-                _post_transcribe_url(),
-                files=files,
-                data=data,
-            )
-            if resp.status_code >= 500:
-                # transient — 재시도.
-                last_exc = WhisperWorkerError(
-                    f"worker HTTP {resp.status_code}: {resp.text[:200]}"
-                )
-                _whisper_failures.labels(reason=f"http_{resp.status_code}").inc()
-                if attempt < attempts:
-                    await asyncio.sleep(0.3 * attempt)
-                    continue
-                raise last_exc
-            if resp.status_code >= 400:
-                # 4xx 는 클라이언트 에러 — 재시도해도 의미 없음.
-                _whisper_failures.labels(reason=f"http_{resp.status_code}").inc()
-                raise WhisperWorkerError(
-                    f"worker HTTP {resp.status_code}: {resp.text[:200]}"
-                )
-            return resp.json()
-        except (httpx.TimeoutException, httpx.NetworkError) as e:
-            last_exc = e
-            _whisper_failures.labels(reason="network").inc()
-            if attempt < attempts:
-                await asyncio.sleep(0.3 * attempt)
-                continue
-            raise WhisperWorkerError(f"network error: {e}") from e
-
-    # 도달 불가 — defensive
-    raise WhisperWorkerError(f"unreachable: {last_exc!r}")
-
-
 async def transcribe(audio_bytes: bytes) -> str:
-    """회화 STT — Whisper worker 호출. 음성 → 인식된 한국어 텍스트.
+    """회화 STT — Whisper worker 호출 (Kafka). 음성 → 인식된 한국어 텍스트.
+
+    내부 흐름:
+        1. jobId 발급 + ``_pending_events[jobId]`` 등록.
+        2. ``whisper_request`` topic 으로 base64 inline audio publish.
+        3. event 를 ``settings.whisper_worker_timeout_s`` 만큼 await.
+        4. 응답 도착 시 ``_pending_responses[jobId]`` 에서 payload 회수.
+        5. ``error`` 채워졌으면 ``WhisperWorkerError`` raise.
 
     실패 시 ``WhisperWorkerError`` 를 raise. 호출자는 이를 사용자 응답
-    레벨의 명확한 에러로 변환 (silent 빈 문자열 반환 금지).
+    레벨의 명확한 에러로 변환 (silent 빈 문자열 반환 금지 — 트랙 K 약속).
     """
-    transport = "http"
+    transport = "kafka"
     audio_duration = _audio_duration_seconds(audio_bytes)
     started = time.perf_counter()
+    job_id = str(uuid.uuid4())
+    event = _register_pending(job_id)
 
     try:
-        payload = await _post_transcribe(
-            audio_bytes,
-            language=settings.whisper_language,
-            beam_size=settings.whisper_beam_size,
-        )
-    except WhisperWorkerError:
+        try:
+            payload = {
+                "jobId": job_id,
+                "audio": base64.b64encode(audio_bytes).decode("utf-8"),
+                "language": settings.whisper_language,
+                "beamSize": settings.whisper_beam_size,
+            }
+            await publish(settings.kafka_topics.whisper_request, payload)
+        except Exception as exc:
+            _whisper_failures.labels(reason="publish").inc()
+            elapsed = time.perf_counter() - started
+            _whisper_latency_seconds.labels(
+                transport=transport, status="error"
+            ).observe(elapsed)
+            raise WhisperWorkerError(
+                f"failed to publish whisper_request: {exc}"
+            ) from exc
+
+        timeout = float(settings.whisper_worker_timeout_s)
+        try:
+            await asyncio.wait_for(event.wait(), timeout=timeout)
+        except asyncio.TimeoutError as exc:
+            _whisper_failures.labels(reason="timeout").inc()
+            elapsed = time.perf_counter() - started
+            _whisper_latency_seconds.labels(
+                transport=transport, status="timeout"
+            ).observe(elapsed)
+            logger.warning(
+                "whisper_transcribe_timeout",
+                extra={
+                    "jobId": job_id,
+                    "transport": transport,
+                    "audioBytes": len(audio_bytes),
+                    "audioSeconds": audio_duration,
+                    "timeoutSeconds": timeout,
+                },
+            )
+            raise WhisperWorkerError(
+                f"whisper worker timed out after {timeout}s"
+            ) from exc
+
+        response = _pending_responses.get(job_id, {})
+        if not response:
+            _whisper_failures.labels(reason="empty").inc()
+            elapsed = time.perf_counter() - started
+            _whisper_latency_seconds.labels(
+                transport=transport, status="error"
+            ).observe(elapsed)
+            raise WhisperWorkerError("whisper worker returned empty response")
+
+        if response.get("error"):
+            _whisper_failures.labels(reason="worker_error").inc()
+            elapsed = time.perf_counter() - started
+            _whisper_latency_seconds.labels(
+                transport=transport, status="error"
+            ).observe(elapsed)
+            logger.warning(
+                "whisper_worker_error",
+                extra={
+                    "jobId": job_id,
+                    "error": response.get("error"),
+                    "audioBytes": len(audio_bytes),
+                    "audioSeconds": audio_duration,
+                },
+            )
+            raise WhisperWorkerError(f"worker error: {response.get('error')}")
+
         elapsed = time.perf_counter() - started
+        text = (response.get("text") or "").strip()
+        reported_duration = response.get("duration") or audio_duration
+
         _whisper_latency_seconds.labels(
-            transport=transport, status="error"
+            transport=transport, status="ok"
         ).observe(elapsed)
-        logger.exception(
-            "whisper_transcribe_failed",
+        if reported_duration and reported_duration > 0:
+            _whisper_audio_seconds.observe(reported_duration)
+            _whisper_rtf.labels(transport=transport).observe(
+                elapsed / reported_duration
+            )
+
+        logger.info(
+            "whisper_transcribe",
             extra={
+                "jobId": job_id,
                 "transport": transport,
+                "model": response.get("model"),
+                "language": response.get("language"),
                 "audioBytes": len(audio_bytes),
-                "audioSeconds": audio_duration,
+                "audioSeconds": round(reported_duration, 4)
+                if reported_duration is not None
+                else None,
                 "elapsedSeconds": round(elapsed, 4),
+                "rtf": round(elapsed / reported_duration, 4)
+                if reported_duration and reported_duration > 0
+                else None,
+                "chars": len(text),
             },
         )
-        raise
+        return text
+    finally:
+        _discard_pending(job_id)
 
-    elapsed = time.perf_counter() - started
-    text = (payload.get("text") or "").strip()
-    reported_duration = payload.get("duration") or audio_duration
 
-    _whisper_latency_seconds.labels(
-        transport=transport, status="ok"
-    ).observe(elapsed)
-    if reported_duration and reported_duration > 0:
-        _whisper_audio_seconds.observe(reported_duration)
-        _whisper_rtf.labels(transport=transport).observe(elapsed / reported_duration)
+# ---------------------------------------------------------------------------
+# Lifecycle compat shims — main.py imports these. Track K 시절 부팅 검증
+# (`_get_whisper_model` / `ping_worker`) 은 HTTP URL 의존이 핵심이었지만,
+# Kafka 전환 후엔 broker 가능성 검증으로 의미 변경됨. broker 부재 시
+# producer 가 첫 publish 에서 자연스럽게 실패하므로 추가 ping 은 불필요.
+# 인터페이스는 유지 — 다른 모듈이 import 하므로 caller 변경을 줄임.
+# ---------------------------------------------------------------------------
 
-    logger.info(
-        "whisper_transcribe",
-        extra={
-            "transport": transport,
-            "model": payload.get("model"),
-            "language": payload.get("language"),
-            "audioBytes": len(audio_bytes),
-            "audioSeconds": round(reported_duration, 4)
-            if reported_duration is not None
-            else None,
-            "elapsedSeconds": round(elapsed, 4),
-            "rtf": round(elapsed / reported_duration, 4)
-            if reported_duration and reported_duration > 0
-            else None,
-            "chars": len(text),
-        },
-    )
-    return text
+
+def _get_whisper_model() -> None:
+    """Compat shim. Track Q 이후 모델은 worker 가 들고 있고 ai-service 는
+    Kafka 클라이언트라 의미 없음. URL hard-fail 검증도 사라짐 — Kafka
+    bootstrap 은 producer 가 첫 publish 에서 확인.
+    """
+    return None
 
 
 async def ping_worker() -> bool:
-    """``/actuator/health`` ping — boot-time 라우팅 검증용. 실패 시 False."""
-    try:
-        client = _http_client()
-        resp = await client.get("/actuator/health")
-        return resp.status_code == 200
-    except Exception:
-        logger.exception("whisper_worker_ping_failed")
-        return False
-
-
-# Compat shim: 기존 코드/테스트가 `_get_whisper_model` 을 import 해 warmup 호출.
-# 이제 모델은 worker 가 들고 있고 ai-service 는 단순 HTTP 클라이언트라 warmup
-# 동작이 의미 없음. 호환 위해 noop 함수 유지 + 부팅 시 worker URL 검증 호출.
-def _get_whisper_model() -> None:
-    _require_worker_url()
+    """Compat shim — 항상 True. Track K 의 HTTP health probe 는 사라졌고,
+    Kafka broker 도달 여부는 첫 publish 에서 자연스럽게 드러나므로 부팅
+    시점 별도 ping 은 불필요. main.py 가 여전히 호출하므로 인터페이스는
+    유지.
+    """
+    return True
