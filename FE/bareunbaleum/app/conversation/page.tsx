@@ -1,5 +1,10 @@
 "use client";
 
+// 이 페이지는 useSearchParams 등 client-only hook 을 직접 사용하므로
+// prerender 단계에서 CSR bailout 이 발생한다. force-dynamic 으로 정적 prerender 를 건너뛰어
+// `useSearchParams() should be wrapped in a suspense boundary` 빌드 실패를 회피.
+export const dynamic = "force-dynamic";
+
 import { useMemo, useEffect, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
