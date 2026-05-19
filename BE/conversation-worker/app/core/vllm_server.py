@@ -38,26 +38,53 @@ def _binary() -> str:
     return shutil.which("vllm") or "/usr/local/bin/vllm"
 
 
+def _chat_template_jinja_path(model_dir: str) -> str | None:
+    """``chat_template.jinja`` 파일 경로 (있으면) — Gemma 4 처럼 멀티모달
+    변종은 chat_template 을 tokenizer_config.json 이 아닌 별도 .jinja 파일로
+    분리해 둔다. vLLM 의 ``--chat-template`` 인자에 그대로 전달.
+    """
+    path = os.path.join(model_dir, "chat_template.jinja")
+    return path if os.path.isfile(path) else None
+
+
 def _has_chat_template(model_dir: str) -> bool:
-    """``tokenizer_config.json`` 에 ``chat_template`` 키가 있는지 확인.
+    """chat_template 이 어느 한 source 라도 있는지 확인.
 
     transformers v4.44+ 부터 default chat template 폴백이 제거됐기 때문에,
-    base 모델(`google/gemma-4-E4B`)처럼 tokenizer 에 chat_template 이 없는
-    스냅샷을 그대로 vLLM 으로 띄우면 OpenAI ``/v1/chat/completions`` 호출이
-    "default chat template is no longer allowed" 400 으로 즉시 실패한다.
-    빌드 측 가드(Jenkinsfile 기본값을 `-it` 로 고정)와 별개로, Pod 부팅
-    시점에 명시적 에러로 끊어 줘서 운영 중 트래픽이 들어오기 전에 잡는다.
+    chat_template 없는 스냅샷을 vLLM 으로 띄우면 OpenAI
+    ``/v1/chat/completions`` 가 "default chat template is no longer allowed"
+    400 으로 모든 요청을 거절한다. Pod 부팅 시점에 명시적 에러로 끊어
+    운영 트래픽이 들어오기 전에 잡는다.
 
-    Pre-tokenizer 디렉토리 / Q&A-only 변종 등 ``tokenizer_config.json`` 이
-    없는 케이스는 보수적으로 ``True`` 를 돌려 (확인 불가) 시작을 막지 않는다.
+    Source 우선순위 (어느 하나라도 있으면 OK):
+
+    1. ``tokenizer_config.json`` 의 ``chat_template`` 키 (Gemma 2/3, Llama
+       3.x 등 텍스트 전용 instruct 모델의 표준 형식).
+    2. ``chat_template.jinja`` 별도 파일 — **Gemma 4 E4B-it 등 멀티모달**
+       instruct 변종은 이 형식만 들고 있고 tokenizer_config.json 에는
+       필드가 비어 있다. vLLM 은 ``--chat-template <path>`` 인자로 받아
+       tokenizer 에 attach. 본 함수는 존재 여부만 본다 — wiring 은
+       ``_command()`` 가 처리.
+    3. ``processor_config.json`` 의 ``chat_template`` 필드 (멀티모달
+       processor 패턴의 일부 모델).
+
+    ``tokenizer_config.json`` 자체가 없는 (pre-tokenizer 디렉토리 / Q&A
+    only 변종) 케이스는 보수적으로 ``True`` 를 돌려 (확인 불가) 시작을
+    막지 않는다. 그 외엔 셋 다 없으면 False — 명시적으로 거절.
     """
     cfg_path = os.path.join(model_dir, "tokenizer_config.json")
+    proc_path = os.path.join(model_dir, "processor_config.json")
+    jinja_path = os.path.join(model_dir, "chat_template.jinja")
+
+    # 디렉토리 자체가 비정상이면 보수적 통과 (다른 가드가 잡는다)
     if not os.path.isfile(cfg_path):
         logger.warning(
             "tokenizer_config.json not found under %s — skipping chat-template check",
             model_dir,
         )
         return True
+
+    # 1) tokenizer_config.json 필드
     try:
         with open(cfg_path, encoding="utf-8") as fp:
             cfg = json.load(fp)
@@ -65,14 +92,38 @@ def _has_chat_template(model_dir: str) -> bool:
         logger.warning("failed to read %s (%s) — skipping chat-template check", cfg_path, exc)
         return True
     tmpl = cfg.get("chat_template")
-    return bool(tmpl) if not isinstance(tmpl, list) else len(tmpl) > 0
+    if isinstance(tmpl, list):
+        if len(tmpl) > 0:
+            return True
+    elif tmpl:
+        return True
+
+    # 2) chat_template.jinja 파일 (Gemma 4 패턴)
+    if os.path.isfile(jinja_path):
+        logger.info(
+            "chat_template.jinja detected at %s — will pass to vLLM via --chat-template",
+            jinja_path,
+        )
+        return True
+
+    # 3) processor_config.json 필드 (멀티모달 processor)
+    if os.path.isfile(proc_path):
+        try:
+            with open(proc_path, encoding="utf-8") as fp:
+                proc_cfg = json.load(fp)
+            if proc_cfg.get("chat_template"):
+                return True
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    return False
 
 
 def _command() -> list[str]:
     # Conversation-worker is text-only — explicitly zero out image/audio
     # multimodal allocations so vLLM doesn't reserve memory for encoders
     # we never call. The Gemma 4 E4B base ships an audio encoder.
-    return [
+    cmd = [
         _binary(),
         "serve",
         settings.gemma_model_dir,
@@ -84,6 +135,16 @@ def _command() -> list[str]:
         "--gpu-memory-utilization", str(settings.vllm_gpu_memory_utilization),
         "--limit-mm-per-prompt", '{"image":0,"audio":0}',
     ]
+    # Gemma 4 E4B-it 등은 chat_template 을 별도 .jinja 파일로 분리해서
+    # 둔다 (tokenizer_config.json 의 chat_template 필드는 비어 있음).
+    # vLLM 0.20+ 의 ``--chat-template <path>`` 인자에 직접 전달해야
+    # tokenizer 에 attach 되고 /v1/chat/completions 가 200 으로 응답.
+    # 텍스트 전용 instruct (Gemma 2/3, Llama 3 등) 는 이 파일이 없고
+    # tokenizer_config.json 의 필드에 inline 으로 들어있어 인자 불필요.
+    jinja = _chat_template_jinja_path(settings.gemma_model_dir)
+    if jinja:
+        cmd.extend(["--chat-template", jinja])
+    return cmd
 
 
 def start() -> None:
@@ -98,16 +159,18 @@ def start() -> None:
             f"GEMMA_MODEL_DIR does not exist: {settings.gemma_model_dir}"
         )
 
-    # Fail-fast: base Gemma 모델은 chat_template 이 없어 OpenAI chat
-    # completions 가 400 으로 거절된다. Pod 부팅 단계에서 명시적 에러로
-    # 끊어 운영 트래픽이 들어오기 전에 잡는다.
+    # Fail-fast: chat_template 이 어디에도 없으면 OpenAI chat completions
+    # 가 400 으로 거절된다. Pod 부팅 단계에서 명시적 에러로 끊어 운영
+    # 트래픽이 들어오기 전에 잡는다.
     if not _has_chat_template(settings.gemma_model_dir):
         raise RuntimeError(
             "Gemma snapshot at "
             f"{settings.gemma_model_dir} has no chat_template — vLLM chat "
-            "completions will 400 on every request. Rebuild the image with "
-            "HF_GEMMA_REPO_ID=google/gemma-4-E4B-it (or any instruct variant "
-            "whose tokenizer_config.json carries a chat_template)."
+            "completions will 400 on every request. Confirmed sources checked: "
+            "tokenizer_config.json[chat_template], chat_template.jinja, "
+            "processor_config.json[chat_template]. Rebuild the image with an "
+            "instruct variant (e.g. google/gemma-4-E4B-it; Gemma 4 ships the "
+            "template in chat_template.jinja which the build pulls automatically)."
         )
 
     cmd = _command()
