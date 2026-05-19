@@ -84,11 +84,13 @@ _worker_model_loaded.labels(model="forced_align").set(0)
 #   - "soft_boundary_fallback": forced 요청됐으나 ctc_forced_align None 반환으로
 #                                soft GOP로 자동 fallback (관찰 가능성용)
 #   - "none": reading gate 등으로 진단 자체가 스킵됨
-# cardinality: 3 × 4 = 12 — enum 수준 고정이므로 안전.
+# ab_bucket ∈ {A, B, off} — Track 2 request-level A/B split.
+#   "off"는 SURFACE_POLICY_AB_ENABLED=false에서 모든 utterance가 받는 라벨.
+# cardinality: 3 × 4 × 3 = 36 — enum 수준 고정이므로 안전.
 _worker_utterances_total = Counter(
     "bareun_worker_utterances_total",
-    "Total utterances processed, labelled by the active surface_policy and gop_method.",
-    labelnames=("surface_policy", "gop_method"),
+    "Total utterances processed, labelled by the active surface_policy / gop_method / ab_bucket.",
+    labelnames=("surface_policy", "gop_method", "ab_bucket"),
 )
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -269,6 +271,39 @@ def _resolve_l1(req: SpeechRequest):
         return None
 
 
+# ── Track 2: request-level A/B split ────────────────────────────────────────
+def _ab_bucket_for_request(job_id: str) -> str:
+    """Deterministic 50/50 split keyed by ``job_id``.
+
+    Returns ``"A"`` / ``"B"`` when ``settings.surface_policy_ab_enabled`` is
+    true, ``"off"`` otherwise. The hash uses blake2b over the utf-8 bytes;
+    we deliberately avoid Python's ``hash()`` because it salts per-process
+    (PYTHONHASHSEED) and the split must be reproducible across worker
+    restarts and processes for log/metric joins to make sense.
+    """
+    if not settings.surface_policy_ab_enabled:
+        return "off"
+    import hashlib
+
+    h = hashlib.blake2b(job_id.encode("utf-8"), digest_size=8).digest()
+    val = int.from_bytes(h, "big")
+    return "A" if val % 2 == 0 else "B"
+
+
+def _surface_policy_for_bucket(ab_bucket: str) -> str:
+    """Map an A/B bucket label to the active surface_policy.
+
+    ``off`` and any unrecognised label fall back to the static
+    ``settings.surface_policy`` so the field-disabled path matches the
+    pre-A/B behaviour exactly.
+    """
+    if ab_bucket == "A":
+        return settings.surface_policy_ab_mode_a
+    if ab_bucket == "B":
+        return settings.surface_policy_ab_mode_b
+    return settings.surface_policy
+
+
 # ── Track 1: forced-boundary GOP — frame→ms conversion ─────────────────────
 def _spans_to_phoneme_alignment(
     spans, frame_rate_hz: float
@@ -311,6 +346,10 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
 
     total_start = time.perf_counter()
     phase_breakdown: dict[str, int] = {}
+
+    # ── Track 2: pick the surface_policy for this request via A/B split ────
+    ab_bucket = _ab_bucket_for_request(req.jobId or "")
+    surface_policy_effective = _surface_policy_for_bucket(ab_bucket)
 
     # ── G2P 단계 ────────────────────────────────────────────────────────────
     t_g2p_start = time.perf_counter()
@@ -395,13 +434,19 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             },
         )
         # Gate-short-circuited utterances are tracked with gop_method="none"
-        # since diagnosis didn't run; surface_policy still labels the
-        # active feedback policy at request time.
+        # since diagnosis didn't run; surface_policy + ab_bucket still
+        # label the active configuration so downstream reward analysis can
+        # attribute the request.
         _worker_utterances_total.labels(
-            surface_policy=settings.surface_policy,
+            surface_policy=surface_policy_effective,
             gop_method="none",
+            ab_bucket=ab_bucket,
         ).inc()
-        return SpeechResponse(jobId=req.jobId, wordResults=gate_word_results)
+        return SpeechResponse(
+            jobId=req.jobId,
+            wordResults=gate_word_results,
+            abBucket=ab_bucket,
+        )
 
     # ── ASR 단계 ────────────────────────────────────────────────────────────
     # Decoder selection: "auto" uses beam+lm when LM is loaded (diagnosis paths).
@@ -544,7 +589,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         feedback = build_feedback(
             errors=enriched,
             input_text=req.inputText,
-            surface_policy=settings.surface_policy,
+            surface_policy=surface_policy_effective,
         )
 
         word_results = to_word_results(
@@ -552,7 +597,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             g2p=g2p_out,
             diagnosed=enriched,
             feedback=feedback,
-            surface_policy=settings.surface_policy,
+            surface_policy=surface_policy_effective,
             skipped_reason=diag.skipped_reason,
         )
         drill_pairs = to_drill_pairs(feedback)
@@ -582,7 +627,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     surfaced = [
         err
         for err in enriched
-        if _should_surface(err, settings.surface_policy)
+        if _should_surface(err, surface_policy_effective)
     ]
     phase_start = time.perf_counter()
     if not diag.skipped_reason:
@@ -612,18 +657,23 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "skippedReason": diag.skipped_reason,
             "decoder": _decoder_name,
             "gopMethod": gop_method_used,
+            "surfacePolicy": surface_policy_effective,
+            "abBucket": ab_bucket,
         },
     )
-    # Track which (surface_policy, gop_method) processed this utt so policy
-    # transitions and GOP method changes are visible in dashboards without
-    # log-scraping. Labels are enum-bounded so cardinality stays small.
+    # Track which (surface_policy, gop_method, ab_bucket) processed this utt
+    # so policy transitions, GOP changes and A/B splits are all visible in
+    # dashboards without log-scraping. Labels are enum-bounded so cardinality
+    # stays small.
     _worker_utterances_total.labels(
-        surface_policy=settings.surface_policy,
+        surface_policy=surface_policy_effective,
         gop_method=gop_method_used,
+        ab_bucket=ab_bucket,
     ).inc()
 
     return SpeechResponse(
         jobId=req.jobId,
         wordResults=word_results,
         drills=drill_pairs if drill_pairs else None,
+        abBucket=ab_bucket,
     )

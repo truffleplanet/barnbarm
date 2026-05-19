@@ -88,6 +88,7 @@ def test_utterances_counter_registered():
 
     B-2 sweep (2026-05-19): surface_policy 레이블로 policy 전환 이력 추적.
     Track 1 (2026-05-19): gop_method 라벨 추가.
+    Track 2 (2026-05-19): ab_bucket 라벨 추가.
     """
     import app.core.pipeline  # noqa: F401
 
@@ -96,6 +97,9 @@ def test_utterances_counter_registered():
     assert "surface_policy" in metric._labelnames
     assert "gop_method" in metric._labelnames, (
         "Track 1: gop_method 라벨 추가 — soft/forced/soft_boundary_fallback 추적"
+    )
+    assert "ab_bucket" in metric._labelnames, (
+        "Track 2: ab_bucket 라벨 추가 — A/B/off 추적"
     )
 
 

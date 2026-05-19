@@ -139,3 +139,12 @@ class SpeechResponse(BaseModel):
     # Utterance-level drill recommendations (added in drill-activation branch).
     # Optional so existing callers and legacy test fixtures stay compatible.
     drills: list[DrillPairResponse] | None = None
+    # Track 2: request-level A/B split bucket label.
+    #   "A" | "B" — when SURFACE_POLICY_AB_ENABLED=true; selected from
+    #               jobId hash so the split is deterministic across retries
+    #               and across worker restarts.
+    #   "off"     — A/B disabled (the static surface_policy was applied).
+    # ai-service echoes this back to core-service via the bookmark write
+    # path so UserPractice.ab_bucket can be joined for reward analysis. The
+    # field is optional / nullable for back-compat with older clients.
+    abBucket: str | None = None

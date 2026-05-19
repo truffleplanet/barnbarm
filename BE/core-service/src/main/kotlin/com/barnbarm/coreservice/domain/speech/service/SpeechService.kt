@@ -71,6 +71,10 @@ class SpeechService(
                     // WS4 — phoneme-level 결과 + recognizedText + notice를 jsonb로 통째 보관.
                     // 새 필드 중 하나라도 들어왔으면 Map을 만들어 컬럼에 저장한다.
                     feedbackJson = buildFeedbackJson(request),
+                    // Track 2 (2026-05-19) — surface_policy A/B 버킷 라벨.
+                    // speech-worker가 SpeechResponse.abBucket으로 내려준 값을
+                    // ai-service가 그대로 echo back. null = legacy / pre-rollout.
+                    abBucket = request.abBucket,
                 )
 
                 request.feedback.forEach { item ->
@@ -139,6 +143,10 @@ class SpeechService(
         practice.feedbackJson = buildFeedbackJsonFromRetry(request)
         practice.attemptCount += 1
         practice.lastAttemptedAt = LocalDateTime.now()
+        // Track 2 — retry는 동일 사용자라도 새 split 결과를 받을 수 있으므로
+        // (예: A/B 활성-비활성 토글) 마지막 시도 기준으로 덮어쓴다. null이 들어오면
+        // (legacy client) 그대로 null로 두어 분석 시 제외되도록 한다.
+        practice.abBucket = request.abBucket
 
         practice.feedbacks.clear()
         request.feedback.forEach { item ->

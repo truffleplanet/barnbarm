@@ -173,6 +173,30 @@ class Settings(BaseSettings):
     # wav2vec2-large with 20 ms stride = 50 Hz; override for other base models.
     gop_frame_rate_hz: float = Field(default=50.0, alias="GOP_FRAME_RATE_HZ")
 
+    # ---- A/B split infrastructure (Track 2, 2026-05-19) ----
+    # When ``surface_policy_ab_enabled=true`` the pipeline ignores the static
+    # ``surface_policy`` setting for each request and instead picks
+    # ``surface_policy_ab_mode_a`` or ``surface_policy_ab_mode_b`` based on a
+    # deterministic hash of the request's ``jobId`` (50/50 split). The bucket
+    # label is echoed back on the response (``abBucket``), emitted on the
+    # ``bareun_worker_utterances_total{ab_bucket}`` metric, and propagated all
+    # the way to ``UserPractice.ab_bucket`` so downstream analysis
+    # (``BE/speech-worker/scripts/ab_report.py``) can compute bucket-level
+    # reward (bookmark/utterance) ratios.
+    #
+    # Default off (``ab_bucket="off"`` everywhere) so the existing static
+    # ``surface_policy`` path is untouched. See
+    # ``AI/docs/surface-policy-ab-infra.md`` for the split policy.
+    surface_policy_ab_enabled: bool = Field(
+        default=False, alias="SURFACE_POLICY_AB_ENABLED"
+    )
+    surface_policy_ab_mode_a: Literal["l1_only", "l1_plus_process", "all"] = Field(
+        default="all", alias="SURFACE_POLICY_AB_MODE_A"
+    )
+    surface_policy_ab_mode_b: Literal["l1_only", "l1_plus_process", "all"] = Field(
+        default="l1_plus_process", alias="SURFACE_POLICY_AB_MODE_B"
+    )
+
 
 @lru_cache
 def get_settings() -> Settings:

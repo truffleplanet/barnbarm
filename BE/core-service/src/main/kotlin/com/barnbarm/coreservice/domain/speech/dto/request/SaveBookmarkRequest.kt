@@ -16,6 +16,12 @@ data class SaveBookmarkRequest(
     val phonemeResults: List<PhonemeResultItem>? = null,
     val recognizedText: String? = null,
     val notice: NoticeItem? = null,
+    /**
+     * Track 2 — speech-worker A/B bucket label echoed by FE/ai-service so
+     * core-service can persist it on UserPractice.ab_bucket. Values: "A" /
+     * "B" / "off". null for legacy clients or pre-rollout requests.
+     */
+    val abBucket: String? = null,
 )
 
 data class FeedbackItem(

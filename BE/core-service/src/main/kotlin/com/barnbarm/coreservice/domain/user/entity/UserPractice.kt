@@ -70,6 +70,17 @@ class UserPractice(
     var lastAttemptedAt: LocalDateTime? = null,
     // ─────────────────────────────────────────────────────────────────────────
 
+    /**
+     * Track 2 — surface_policy A/B split bucket the originating utterance was
+     * assigned to. Values: `"A"` / `"B"` when SURFACE_POLICY_AB_ENABLED=true
+     * on speech-worker, `"off"` when disabled. `null` for rows written before
+     * V8 / by clients that don't echo the field. Used by
+     * BE/speech-worker/scripts/ab_report.py to compute the bookmark/utterance
+     * reward ratio per bucket.
+     */
+    @Column(name = "ab_bucket", length = 8)
+    var abBucket: String? = null,
+
     @OneToMany(mappedBy = "practice", cascade = [CascadeType.ALL], orphanRemoval = true)
     val feedbacks: MutableList<UserPracticeFeedback> = mutableListOf(),
 ) : BaseEntity()
