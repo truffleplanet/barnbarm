@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Final
 
 from bareun_common.taxonomy import (
+    ConfidenceBand,
     ErrorDomain,
     ErrorForm,
     L1Signature,
@@ -315,6 +316,45 @@ GENERIC_MESSAGES: Final[dict[tuple[ErrorDomain, ErrorForm], str]] = {
 }
 
 
+# ---------- Track-W: low-confidence (foreignness signal) messages ----------
+#
+# When an equal-op canonical phoneme has a notably low ASR posterior, the
+# learner produced something close enough to canonical that no substitution
+# fired, but the model is "less sure" the realization sounded fully native.
+# Track-U's analysis (AI/docs/demo-flow-validation-2026-05-19.md) showed this
+# pattern is a robust foreign-accent signal: B-class native gap ~0.43,
+# C-class ~0.54. K-SAMPA can't pin a specific foreign articulation, so we
+# stay deliberately gentle — guide the learner to compare with the reference
+# rather than naming a wrong sound.
+#
+# Wording principles (per user policy 2026-05-19):
+#   - No internal jargon ("K-SAMPA", "posterior") — learners hear nothing
+#     useful in numbers, only in actions.
+#   - No negative labels ("foreign-sounding", "외국인스럽다") — the goal is
+#     to keep the learner trying, not to flag them as Other.
+#   - Constructive: every message names a concrete next action (listen
+#     again, repeat, focus on a specific syllable).
+#   - LOW band invites comparison; VERY_LOW band invites a fresh attempt.
+
+# Default copy when no L1 signature attached. {syllable} is the input
+# character at the diagnosed position.
+LOW_CONFIDENCE_MESSAGES: Final[dict[ConfidenceBand, str]] = {
+    ConfidenceBand.LOW:
+        "{syllable}의 발음이 표준 발음과 살짝 다르게 들렸어요. "
+        "가이드 발음을 한 번 더 들어 보고 입 모양을 따라 해 보세요.",
+    ConfidenceBand.VERY_LOW:
+        "{syllable}의 발음이 표준 발음과 다르게 들렸어요. "
+        "가이드 발음을 천천히 들어 본 다음 다시 한번 발음해 보세요.",
+}
+
+
+# Optional L1-aware overlay for LOW_CONFIDENCE_ARTICULATION — when an L1 is
+# known we can keep the same wording but add a gentle "이 자리는 한국어 화자
+# 발음과 입 모양이 살짝 달라요" framing. Empty for now; can be filled per L1
+# without breaking the default path.
+LOW_CONFIDENCE_L1_MESSAGES: Final[dict[tuple[str, ConfidenceBand], str]] = {}
+
+
 # ---------- Drill banks ----------
 
 # Short word lists per signature/process. Kept small + concrete; the UI
@@ -467,6 +507,8 @@ __all__ = [
     "GENERIC_MESSAGES",
     "KSAMPA_TO_JAMO",
     "L1_MESSAGES",
+    "LOW_CONFIDENCE_L1_MESSAGES",
+    "LOW_CONFIDENCE_MESSAGES",
     "PAIR_DRILL_BANK",
     "PROCESS_MESSAGES",
     "render_phoneme",

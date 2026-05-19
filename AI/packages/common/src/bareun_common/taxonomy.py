@@ -138,6 +138,42 @@ class ErrorDomain(StrEnum):
     SUPRASEGMENTAL_SYLLABLE_STRUCTURE = "SUPRASEGMENTAL_SYLLABLE_STRUCTURE"
     PHONOLOGICAL_RULE_NONAPPLICATION = "PHONOLOGICAL_RULE_NONAPPLICATION"
     PHONOLOGICAL_RULE_OVERAPPLICATION = "PHONOLOGICAL_RULE_OVERAPPLICATION"
+    # Track-W (2026-05-19): canonical phoneme was matched (alignment op=equal)
+    # but the ASR posterior at that position is much lower than the native
+    # baseline — the model is "less sure" about the realization. Trigger for
+    # the foreignness signal layer (see AI/docs/foreignness-signal-2026-05-19.md).
+    # K-SAMPA can't pin a specific foreign articulation, so we surface this
+    # as a soft "less clear here" hint rather than a categorical substitution.
+    LOW_CONFIDENCE_ARTICULATION = "LOW_CONFIDENCE_ARTICULATION"
+
+
+# ---------- Track-W: ASR confidence band ----------
+
+
+class ConfidenceBand(StrEnum):
+    """Discretized ASR posterior at a canonical phoneme position.
+
+    Bands are derived from Track-U's demo-flow validation
+    (``AI/docs/demo-flow-validation-2026-05-19.md``) where the native vs L2
+    posterior distribution was profiled across 90 utterances / 3273 aligned
+    positions. The cutoffs (0.95 / 0.7 / 0.5) match the boundaries Track-U
+    used to bucket B-class (subtle articulation) and C-class (foreign-only
+    signal) cases.
+
+    Semantic mapping (for downstream consumers, *not* shown to the learner):
+
+    | Band         | Posterior range | Track-U interpretation |
+    |--------------|-----------------|------------------------|
+    | ``HIGH``     | ``>= 0.95``     | Clean realization. Native % posterior ≈ 0.989 mean. |
+    | ``MEDIUM``   | ``0.7 – 0.95``  | Mildly imprecise. Native cohort spends ≈ 1.4% of positions below 0.7. |
+    | ``LOW``      | ``0.5 – 0.7``   | Subtle articulation (B-class). L2 native gap ≈ +0.43. |
+    | ``VERY_LOW`` | ``< 0.5``       | Foreign-only signal (C-class). Both realized and canon posteriors low; native gap ≈ +0.54. |
+    """
+
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    VERY_LOW = "VERY_LOW"
 
 
 class ConsonantSubdomain(StrEnum):

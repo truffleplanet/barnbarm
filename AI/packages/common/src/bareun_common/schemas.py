@@ -9,6 +9,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from bareun_common.taxonomy import (
+    ConfidenceBand,
     ConsonantSubdomain,
     ErrorDomain,
     ErrorForm,
@@ -195,12 +196,21 @@ class FeedbackMessage(BaseModel):
     # Canonical syllable index (0-based) — used by ai-service to map LLM
     # outputs back to the originating word/syllable.
     syllable_index: int | None = None
+    # Track-W (2026-05-19): coarse confidence band mirrored from the
+    # diagnosis tags so downstream consumers can render a "less clear here"
+    # hint without re-deriving the cutoff. None when no posterior was
+    # available at diagnosis time.
+    confidence_band: ConfidenceBand | None = None
 
 
 class HighlightSpan(BaseModel):
     char_start: int
     char_end: int
-    kind: str  # "mispronounced" | "missing" | "rule_applied"
+    # "mispronounced" | "missing" | "rule_applied" | "low_confidence"
+    # Track-W (2026-05-19) added "low_confidence" — a softer hint than
+    # mispronounced/missing, for canonical-matched positions where the ASR
+    # posterior is in the LOW/VERY_LOW band but no categorical error fired.
+    kind: str
 
 
 class DrillPair(BaseModel):
@@ -261,3 +271,9 @@ class DiagnosisTags(BaseModel):
     insertion_kind: InsertionKind | None = None
     consonant_subdomain: ConsonantSubdomain | None = None
     vowel_subdomain: VowelSubdomain | None = None
+
+    # Track-W (2026-05-19): coarse ASR confidence at the canonical phoneme
+    # position. Populated for every DiagnosedError so the LLM augmentation
+    # path and FE can branch on band without re-reading the raw posterior.
+    # ``None`` only when no realized posterior was supplied (legacy callers).
+    confidence_band: ConfidenceBand | None = None

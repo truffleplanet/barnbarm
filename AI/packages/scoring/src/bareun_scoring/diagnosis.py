@@ -51,6 +51,7 @@ from bareun_common.schemas import (
     ScoringResult,
 )
 from bareun_common.taxonomy import (
+    ConfidenceBand,
     ConsonantSubdomain,
     ErrorDomain,
     ErrorForm,
@@ -176,6 +177,72 @@ HIGH_ERROR_RATE_TOP_N: int = int(_env_float("BAREUN_HIGH_ERROR_RATE_TOP_N", 5))
 DEFAULT_DISTORTION_SCORE: float = -1.5
 
 
+# --- Track-W: confidence-band thresholds --------------------------------------
+#
+# Discretizes ASR posterior into HIGH / MEDIUM / LOW / VERY_LOW. Cutoffs come
+# from Track-U's demo-flow validation (AI/docs/demo-flow-validation-2026-05-19.md),
+# where native vs L2 posterior distributions were profiled:
+#   - Native posterior mean 0.989; % positions below 0.7 ≈ 1.4%; below 0.5 ≈ 0%.
+#   - L2 posterior mean ~0.967; % positions below 0.7 ≈ 4.2% (≈ 3× native);
+#     below 0.5 ranges 0.2–0.9% across VI/ZH/JA.
+#   - B-class focal cases (subtle articulation) sit in 0.50–0.70.
+#   - C-class focal cases (foreign-only signal) sit below 0.50, with the
+#     canonical-token posterior also depressed to ~0.23 (model undecided).
+#
+# Boundary semantics (inclusive lower, exclusive upper):
+#   HIGH:     [HIGH_POST,        1.00]
+#   MEDIUM:   [LOW_POST,         HIGH_POST)
+#   LOW:      [VERY_LOW_POST,    LOW_POST)
+#   VERY_LOW: [0.00,             VERY_LOW_POST)
+#
+# Override via env if calibration data shifts. Keep these aligned with the
+# corresponding demo-eval constants in scripts/eval_demo_flow.py.
+DEFAULT_CONFIDENCE_HIGH_POST: float = _env_float("BAREUN_CONFIDENCE_HIGH_POST", 0.95)
+DEFAULT_CONFIDENCE_LOW_POST: float = _env_float("BAREUN_CONFIDENCE_LOW_POST", 0.70)
+DEFAULT_CONFIDENCE_VERY_LOW_POST: float = _env_float(
+    "BAREUN_CONFIDENCE_VERY_LOW_POST", 0.50
+)
+
+
+def classify_confidence_band(
+    posterior: float | None,
+    *,
+    high: float = DEFAULT_CONFIDENCE_HIGH_POST,
+    low: float = DEFAULT_CONFIDENCE_LOW_POST,
+    very_low: float = DEFAULT_CONFIDENCE_VERY_LOW_POST,
+) -> ConfidenceBand | None:
+    """Map a realized ASR posterior to a coarse confidence band.
+
+    Returns ``None`` when ``posterior`` itself is ``None`` (legacy callers
+    that don't pass posteriors). Otherwise produces one of the four
+    :class:`ConfidenceBand` members per the Track-W cutoffs.
+    """
+    if posterior is None:
+        return None
+    if posterior >= high:
+        return ConfidenceBand.HIGH
+    if posterior >= low:
+        return ConfidenceBand.MEDIUM
+    if posterior >= very_low:
+        return ConfidenceBand.LOW
+    return ConfidenceBand.VERY_LOW
+
+
+# Spam-protection cap for surfaced LOW_CONFIDENCE_ARTICULATION signals.
+# A heavily-foreign utterance can produce many low-posterior positions; we
+# don't want the learner buried in soft "less clear" hints. Cap defaults
+# follow the Track-U cohort observation: median L2 utterance has ≤3
+# positions below 0.7 and ≤1 below 0.5 — values above these caps almost
+# certainly indicate a global mismatch better surfaced as a single message.
+# Set BAREUN_MAX_LOW_CONFIDENCE_PER_UTT=0 to disable LOW_CONFIDENCE surfacing.
+DEFAULT_MAX_LOW_CONFIDENCE_PER_UTT: int = int(
+    _env_float("BAREUN_MAX_LOW_CONFIDENCE_PER_UTT", 3)
+)
+DEFAULT_MAX_VERY_LOW_CONFIDENCE_PER_UTT: int = int(
+    _env_float("BAREUN_MAX_VERY_LOW_CONFIDENCE_PER_UTT", 3)
+)
+
+
 @dataclass(frozen=True)
 class DiagnosedError:
     """Tags for a single error op, plus enough context to render feedback."""
@@ -245,6 +312,11 @@ def diagnose_utterance(
     phoneme_alignment: list | None = None,
     frame_rate_hz: float = 50.0,
     phoneme_threshold_lookup: PhonemeThresholdLookup | None = None,
+    confidence_high_post: float = DEFAULT_CONFIDENCE_HIGH_POST,
+    confidence_low_post: float = DEFAULT_CONFIDENCE_LOW_POST,
+    confidence_very_low_post: float = DEFAULT_CONFIDENCE_VERY_LOW_POST,
+    max_low_confidence_per_utt: int = DEFAULT_MAX_LOW_CONFIDENCE_PER_UTT,
+    max_very_low_confidence_per_utt: int = DEFAULT_MAX_VERY_LOW_CONFIDENCE_PER_UTT,
 ) -> UtteranceDiagnosis:
     """Run the full Part II-A/II-B tagging pipeline on a single utterance.
 
@@ -325,6 +397,18 @@ def diagnose_utterance(
         so backward compatibility is preserved.  Auto-loaded when the
         ``BAREUN_GOP_PHONEME_AWARE`` env flag is set and this argument
         is ``None`` — see :mod:`bareun_scoring.phoneme_thresholds`.
+    confidence_high_post, confidence_low_post, confidence_very_low_post:
+        Track-W cutoffs (AI/docs/foreignness-signal-2026-05-19.md). Map a
+        realized posterior at each canonical position to one of HIGH /
+        MEDIUM / LOW / VERY_LOW :class:`ConfidenceBand`. Defaults track
+        Track-U's native vs L2 distribution (0.95 / 0.70 / 0.50).
+    max_low_confidence_per_utt, max_very_low_confidence_per_utt:
+        Caps on how many ``LOW_CONFIDENCE_ARTICULATION`` errors may surface
+        from ``op == "equal"`` positions in a single utterance. Spam-protection
+        — a heavily-foreign utterance can otherwise produce many soft hints
+        that drown out the substitution / process feedback. The most extreme
+        (lowest-posterior) positions within each band are kept. Set either
+        cap to ``0`` to disable LOW_CONFIDENCE surfacing for that band.
 
     Returns
     -------
@@ -500,6 +584,11 @@ def diagnose_utterance(
         span_by_canon = {i: s for i, s in enumerate(forced_align_spans)}
 
     errors: list[DiagnosedError] = []
+    # Track-W: candidates for LOW_CONFIDENCE_ARTICULATION on equal-op
+    # positions. Collected here, then capped + surfaced at the end so the
+    # most extreme (lowest-posterior) positions per band are kept and the
+    # learner isn't drowned in soft hints. Tuple = (posterior, DiagnosedError).
+    low_confidence_candidates: list[tuple[float, DiagnosedError]] = []
     for ai, op in enumerate(ops):
         if op.op == "equal":
             # DISTORTION path (a): greedy decode agreed with canonical but
@@ -517,15 +606,90 @@ def diagnose_utterance(
                         if op.canon_idx < len(syllable_position_of)
                         else None
                     )
+                    eq_post = (
+                        realized_posteriors[op.real_idx]
+                        if (
+                            realized_posteriors is not None
+                            and op.real_idx is not None
+                            and op.real_idx < len(realized_posteriors)
+                        )
+                        else None
+                    )
+                    eq_band = classify_confidence_band(
+                        eq_post,
+                        high=confidence_high_post,
+                        low=confidence_low_post,
+                        very_low=confidence_very_low_post,
+                    )
+                    dist_tags = _diagnose_distortion(op.canon)
+                    if eq_band is not None:
+                        dist_tags = dist_tags.model_copy(
+                            update={"confidence_band": eq_band}
+                        )
                     errors.append(
                         DiagnosedError(
                             op=op,
-                            tags=_diagnose_distortion(op.canon),
+                            tags=dist_tags,
                             canonical_syllable_index=syl,
                             canonical_syllable_position=pos,
+                            asr_posterior=eq_post,
                             forced_align_score=span.score,
                         )
                     )
+                    continue
+
+            # Track-W LOW_CONFIDENCE_ARTICULATION path: canonical was matched
+            # but the ASR posterior at this position is in the LOW or
+            # VERY_LOW band. Collect as candidate; cap applied below.
+            eq_post = (
+                realized_posteriors[op.real_idx]
+                if (
+                    realized_posteriors is not None
+                    and op.real_idx is not None
+                    and op.real_idx < len(realized_posteriors)
+                )
+                else None
+            )
+            eq_band = classify_confidence_band(
+                eq_post,
+                high=confidence_high_post,
+                low=confidence_low_post,
+                very_low=confidence_very_low_post,
+            )
+            if (
+                eq_band in (ConfidenceBand.LOW, ConfidenceBand.VERY_LOW)
+                and eq_post is not None
+            ):
+                syl_lc = (
+                    syllable_index_of[op.canon_idx]
+                    if op.canon_idx is not None
+                    and op.canon_idx < len(syllable_index_of)
+                    else None
+                )
+                pos_lc: SyllablePosition | None = (
+                    syllable_position_of[op.canon_idx]
+                    if op.canon_idx is not None
+                    and op.canon_idx < len(syllable_position_of)
+                    else None
+                )
+                # Canonical posterior on equal ops equals the realized
+                # posterior (same token) when GOP wasn't run; the GOP gate
+                # only fires on substitutions, so we can't compute a
+                # native-gap proxy here. Leave canonical_posterior=None.
+                low_confidence_candidates.append(
+                    (
+                        eq_post,
+                        DiagnosedError(
+                            op=op,
+                            tags=_diagnose_low_confidence(eq_band),
+                            canonical_syllable_index=syl_lc,
+                            canonical_syllable_position=pos_lc,
+                            asr_posterior=eq_post,
+                            canonical_posterior=None,
+                            forced_align_score=None,
+                        ),
+                    )
+                )
             continue
 
         # ASR confidence at this op's realized side (None for deletions).
@@ -558,6 +722,14 @@ def diagnose_utterance(
         # counterpart at the same frame; deletion has no emission frame).
         gop = gop_by_align_idx.get(ai)
         canon_post: float | None = None
+        # Track-W: classify the realized posterior into a band so it can
+        # be propagated onto every DiagnosedError. None for deletions.
+        op_band = classify_confidence_band(
+            asr_post,
+            high=confidence_high_post,
+            low=confidence_low_post,
+            very_low=confidence_very_low_post,
+        )
         if gop is not None:
             canon_post = gop.canonical_posterior
             if op.op == "substitute" and gop.ratio >= _gop_threshold_for(op.canon):
@@ -577,10 +749,15 @@ def diagnose_utterance(
                             if op.canon_idx < len(syllable_position_of)
                             else None
                         )
+                        dist_tags_gop = _diagnose_distortion(op.canon)
+                        if op_band is not None:
+                            dist_tags_gop = dist_tags_gop.model_copy(
+                                update={"confidence_band": op_band}
+                            )
                         errors.append(
                             DiagnosedError(
                                 op=op,
-                                tags=_diagnose_distortion(op.canon),
+                                tags=dist_tags_gop,
                                 canonical_syllable_index=syl,
                                 canonical_syllable_position=pos_gop,
                                 asr_posterior=asr_post,
@@ -601,6 +778,8 @@ def diagnose_utterance(
             else None
         )
         tags = _diagnose_op(op, phoneme_to_process, pos)
+        if op_band is not None:
+            tags = tags.model_copy(update={"confidence_band": op_band})
         fa_score: float | None = None
         if op.canon_idx is not None and op.canon_idx in span_by_canon:
             fa_score = span_by_canon[op.canon_idx].score
@@ -725,6 +904,46 @@ def diagnose_utterance(
         if (op.canon_idx, op.real_idx, op.op) in kept_keys
     ]
 
+    # Track-W: merge LOW_CONFIDENCE_ARTICULATION candidates with caps.
+    # Done after the high-error-rate guard so a heavily-mismatched utt
+    # that's already truncated isn't padded with extra soft hints. The
+    # most extreme (lowest-posterior) positions per band are kept so the
+    # learner sees the strongest signals first. Substitution / process /
+    # generic errors keep priority — low-confidence complements them.
+    if low_confidence_candidates:
+        very_low_cands = [
+            (p, e)
+            for (p, e) in low_confidence_candidates
+            if e.tags.confidence_band == ConfidenceBand.VERY_LOW
+        ]
+        low_cands = [
+            (p, e)
+            for (p, e) in low_confidence_candidates
+            if e.tags.confidence_band == ConfidenceBand.LOW
+        ]
+        very_low_kept = sorted(very_low_cands, key=lambda pe: pe[0])[
+            : max(0, max_very_low_confidence_per_utt)
+        ]
+        low_kept = sorted(low_cands, key=lambda pe: pe[0])[
+            : max(0, max_low_confidence_per_utt)
+        ]
+        kept_ids = {id(e) for _, e in (very_low_kept + low_kept)}
+        ordered_lc = [
+            e for (_, e) in low_confidence_candidates if id(e) in kept_ids
+        ]
+        if ordered_lc:
+            errors = errors + ordered_lc
+        logger.debug(
+            "scoring.diagnose low_confidence",
+            extra={
+                "candidates": len(low_confidence_candidates),
+                "very_low_kept": len(very_low_kept),
+                "low_kept": len(low_kept),
+                "max_low_confidence_per_utt": max_low_confidence_per_utt,
+                "max_very_low_confidence_per_utt": max_very_low_confidence_per_utt,
+            },
+        )
+
     logger.info(
         "scoring.diagnose done",
         extra={
@@ -821,6 +1040,36 @@ def _diagnose_distortion(phoneme: str | None) -> DiagnosisTags:
         insertion_kind=None,
         consonant_subdomain=None,
         vowel_subdomain=None,
+    )
+
+
+def _diagnose_low_confidence(band: ConfidenceBand) -> DiagnosisTags:
+    """Track-W: tags for a LOW_CONFIDENCE_ARTICULATION signal.
+
+    The canonical phoneme matched (alignment op was ``equal``) but the ASR
+    posterior at that position is in the LOW or VERY_LOW band — the model
+    isn't confident the realization was native-like. K-SAMPA can't pin the
+    foreign articulation to a specific token, so we surface the position
+    with a soft "less clear here" framing rather than a categorical
+    substitution. See ``AI/docs/foreignness-signal-2026-05-19.md``.
+
+    ``error_form`` is intentionally left ``None`` — there's no
+    substitution / omission / insertion / distortion edit to describe.
+    Downstream consumers branch on
+    ``error_domain == LOW_CONFIDENCE_ARTICULATION``.
+    """
+    return DiagnosisTags(
+        utterance_type=UtteranceType.VALID_ATTEMPT,
+        reading_performance=None,
+        phonological_process=None,
+        error_form=None,
+        error_domain=ErrorDomain.LOW_CONFIDENCE_ARTICULATION,
+        l1_signature=None,
+        omission_position=None,
+        insertion_kind=None,
+        consonant_subdomain=None,
+        vowel_subdomain=None,
+        confidence_band=band,
     )
 
 
@@ -1103,9 +1352,15 @@ _ = (NASALS, VOWELS, CONSONANTS)
 
 
 __all__ = [
+    "DEFAULT_CONFIDENCE_HIGH_POST",
+    "DEFAULT_CONFIDENCE_LOW_POST",
+    "DEFAULT_CONFIDENCE_VERY_LOW_POST",
     "DEFAULT_DISTORTION_SCORE",
+    "DEFAULT_MAX_LOW_CONFIDENCE_PER_UTT",
+    "DEFAULT_MAX_VERY_LOW_CONFIDENCE_PER_UTT",
     "DiagnosedError",
     "UtteranceDiagnosis",
+    "classify_confidence_band",
     "diagnose_utterance",
     "to_scoring_result",
 ]
@@ -1208,6 +1463,18 @@ def to_scoring_result(diagnosis: UtteranceDiagnosis) -> ScoringResult:
             # No DiagnosedError; we don't have a forced-align score plumbed
             # through here, so fall back to 1.0 to signal "no objection".
             score = 1.0
+        elif err.tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION:
+            # Track-W: equal op flagged as low-confidence. From the wire-shape
+            # perspective the learner did *not* produce a categorical error
+            # (no substitution / omission / insertion / distortion edit), so
+            # gop_scores stays "correct" and ``score`` reflects the actual
+            # posterior so FE can render a softer band visually.
+            label = _GOP_LABEL_CORRECT
+            score = (
+                max(0.0, min(1.0, err.asr_posterior))
+                if err.asr_posterior is not None
+                else 0.0
+            )
         else:
             form = err.tags.error_form
             label = _ERR_FORM_TO_GOP_LABEL.get(form, _GOP_LABEL_MISPRONOUNCED) if form else _GOP_LABEL_MISPRONOUNCED

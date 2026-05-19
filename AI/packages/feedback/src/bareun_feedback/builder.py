@@ -30,6 +30,7 @@ from bareun_common.schemas import (
     HighlightSpan,
 )
 from bareun_common.taxonomy import (
+    ConfidenceBand,
     ErrorDomain,
     ErrorForm,
     L1Signature,
@@ -41,6 +42,8 @@ from bareun_feedback.templates import (
     DRILL_BANK,
     GENERIC_MESSAGES,
     L1_MESSAGES,
+    LOW_CONFIDENCE_L1_MESSAGES,
+    LOW_CONFIDENCE_MESSAGES,
     PROCESS_MESSAGES,
     render_phoneme,
 )
@@ -58,6 +61,7 @@ def build_feedback(
     errors: list[DiagnosedError],
     input_text: str,
     surface_policy: SurfacePolicy = "all",
+    l1: str | None = None,
 ) -> FeedbackResult:
     """Render messages, highlights, and drills for one utterance.
 
@@ -101,28 +105,54 @@ def build_feedback(
     messages: list[FeedbackMessage] = []
     highlights: list[HighlightSpan] = []
     drills: list[DrillPair] = []
+    # Track-W: LOW_CONFIDENCE_ARTICULATION messages are appended *after*
+    # the categorical errors so the learner sees the actionable items
+    # first. We accumulate them separately and merge at the end.
+    low_conf_messages: list[FeedbackMessage] = []
+    low_conf_highlights: list[HighlightSpan] = []
 
     seen_drill_keys: set[L1Signature | PhonologicalProcess] = set()
 
     # per-error loop is the hot path — keep DEBUG-and-up out, emit summary
     # below at the function exit (utterance-unit).
     l1_matched_count = 0
+    low_confidence_count = 0
     for err in errors:
         if err.tags.l1_signature is not None:
             l1_matched_count += 1
         if not _should_surface(err, surface_policy):
             continue
-        msg = _render_message(err, input_text)
+
+        is_low_conf = (
+            err.tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION
+        )
+        msg = _render_message(err, input_text, l1=l1)
+        hl = _render_highlight(err, input_text)
+        if is_low_conf:
+            low_confidence_count += 1
+            if msg is not None:
+                low_conf_messages.append(msg)
+            if hl is not None:
+                low_conf_highlights.append(hl)
+            # No drill for LOW_CONFIDENCE — there's no specific phoneme
+            # pair to drill against; the learner is invited to compare
+            # with the reference instead.
+            continue
+
         if msg is not None:
             messages.append(msg)
 
-        hl = _render_highlight(err, input_text)
         if hl is not None:
             highlights.append(hl)
 
         drill = _render_drill(err, seen_drill_keys)
         if drill is not None:
             drills.append(drill)
+
+    # Append low-confidence signals after categorical errors so the
+    # learner's eye lands on the actionable items first.
+    messages.extend(low_conf_messages)
+    highlights.extend(low_conf_highlights)
 
     logger.info(
         "feedback.build done",
@@ -132,6 +162,7 @@ def build_feedback(
             "highlight_count": len(highlights),
             "drill_count": len(drills),
             "l1_matched_count": l1_matched_count,
+            "low_confidence_count": low_confidence_count,
             "surface_policy": surface_policy,
         },
     )
@@ -142,7 +173,17 @@ def build_feedback(
 
 
 def _should_surface(err: DiagnosedError, policy: SurfacePolicy) -> bool:
-    """Surface gate keyed off the diagnosis tag set."""
+    """Surface gate keyed off the diagnosis tag set.
+
+    LOW_CONFIDENCE_ARTICULATION is a Track-W signal that should always
+    surface under the default ``"all"`` policy — it complements
+    substitution / process / generic feedback rather than competing with
+    it. Under the conservative ``"l1_only"`` / ``"l1_plus_process"``
+    policies it stays hidden because it isn't an L1- or process-keyed
+    diagnosis.
+    """
+    if err.tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION:
+        return policy == "all"
     if policy == "all":
         return True
     if err.tags.l1_signature is not None:
@@ -153,17 +194,19 @@ def _should_surface(err: DiagnosedError, policy: SurfacePolicy) -> bool:
 
 
 
-def _render_message(err: DiagnosedError, input_text: str) -> FeedbackMessage | None:
+def _render_message(
+    err: DiagnosedError, input_text: str, *, l1: str | None = None
+) -> FeedbackMessage | None:
     """Pick the highest-priority template that fits and fill its slots.
 
     The returned FeedbackMessage carries the full diagnosis context
     (error_form / error_domain / l1_signature / phonological_process /
-    canonical / realized / posterior / syllable_index) so downstream
-    consumers — most notably the LLM augmentation path in
+    canonical / realized / posterior / syllable_index / confidence_band)
+    so downstream consumers — most notably the LLM augmentation path in
     BE/ai-service — can branch on classification without re-running
     diagnosis.
     """
-    template = _pick_template(err.tags)
+    template = _pick_template(err.tags, l1=l1)
     if template is None:
         return None
 
@@ -184,12 +227,26 @@ def _render_message(err: DiagnosedError, input_text: str) -> FeedbackMessage | N
         realized=err.op.realized,
         posterior=err.asr_posterior,
         syllable_index=err.canonical_syllable_index,
+        confidence_band=err.tags.confidence_band,
     )
 
 
-def _pick_template(tags) -> str | None:
+def _pick_template(tags, *, l1: str | None = None) -> str | None:
+    # Track-W: when an L1 matcher *did* attach to a LOW_CONFIDENCE_ARTICULATION
+    # diagnosis we still prefer the L1-keyed wording since it's actionable
+    # (e.g. "your L1 lacks this sibilant — practise X"). Falls through to
+    # the soft band-keyed copy otherwise.
     if tags.l1_signature is not None and tags.l1_signature in L1_MESSAGES:
         return L1_MESSAGES[tags.l1_signature]
+    if tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION:
+        band = tags.confidence_band
+        if band is None:
+            return None
+        if l1 is not None:
+            override = LOW_CONFIDENCE_L1_MESSAGES.get((l1, band))
+            if override is not None:
+                return override
+        return LOW_CONFIDENCE_MESSAGES.get(band)
     if tags.phonological_process is not None and tags.phonological_process in PROCESS_MESSAGES:
         return PROCESS_MESSAGES[tags.phonological_process]
     if tags.error_domain is not None and tags.error_form is not None:
@@ -198,7 +255,15 @@ def _pick_template(tags) -> str | None:
 
 
 def _severity_for(err: DiagnosedError) -> str:
-    """Map confidence/category onto the FeedbackMessage severity field."""
+    """Map confidence/category onto the FeedbackMessage severity field.
+
+    Track-W LOW_CONFIDENCE_ARTICULATION is always ``"info"`` — it's a soft
+    hint, not a categorical "you made an error" verdict. We keep the
+    learner's confidence intact and let the UI decide whether to surface
+    it less prominently than warn-level substitution feedback.
+    """
+    if err.tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION:
+        return "info"
     if err.tags.error_form == ErrorForm.OMISSION:
         # Missing coda etc. — the learner *didn't* produce something we
         # can argue about; lean toward "warn" so the UI prompts a retry.
@@ -241,6 +306,12 @@ def _highlight_kind_for(err: DiagnosedError) -> str:
         ErrorDomain.PHONOLOGICAL_RULE_OVERAPPLICATION,
     ):
         return "rule_applied"
+    if err.tags.error_domain == ErrorDomain.LOW_CONFIDENCE_ARTICULATION:
+        # Soft hint — UI should render this with a less aggressive
+        # treatment than ``mispronounced``. New string value kept narrow
+        # so FE can match on it explicitly (existing
+        # mispronounced/missing/rule_applied highlights are unaffected).
+        return "low_confidence"
     return "mispronounced"
 
 
