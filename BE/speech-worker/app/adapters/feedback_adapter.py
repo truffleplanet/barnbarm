@@ -38,12 +38,15 @@ WS1 changes (P0 user-visible):
 from __future__ import annotations
 
 import logging
+import os
 
 from bareun_common.schemas import FeedbackResult, G2PResult
 from bareun_scoring.diagnosis import DiagnosedError
 
 from app.adapters.labels import (
     AUDIO_OFF_SCRIPT_CONTENT,
+    FALSE_POSITIVE_EDIT_RATE_FLOOR,
+    FALSE_POSITIVE_LENGTH_RATIO_FLOOR,
     OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD,
     OFF_SCRIPT_LENGTH_RATIO_MIN,
     READING_PERF_DEFAULT_CONTENT,
@@ -235,6 +238,83 @@ def _classify_skipped_notice(
                     message=AUDIO_OFF_SCRIPT_CONTENT,
                 )
 
+    return ReadingPerformanceNotice(
+        type="reading_performance",
+        message=READING_PERF_DEFAULT_CONTENT,
+    )
+
+
+def _detect_false_positive_mismatch(
+    *,
+    recognized_text: str,
+    input_text: str,
+) -> ReadingPerformanceNotice | None:
+    """Return a notice when recognized_text diverges meaningfully from
+    input_text even though the diagnoser surfaced no errors.
+
+    Guards against the ASR (wav2vec2 + beam+LM) absorbing a large user
+    mismatch into canonical and silently returning isCorrect=True for a
+    blatantly wrong reading.  Stricter than ``_classify_skipped_notice``
+    by design — uses the FALSE_POSITIVE_* floors so routine ASR noise
+    passes and only clearly suspicious utterances trigger.
+
+    Two independent signals (either fires):
+      1. char_edit_rate > FALSE_POSITIVE_EDIT_RATE_FLOOR (default 0.40)
+      2. realized_len / canonical_len < FALSE_POSITIVE_LENGTH_RATIO_FLOOR (default 0.85)
+
+    Returns:
+      * ``audio_off_script`` when the mismatch already exceeds the
+        off-script thresholds — same wire type the FE uses for the
+        "녹음 내용이 원문과 크게 달라요" red card.
+      * ``reading_performance`` for the in-between range — milder amber
+        card that still surfaces a "다시 녹음하기" CTA.
+      * ``None`` when there's no meaningful mismatch (happy path).
+
+    Disabled when ``BAREUN_FP_FLOOR_ENABLED=0`` to recover legacy behavior.
+    """
+    if os.environ.get("BAREUN_FP_FLOOR_ENABLED", "1") == "0":
+        return None
+    if not recognized_text:
+        # No ASR reconstruction — let utterance_guard own this case.
+        return None
+
+    canonical_chars = "".join(input_text.split())
+    realized_chars = "".join(recognized_text.split())
+    n_canonical = len(canonical_chars)
+    if n_canonical == 0:
+        return None
+
+    try:
+        edit_floor = float(
+            os.environ.get(
+                "BAREUN_FP_EDIT_RATE_FLOOR", FALSE_POSITIVE_EDIT_RATE_FLOOR
+            )
+        )
+        length_floor = float(
+            os.environ.get(
+                "BAREUN_FP_LENGTH_RATIO_FLOOR", FALSE_POSITIVE_LENGTH_RATIO_FLOOR
+            )
+        )
+    except ValueError:
+        # malformed env — fall back to defaults
+        edit_floor = FALSE_POSITIVE_EDIT_RATE_FLOOR
+        length_floor = FALSE_POSITIVE_LENGTH_RATIO_FLOOR
+
+    edits = _levenshtein_chars(canonical_chars, realized_chars)
+    edit_rate = edits / n_canonical
+    len_ratio = len(realized_chars) / n_canonical
+    if edit_rate <= edit_floor and len_ratio >= length_floor:
+        return None
+
+    # Strong off-script signal → red card; otherwise milder amber card.
+    if (
+        edit_rate > OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD
+        or len_ratio < OFF_SCRIPT_LENGTH_RATIO_MIN
+    ):
+        return ReadingPerformanceNotice(
+            type="audio_off_script",
+            message=AUDIO_OFF_SCRIPT_CONTENT,
+        )
     return ReadingPerformanceNotice(
         type="reading_performance",
         message=READING_PERF_DEFAULT_CONTENT,
@@ -442,6 +522,35 @@ def to_word_results(
                 phonemeResults=phoneme_results,
             )
         )
+
+    # Safety floor — ASR/LM may absorb a large mismatch and leave errors=[],
+    # flipping every word to isCorrect=True. Re-check char-level mismatch
+    # and force notice + isCorrect=False on word 0 when the recognized text
+    # diverges from the canonical beyond the false-positive floor.
+    if results and all(w.isCorrect for w in results):
+        fp_notice = _detect_false_positive_mismatch(
+            recognized_text=recognized_text,
+            input_text=input_text,
+        )
+        if fp_notice is not None:
+            logger.info(
+                "false-positive floor fired: type=%s n_words=%d",
+                fp_notice.type,
+                len(results),
+            )
+            first = results[0]
+            results[0] = first.model_copy(
+                update={
+                    "isCorrect": False,
+                    "feedback": [
+                        WordFeedback(
+                            type="발음 재시도",
+                            content=fp_notice.message,
+                        )
+                    ],
+                    "notice": fp_notice,
+                }
+            )
     return results
 
 
@@ -496,5 +605,6 @@ __all__ = [
     "to_drill_pairs",
     "SpeechResponse",
     "_classify_skipped_notice",
+    "_detect_false_positive_mismatch",
     "_levenshtein_chars",
 ]

@@ -638,3 +638,81 @@ def test_h2_recognized_text_propagation_does_not_break_skipped_path():
     assert results[0].userPronunciation == "안녕"
     # Guard feedback still surfaces.
     assert len(results[0].feedback) >= 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# False-positive safety floor — QA 2026-05-20:
+# canonical text "좋아하는 음식이 뭐예요" 에 대해 학습자가 "조까하느늠시기뭐얘요"
+# 류의 큰 mismatch 를 발화했는데 ASR (beam+LM) 가 canonical 쪽으로 흡수해
+# errors=[] 가 되어 "정확해요" 로 통과해버린 케이스.
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_false_positive_floor_fires_on_large_recognized_mismatch():
+    """canonical 과 동일한 realized 시퀀스(=errors=[]) 인데 recognized_text 가
+    크게 다른 경우 — safety floor 가 첫 word 에 notice 부착 + isCorrect=False."""
+    g2p, diag = _diagnose_with_realized(
+        "좋아하는 음식이 뭐예요",
+        # realized 가 canonical 과 동일 → errors=[] → 모든 word isCorrect=True
+        hangul_to_ksampa(to_g2p_result("좋아하는 음식이 뭐예요").pronunciation),
+    )
+    assert len(diag.errors) == 0
+    fb = build_feedback(errors=[], input_text="좋아하는 음식이 뭐예요")
+    results = to_word_results(
+        input_text="좋아하는 음식이 뭐예요",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=fb,
+        # 사용자 QA 의 학습자 발화 — canonical 과 char-edit-rate ~35%
+        recognized_text="조까하느늠시기뭐얘요",
+    )
+    assert len(results) >= 1
+    # safety floor 발동 — 첫 word 가 false 로 뒤집히고 notice 부착
+    assert results[0].isCorrect is False
+    assert results[0].notice is not None
+    assert results[0].notice.type in {"reading_performance", "audio_off_script"}
+    assert len(results[0].feedback) >= 1
+    assert results[0].feedback[0].type == "발음 재시도"
+
+
+def test_false_positive_floor_skips_when_recognized_matches_canonical():
+    """recognized_text 가 canonical 과 거의 같으면 floor 가 트리거되지 않고
+    원래의 isCorrect=True 가 유지된다 (정상 발음 false-positive 방지)."""
+    g2p, diag = _diagnose_with_realized(
+        "안녕하세요",
+        hangul_to_ksampa(to_g2p_result("안녕하세요").pronunciation),
+    )
+    assert len(diag.errors) == 0
+    fb = build_feedback(errors=[], input_text="안녕하세요")
+    results = to_word_results(
+        input_text="안녕하세요",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=fb,
+        recognized_text="안녕하세요",  # 동일 — floor 통과 안 됨
+    )
+    assert len(results) == 1
+    assert results[0].isCorrect is True
+    assert results[0].notice is None
+    assert results[0].feedback == []
+
+
+def test_false_positive_floor_disabled_by_env(monkeypatch):
+    """BAREUN_FP_FLOOR_ENABLED=0 → safety floor 비활성, legacy behavior."""
+    monkeypatch.setenv("BAREUN_FP_FLOOR_ENABLED", "0")
+    g2p, diag = _diagnose_with_realized(
+        "좋아하는 음식이 뭐예요",
+        hangul_to_ksampa(to_g2p_result("좋아하는 음식이 뭐예요").pronunciation),
+    )
+    assert len(diag.errors) == 0
+    fb = build_feedback(errors=[], input_text="좋아하는 음식이 뭐예요")
+    results = to_word_results(
+        input_text="좋아하는 음식이 뭐예요",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=fb,
+        recognized_text="조까하느늠시기뭐얘요",
+    )
+    # 비활성 시 floor 발동 없이 모든 word isCorrect=True 유지
+    assert all(w.isCorrect for w in results)
+    assert all(w.notice is None for w in results)

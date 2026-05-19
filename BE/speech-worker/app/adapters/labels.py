@@ -146,6 +146,26 @@ OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD: float = 0.70
 OFF_SCRIPT_LENGTH_RATIO_MIN: float = 0.50
 
 
+# ---------- False-positive safety floor (non-skipped path) ----------
+#
+# Catches the case where ASR (beam+LM) absorbs a large user mismatch into
+# canonical and the diagnoser returns errors=[] — wordResults all flip to
+# isCorrect=True and FE shows "정확해요" for a blatantly wrong reading.
+# When every word in the non-skipped path is marked correct, the adapter
+# re-runs the char-level diff (same metric as _classify_skipped_notice but
+# with a tighter floor) and forces a reading_performance / audio_off_script
+# notice + isCorrect=False on word 0 if the mismatch is large enough.
+#
+# Defaults are intentionally looser than the off-script thresholds so the
+# floor only fires on clearly suspicious utterances and lets routine ASR
+# noise pass.  Tunable via env:
+#   BAREUN_FP_FLOOR_ENABLED=0           -> disable (legacy behaviour)
+#   BAREUN_FP_EDIT_RATE_FLOOR=<float>   -> default 0.40
+#   BAREUN_FP_LENGTH_RATIO_FLOOR=<float> -> default 0.85
+FALSE_POSITIVE_EDIT_RATE_FLOOR: float = 0.40
+FALSE_POSITIVE_LENGTH_RATIO_FLOOR: float = 0.85
+
+
 def resolve_type_label(tags) -> str:
     """Pick the most specific user-facing type label for a DiagnosisTags.
 
