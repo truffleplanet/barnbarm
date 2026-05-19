@@ -20,7 +20,7 @@ from app.api.routes.router import api_router
 from app.common.exception_handlers import register_exception_handlers
 from app.kafka.consumer import consume_conversation_responses, consume_speech_responses
 from app.kafka.producer import stop_producer
-from app.services.whisper_service import _get_whisper_model
+from app.services.whisper_service import _get_whisper_model, ping_worker
 
 # Configure structured logging once at import time so even modules that
 # emit during boot (lifespan startup) follow the JSON contract. The
@@ -77,7 +77,16 @@ async def lifespan(_: FastAPI):
         raise RuntimeError(
             "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
         )
+    # Track K: Whisper STT 는 BE/whisper-worker (RunPod GPU Pod) 가 처리.
+    # ai-service 는 단순 HTTP 클라이언트라 in-process warmup 불필요.
+    # 대신 worker URL 이 환경에 박혀 있고 도달 가능한지 부팅 시점에 검증.
     await asyncio.to_thread(_get_whisper_model)
+    if not await ping_worker():
+        logger.warning(
+            "whisper-worker ping failed at startup — STT requests will surface "
+            "errors until the worker is reachable",
+            extra={"whisperWorkerUrl": settings.whisper_worker_url},
+        )
     speech_consumer_task = asyncio.create_task(consume_speech_responses())
     conversation_consumer_task = asyncio.create_task(consume_conversation_responses())
     try:

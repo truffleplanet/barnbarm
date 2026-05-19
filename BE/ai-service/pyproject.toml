@@ -20,7 +20,10 @@ dependencies = [
     "numpy>=2.0.0",
     "scipy>=1.13.0",
     "python-multipart>=0.0.27",
-    "faster-whisper>=1.0.0",
+    # Track K (2026-05-19): Whisper STT 를 별도 RunPod Pod 으로 분리.
+    # faster-whisper 인-프로세스 모델 → whisper-worker HTTP/WS 클라이언트.
+    "httpx>=0.27",
+    "websockets>=12.0",
 ]
 
 [dependency-groups]
