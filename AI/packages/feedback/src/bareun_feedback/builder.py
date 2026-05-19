@@ -44,6 +44,7 @@ from bareun_feedback.templates import (
     L1_MESSAGES,
     LOW_CONFIDENCE_L1_MESSAGES,
     LOW_CONFIDENCE_MESSAGES,
+    PAIR_MOTOR_MESSAGES,
     PROCESS_MESSAGES,
     render_phoneme,
 )
@@ -206,7 +207,7 @@ def _render_message(
     BE/ai-service — can branch on classification without re-running
     diagnosis.
     """
-    template = _pick_template(err.tags, l1=l1)
+    template = _pick_template(err.tags, l1=l1, op=err.op)
     if template is None:
         return None
 
@@ -231,7 +232,24 @@ def _render_message(
     )
 
 
-def _pick_template(tags, *, l1: str | None = None) -> str | None:
+def _pick_template(tags, *, l1: str | None = None, op=None) -> str | None:
+    """Select the highest-priority template for this diagnosis.
+
+    Priority (Track-Z 2026-05-19, updated):
+      1. ``L1_MESSAGES[l1_signature]`` — L1 matcher fired; most actionable.
+      2. ``LOW_CONFIDENCE_L1_MESSAGES`` / ``LOW_CONFIDENCE_MESSAGES`` —
+         Track-W foreignness-signal band copy (gentle, comparison-led).
+      3. ``PROCESS_MESSAGES[phonological_process]`` — Korean phonological
+         rule missed.
+      4. ``PAIR_MOTOR_MESSAGES[(canonical, realized)]`` — Track-Z new tier:
+         raw (canon, realized) → specific motor cue when no L1 / process
+         matched but the phoneme contrast is known.
+      5. ``GENERIC_MESSAGES[(domain, form)]`` — final fallback.
+
+    The ``op`` argument is the underlying :class:`AlignOp` carrying canon /
+    realized — needed for the new PAIR_MOTOR step. Keeping it optional so
+    legacy callers that pass tags only still get fallthroughs 1/2/3/5.
+    """
     # Track-W: when an L1 matcher *did* attach to a LOW_CONFIDENCE_ARTICULATION
     # diagnosis we still prefer the L1-keyed wording since it's actionable
     # (e.g. "your L1 lacks this sibilant — practise X"). Falls through to
@@ -249,6 +267,18 @@ def _pick_template(tags, *, l1: str | None = None) -> str | None:
         return LOW_CONFIDENCE_MESSAGES.get(band)
     if tags.phonological_process is not None and tags.phonological_process in PROCESS_MESSAGES:
         return PROCESS_MESSAGES[tags.phonological_process]
+    # Track-Z: PAIR_MOTOR_MESSAGES fallback for raw phoneme contrasts.
+    # Sits before generic Domain×Form so a concrete (canon, realized) pair
+    # gets specific motor wording (입 모양 / 혀 위치 / 호기 cue) rather than
+    # the generic "입 모양 확인" line.
+    if op is not None:
+        canon = op.canon
+        realized = op.realized
+        if canon is not None:
+            key = (canon, realized)
+            tpl = PAIR_MOTOR_MESSAGES.get(key)
+            if tpl is not None:
+                return tpl
     if tags.error_domain is not None and tags.error_form is not None:
         return GENERIC_MESSAGES.get((tags.error_domain, tags.error_form))
     return None
