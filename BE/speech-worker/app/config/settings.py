@@ -9,6 +9,7 @@ were removed when Pod-only was confirmed.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AliasChoices, Field
@@ -61,19 +62,66 @@ class Settings(BaseSettings):
     )
     # "cpu" or "cuda" or "cuda:0". Auto-detect when "auto".
     model_device: str = Field(default="auto", alias="MODEL_DEVICE")
+    # Optional path to a PhonemeNgramLM JSON snapshot for Stage 7 beam+LM decoding.
+    # None (default) → greedy-only. Set MODEL_LM_PATH to enable:
+    #   e.g. MODEL_LM_PATH=/app/models/phoneme_4gram_lm.json
+    # Pass to PhonemeRecognizer.from_checkpoint(lm_path=settings.decoder_lm_path)
+    # then use TranscribeOptions(decoder="beam+lm") on diagnosis paths.
+    decoder_lm_path: Path | None = Field(default=None, alias="MODEL_LM_PATH")
+    # Decoder mode toggle. "auto" (default) = beam+lm when LM is loaded,
+    # greedy otherwise. "greedy" forces greedy regardless of LM presence.
+    # Env: DECODER_MODE=greedy | auto
+    # Stage 7 winner: alpha=0.3, beam=16 (baked into TranscribeOptions defaults).
+    decoder_mode: Literal["greedy", "auto"] = Field(
+        default="auto", alias="DECODER_MODE"
+    )
 
     # ---- Pipeline defaults ----
-    # Feedback surface policy. WS1 promoted the default from "l1_only" to
-    # "l1_plus_process" so phonological-rule diagnoses surface even when no
-    # L1 signature fires (the L1 matcher's coverage was 14% on the audit
-    # set; without process-level surfacing the user saw nothing for ~86%
-    # of mismatched utterances).
+    # Feedback surface policy. Controls which diagnosed phoneme errors become
+    # user-facing feedback messages / highlights / drills.
+    #
+    # History:
+    #   WS1  promoted default "l1_only" → "l1_plus_process" because the L1
+    #        matcher had only 14% recall; without process-level surfacing learners
+    #        saw nothing for ~86% of mismatched utterances.
+    #   B-2  L1 threshold sweep (2026-05-19) — VI/ZH/JA matcher recall raised to
+    #        71–79%.  Sweep of 225 cells (n_VI=500, n_ZH/JA=100) shows
+    #        l1_plus_process causes 55–62% over-surface (≥3 msgs/utt) across all
+    #        three L1 cohorts; l1_only reduces that to 37–45% with silence rate
+    #        held at 6–9%.  See AI/docs/l1-threshold-sweep.md §2, §9.
+    #
+    # Decision: default reverted to "l1_only".  Override with env var SURFACE_POLICY
+    # to test other values without redeploying:
+    #   SURFACE_POLICY=l1_plus_process  (previous production behaviour)
+    #   SURFACE_POLICY=all              (QA / audit only — all errors surfaced)
     surface_policy: Literal["l1_only", "l1_plus_process", "all"] = Field(
-        default="l1_plus_process", alias="SURFACE_POLICY"
+        default="l1_only", alias="SURFACE_POLICY"
     )
     # Learner L1 fallback when the request doesn't supply one. None disables
     # L1 attach (process/generic still surface under l1_plus_process/all).
     default_l1: str | None = Field(default=None, alias="DEFAULT_L1")
+
+    # ---- Reading gate (P6 — Part 0 of phoneme diagnosis) ----
+    # When READING_GATE_ENABLED=true the pipeline loads a small faster-whisper
+    # model at startup and runs it before phoneme diagnosis.  Utterances where
+    # the learner mumbled, said something off-script, or produced a restart/
+    # filler are intercepted here and returned as reading_performance /
+    # audio_off_script notices without running the expensive wav2vec2 path.
+    #
+    # faster-whisper model size: "tiny" (~150MB) or "small" (~500MB).
+    # "tiny" is recommended for CPU-only interactive latency (~1-2s for 5s audio).
+    # Model files are downloaded on first use (HuggingFace cache) — for
+    # production images, pre-cache them during image build.
+    reading_gate_enabled: bool = Field(default=False, alias="READING_GATE_ENABLED")
+    reading_gate_whisper_model: str = Field(
+        default="tiny", alias="READING_GATE_WHISPER_MODEL"
+    )
+    # Beam size for reading-gate Whisper decoding.  1 = greedy (fastest);
+    # 5 is the faster-whisper default.  For gate purposes (content classification
+    # not transcription quality) beam=1 is fine and saves ~30%.
+    reading_gate_whisper_beam_size: int = Field(
+        default=1, alias="READING_GATE_WHISPER_BEAM_SIZE"
+    )
 
     # ---- Diagnosis calibration knobs (WS1) ----
     # Both env-overridable so WS6 can sweep without redeploying. The

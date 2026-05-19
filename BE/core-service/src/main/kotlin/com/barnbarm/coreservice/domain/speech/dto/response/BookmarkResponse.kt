@@ -9,6 +9,9 @@ import java.time.LocalDateTime
  * WS4 — phoneme-level 결과를 FE까지 노출. 키 이름은 FE TypeScript의
  * `PronunciationResultItem`과 동일(camelCase) — `phonemeResults`, `recognizedText`,
  * `notice`. 모두 nullable이라 legacy 데이터(WS4 이전 저장분)는 새 필드 없이 응답된다.
+ *
+ * P2.11 — retry 이력 필드: `previousUserPronunciation`, `attemptCount`,
+ * `lastAttemptedAt`. 신규 북마크(첫 저장)는 default 값으로 채워진다.
  */
 @Schema(description = "취약 발음 북마크 응답")
 data class BookmarkResponse(
@@ -21,7 +24,7 @@ data class BookmarkResponse(
     @Schema(description = "표준 발음", example = "바블")
     val standardPronunciation: String?,
 
-    @Schema(description = "사용자 발음", example = "밥를")
+    @Schema(description = "사용자 발음 (최신 시도)", example = "밥를")
     val userPronunciation: String?,
 
     @Schema(description = "피드백 목록")
@@ -38,6 +41,17 @@ data class BookmarkResponse(
 
     @Schema(description = "저장 시각", example = "2025-07-15T10:06:00")
     val createdAt: LocalDateTime,
+
+    // ── P2.11 retry 필드 ──────────────────────────────────────────────────────
+    @Schema(description = "직전 시도의 사용자 발음. 첫 저장(attemptCount=1) 시 null.", example = "밥를")
+    val previousUserPronunciation: String? = null,
+
+    @Schema(description = "누적 시도 횟수. 최초 저장 = 1.", example = "2")
+    val attemptCount: Int = 1,
+
+    @Schema(description = "마지막 retry 시각. 최초 저장 시 null.", example = "2025-07-15T10:20:00")
+    val lastAttemptedAt: LocalDateTime? = null,
+    // ─────────────────────────────────────────────────────────────────────────
 ) {
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -57,6 +71,9 @@ data class BookmarkResponse(
                 recognizedText = recognized,
                 notice = noticeRaw?.let { NoticeResponse.from(it) },
                 createdAt = practice.createdAt,
+                previousUserPronunciation = practice.previousUserPronunciation,
+                attemptCount = practice.attemptCount,
+                lastAttemptedAt = practice.lastAttemptedAt,
             )
         }
     }
@@ -96,6 +113,8 @@ data class PhonemeResultResponse(
     val errorForm: String?,
     @Schema(description = "학습자 L1 signature 매칭값", example = "VI_CODA_LIQUID_LOSS")
     val l1Signature: String?,
+    @Schema(description = "ASR posterior (P1.8). 0.55 미만 시 FE '확신 낮음' 칩. omission/레거시 데이터는 null.")
+    val posterior: Double? = null,
 ) {
     companion object {
         fun from(raw: Map<String, Any?>) = PhonemeResultResponse(
@@ -105,6 +124,7 @@ data class PhonemeResultResponse(
             syllableIndex = (raw["syllableIndex"] as? Number)?.toInt() ?: 0,
             errorForm = raw["errorForm"] as? String,
             l1Signature = raw["l1Signature"] as? String,
+            posterior = (raw["posterior"] as? Number)?.toDouble(),
         )
     }
 }

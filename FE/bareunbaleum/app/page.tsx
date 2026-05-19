@@ -2,12 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Search, Sparkles, Stars, Waves } from "lucide-react";
+import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Sparkles, Stars, Waves } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { RECOMMENDED_SENTENCES } from "@/features/recommendation/data/sentences";
 import { cn } from "@/lib/utils";
+
+// 홈 CTA 섹션에 노출할 미리보기 문장 (2개). doc §4 TOP 30에서 화자 다양성
+// 가장 높은 carrier-phrase 1개 + 종성 ㄹ 자극 서술문 1개를 골라 다양성을 보였다.
+const PREVIEW_SENTENCES = [
+    RECOMMENDED_SENTENCES.find((s) => s.text === "휴가 때 어디에 여행 가고 싶어요?"),
+    RECOMMENDED_SENTENCES.find((s) => s.text === "내일은 비가 올 리가 없다."),
+].filter((s): s is NonNullable<typeof s> => s !== undefined);
 
 const analysisFlow = [
     {
@@ -215,9 +223,37 @@ export default function HomePage() {
                                 </p>
                             </div>
 
-                            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                            {/*
+                             * 추천 문장 미리보기 — 홈 진입 사용자가 어떤 문장으로 시작할지
+                             * 즉시 감을 잡도록 2개만 노출. 클릭 시 ``/speech?q=<text>``로 이동,
+                             * SpeechPage의 auto-search useEffect가 그대로 처리한다 (P1.6 drill 흐름).
+                             */}
+                            {PREVIEW_SENTENCES.length > 0 && (
+                                <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                                    {PREVIEW_SENTENCES.map((sentence) => (
+                                        <Link
+                                            key={sentence.text}
+                                            href={`/speech?q=${encodeURIComponent(sentence.text)}`}
+                                            className="group flex items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-white px-4 py-3 text-left transition hover:border-[var(--color-primary-400)] hover:bg-[var(--color-primary-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]"
+                                        >
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-100)] text-[var(--color-brown-500)]">
+                                                <Sparkles className="h-4 w-4" />
+                                            </span>
+                                            <p className="font-pretendard flex-1 text-sm font-semibold leading-6 text-[var(--color-text-primary)]">
+                                                {sentence.text}
+                                            </p>
+                                            <ArrowRight className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)] transition group-hover:translate-x-0.5 group-hover:text-[var(--color-brown-500)]" aria-hidden="true" />
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
                                 <Button asChild size="lg" className="h-12 rounded-full bg-[var(--color-brown-500)] px-6 text-[var(--color-primary-100)] hover:bg-[var(--color-brown-400)]">
-                                    <Link href="/speech">발음 검색</Link>
+                                    <Link href="/speech">
+                                        더 많은 추천 문장 보기
+                                        <ArrowRight className="ml-1.5 h-4 w-4" />
+                                    </Link>
                                 </Button>
                                 <Button
                                     asChild

@@ -73,10 +73,13 @@ def test_get_record_exposes_phoneme_results(in_memory_redis):
 
     response = asyncio.run(get_record(job_id))
     # SuccessResponse 형식에서 result 추출 — ApiResponse.ok가 result 필드를 채움.
+    # drills 활성화 이후 result는 { wordResults, drills } wrapper 객체.
     payload = response.result  # type: ignore[attr-defined]
-    assert isinstance(payload, list)
-    assert len(payload) == 1
-    word = payload[0]
+    assert isinstance(payload, dict)
+    assert "wordResults" in payload
+    word_results = payload["wordResults"]
+    assert len(word_results) == 1
+    word = word_results[0]
     # exclude_none=True로 직렬화 — keys 존재 확인.
     assert word["phonemeResults"][0]["canonical"] == "ㅓ"
     assert word["phonemeResults"][0]["realized"] == "ㅜ"
@@ -109,7 +112,9 @@ def test_get_record_legacy_payload_no_phoneme_fields(in_memory_redis):
 
     response = asyncio.run(get_record(job_id))
     payload = response.result  # type: ignore[attr-defined]
-    word = payload[0]
+    assert isinstance(payload, dict)
+    word_results = payload["wordResults"]
+    word = word_results[0]
     assert "phonemeResults" not in word
     assert "notice" not in word
     assert word["original"] == "밥을"

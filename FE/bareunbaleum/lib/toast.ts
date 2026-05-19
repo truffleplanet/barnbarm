@@ -9,6 +9,14 @@ export function showSuccessToast(message: string, description?: string) {
   })
 }
 
+export function showWarningToast(message: string, description?: string) {
+  const normalizedDescription = description && description !== message ? description : undefined
+  toast.warning(message, {
+    description: normalizedDescription,
+    duration: 3500,
+  })
+}
+
 /**
  * 에러 토스트 표시 + reporter 호출.
  *

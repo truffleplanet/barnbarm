@@ -42,10 +42,11 @@ FIXTURES: list[tuple[L1Signature, L1, list[str], list[str], str]] = [
     # ZH_LIQUID_NASAL_CONFUSION (4) overlaps ZH_LIQUID_RETROFLEX (3) on
     # ll→nn; we exercise retroflex via OMISSION of coda ll.
     (L1Signature.ZH_LARYNGEAL_3WAY_CONFUSION, L1.ZH,
-     # Use plain↔tense (k0 onset → kk onset). The aspiration deficit /
-     # heavy aspiration signatures take plain↔aspirated triplets, so we
-     # stick to plain↔tense for the catch-all triplet test.
-     ["k0", "aa", "k0", "uu"], ["kk", "aa", "k0", "uu"], "가구"),
+     # Cycle 3: ZH_ONSET_LARYNGEAL_OVERSHOOT now covers plain→tense/asp onset
+     # at higher specificity (4), and ZH_ASPIRATION_DEFICIT covers asp→plain at
+     # specificity 5. Use tense↔aspirated (kk→kh) — falls outside both, so the
+     # catch-all 3WAY_CONFUSION wins.
+     ["kk", "aa", "k0", "uu"], ["kh", "aa", "k0", "uu"], "까구"),
     (L1Signature.ZH_CODA_OBSTRUENT_LOSS, L1.ZH,
      ["hh", "aa", "nn", "k0", "uu", "k0"],
      ["hh", "aa", "nn", "k0", "uu"], "한국"),
@@ -145,6 +146,31 @@ FIXTURES: list[tuple[L1Signature, L1, list[str], list[str], str]] = [
      # Mark this fixture as expected-not-to-fire; the loop test guards via
      # WS3_UNMATCHABLE_FIXTURE_SIGS below.
      ["aa"], ["aa"], "아"),
+    # Matcher-booster: onset plain → tense/aspirated.
+    (L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT, L1.VI,
+     ["k0", "aa", "k0", "uu"], ["kk", "aa", "k0", "uu"], "가구"),
+    # Cycle-2: vowel height merger uu↔oo.
+    (L1Signature.VI_VOWEL_HEIGHT_MERGER, L1.VI,
+     ["k0", "uu", "t0", "uu"], ["k0", "oo", "t0", "uu"], "구두"),
+    # Cycle-3 ZH: onset 평음→경음 overshoot.
+    (L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT, L1.ZH,
+     ["k0", "aa", "k0", "uu"], ["kk", "aa", "k0", "uu"], "가구"),
+    # Cycle-3 ZH: vowel height merger uu↔oo (rounded pair).
+    (L1Signature.ZH_VOWEL_HEIGHT_MERGER, L1.ZH,
+     ["k0", "uu", "t0", "uu"], ["k0", "oo", "t0", "uu"], "구두"),
+    # Cycle-3 JA: coda nasal omission (nn→ε in coda).
+    (L1Signature.JA_CODA_NASAL_OMISSION, L1.JA,
+     ["s0", "aa", "nn"], ["s0", "aa"], "산"),
+    # Cycle-4 ZH: glide drop (이중모음 ya/wv 등 → 단모음).
+    (L1Signature.ZH_GLIDE_DROP, L1.ZH,
+     ["ya", "k0", "uu"], ["aa", "k0", "uu"], "야구"),
+    # Cycle-4 JA: coda nasal fronting (nn → ng coda).
+    (L1Signature.JA_CODA_NASAL_FRONTING, L1.JA,
+     ["s0", "aa", "nn"], ["s0", "aa", "ng"], "산"),
+    # Cycle-4 JA: vowel front merger (xx/uu → ii).
+    (L1Signature.JA_VOWEL_FRONT_MERGER, L1.JA,
+     ["k0", "xx", "ll", "ii", "mm"],
+     ["k0", "ii", "ll", "ii", "mm"], "그림"),
 ]
 
 

@@ -92,9 +92,11 @@ def test_zh_eu_u_merger():
 
 
 def test_zh_laryngeal_3way():
-    """가구 → 카구. canonical k0 → realized kh, both onset."""
-    diag = _diagnose(["k0", "aa", "k0", "uu"],
-                     ["kh", "aa", "k0", "uu"], "가구")
+    """까구 → 카구: 경음 → 격음. Cycle 3 이후 OVERSHOOT/ASPIRATION_DEFICIT 가
+    plain↔aspirated 및 plain→tense 를 가져가므로, 평음을 포함하지 않은
+    tense↔aspirated 케이스만 catch-all 3WAY 가 잡는다."""
+    diag = _diagnose(["kk", "aa", "k0", "uu"],
+                     ["kh", "aa", "k0", "uu"], "까구")
     err = diag.errors[0]
     assert match_l1_signature(err, L1.ZH) == L1Signature.ZH_LARYNGEAL_3WAY_CONFUSION
 
@@ -191,3 +193,447 @@ def test_specificity_picks_more_specific_pattern():
     )
     target = next(e for e in diag.errors if e.op.canon == "pp")
     assert match_l1_signature(target, L1.VI) == L1Signature.VI_TENSE_CONSONANT_FAILURE
+
+
+# ---------- A. VI_VOWEL_BACK_MERGER ㅏ 확장 ----------
+
+
+def test_vi_vowel_back_merger_vv_to_aa():
+    """어 → 아: vv→aa 패턴이 BACK_VOWELS_MERGED 확장 후 VI_VOWEL_BACK_MERGER를 잡는지."""
+    # 어머니 → 아머니 (첫 모음 vv→aa)
+    diag = _diagnose(
+        ["vv", "mm", "vv", "nn", "ii"],
+        ["aa", "mm", "vv", "nn", "ii"],
+        "어머니",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "vv")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_VOWEL_BACK_MERGER
+
+
+def test_vi_vowel_back_merger_aa_to_vv():
+    """아 → 어: aa→vv 역방향도 BACK_VOWELS_MERGED에 둘 다 포함되므로 잡혀야 함."""
+    diag = _diagnose(
+        ["k0", "aa", "k0", "ii"],
+        ["k0", "vv", "k0", "ii"],
+        "가기",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "aa")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_VOWEL_BACK_MERGER
+
+
+# ---------- B. VI_ONSET_LARYNGEAL_OVERSHOOT ----------
+
+
+def test_vi_onset_laryngeal_overshoot_k0_to_kk():
+    """어두 평음 ㄱ → 경음 ㄲ: overshoot 시그니처를 잡는지."""
+    diag = _diagnose(
+        ["k0", "aa", "k0", "uu"],
+        ["kk", "aa", "k0", "uu"],
+        "가구",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "k0")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_vi_onset_laryngeal_overshoot_c0_to_ch():
+    """어두 평음 ㅈ → 격음 ㅊ."""
+    diag = _diagnose(
+        ["c0", "ii", "k0", "uu"],
+        ["ch", "ii", "k0", "uu"],
+        "지구",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "c0")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_vi_onset_laryngeal_overshoot_no_fire_in_coda():
+    """종성 위치의 평음 치환은 onset 한정인 overshoot에 잡히지 않아야 한다."""
+    # 'ㄱ' as coda: 국 → [kuk0→kk] but coda position
+    diag = _diagnose(
+        ["k0", "uu", "k0"],
+        ["k0", "uu", "kk"],
+        "국",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "k0")
+    # coda position → overshoot 매처 미발사; none or another sig
+    result = match_l1_signature(target, L1.VI)
+    assert result != L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_vi_tense_failure_direction_not_confused_with_overshoot():
+    """VI_TENSE_CONSONANT_FAILURE(경음→평음)와 VI_ONSET_LARYNGEAL_OVERSHOOT(평음→경음)
+    가 올바른 방향으로 분기되는지 함께 확인."""
+    # 경음 → 평음: TENSE_FAILURE
+    diag_tense = _diagnose(
+        ["kk", "vv", "ll"],
+        ["k0", "vv", "ll"],
+        "껄",
+    )
+    err_tense = diag_tense.errors[0]
+    assert match_l1_signature(err_tense, L1.VI) == L1Signature.VI_TENSE_CONSONANT_FAILURE
+
+    # 평음 → 경음 onset: OVERSHOOT
+    diag_over = _diagnose(
+        ["k0", "vv", "ll"],
+        ["kk", "vv", "ll"],
+        "걸",
+    )
+    err_over = diag_over.errors[0]
+    assert match_l1_signature(err_over, L1.VI) == L1Signature.VI_ONSET_LARYNGEAL_OVERSHOOT
+
+
+# ---------- C. Cycle-2: VI_CODA_NASAL_MERGER OMISSION ----------
+
+
+def test_vi_coda_nasal_merger_omission_nn():
+    """종성 ㄴ 탈락(nn→ε)이 VI_CODA_NASAL_MERGER를 잡는지."""
+    # 산 → [sa]: 종성 ㄴ 완전 탈락
+    diag = _diagnose(["s0", "aa", "nn"], ["s0", "aa"], "산")
+    target = next(e for e in diag.errors if e.op.canon == "nn")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_CODA_NASAL_MERGER
+
+
+def test_vi_coda_nasal_merger_omission_ng():
+    """종성 ㅇ 탈락(ng→ε)이 VI_CODA_NASAL_MERGER를 잡는지."""
+    # 강 → [ka]: 종성 ㅇ 탈락
+    diag = _diagnose(["k0", "aa", "ng"], ["k0", "aa"], "강")
+    target = next(e for e in diag.errors if e.op.canon == "ng")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_CODA_NASAL_MERGER
+
+
+def test_vi_coda_nasal_merger_omission_not_in_onset():
+    """어두 위치의 비음 탈락(nn onset→ε)은 coda 전용 OMISSION 패턴에 잡히지 않아야."""
+    # 나 → [a]: 어두 ㄴ 탈락 (onset)
+    diag = _diagnose(["nn", "aa"], ["aa"], "나")
+    if not diag.errors:
+        return  # 정렬 결과가 error 없으면 pass
+    target = next((e for e in diag.errors if e.op.canon == "nn"), None)
+    if target is None:
+        return
+    result = match_l1_signature(target, L1.VI)
+    assert result != L1Signature.VI_CODA_NASAL_MERGER
+
+
+# ---------- D. Cycle-2: VI_VOWEL_HEIGHT_MERGER ----------
+
+
+def test_vi_vowel_height_merger_uu_to_oo():
+    """ㅜ → ㅗ 치환이 VI_VOWEL_HEIGHT_MERGER를 잡는지."""
+    # 구두 → 고두: 첫 모음 uu → oo
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "oo", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_VOWEL_HEIGHT_MERGER
+
+
+def test_vi_vowel_height_merger_oo_to_uu():
+    """ㅗ → ㅜ 치환이 VI_VOWEL_HEIGHT_MERGER를 잡는지."""
+    # 오리 → 우리: oo → uu
+    diag = _diagnose(
+        ["oo", "ll", "ii"],
+        ["uu", "ll", "ii"],
+        "오리",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "oo")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_VOWEL_HEIGHT_MERGER
+
+
+def test_vi_vowel_height_merger_ee_to_ii():
+    """ㅔ → ㅣ 치환이 VI_VOWEL_HEIGHT_MERGER를 잡는지."""
+    # 세상 → 시상: ee → ii
+    diag = _diagnose(
+        ["s0", "ee", "s0", "aa", "ng"],
+        ["s0", "ii", "s0", "aa", "ng"],
+        "세상",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "ee")
+    assert match_l1_signature(target, L1.VI) == L1Signature.VI_VOWEL_HEIGHT_MERGER
+
+
+def test_vi_vowel_height_merger_no_overlap_with_back_merger():
+    """uu와 oo는 VI_VOWEL_HEIGHT_MERGER가 잡고 BACK_MERGER는 잡지 않아야.
+    vv와 oo는 반대로 BACK_MERGER가 잡아야."""
+    from bareun_common.taxonomy import L1Signature
+
+    # uu → oo: height merger
+    diag_height = _diagnose(["uu", "ll", "ii"], ["oo", "ll", "ii"], "우리")
+    target_height = next(e for e in diag_height.errors if e.op.canon == "uu")
+    assert match_l1_signature(target_height, L1.VI) == L1Signature.VI_VOWEL_HEIGHT_MERGER
+
+    # vv → oo: back merger
+    diag_back = _diagnose(["vv", "mm", "aa"], ["oo", "mm", "aa"], "어마")
+    target_back = next(e for e in diag_back.errors if e.op.canon == "vv")
+    assert match_l1_signature(target_back, L1.VI) == L1Signature.VI_VOWEL_BACK_MERGER
+
+
+# ---------- E. Cycle-3: ZH EO_O bidirectional + onset overshoot + height merger ----------
+
+
+def test_zh_eo_o_merger_reverse_direction():
+    """ㅗ → ㅓ도 ZH_VOWEL_EO_O_MERGER로 잡혀야 한다 (cycle 3 양방향 확장)."""
+    diag = _diagnose(
+        ["oo", "mm", "vv", "nn", "ii"],
+        ["vv", "mm", "vv", "nn", "ii"],
+        "오머니",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "oo")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EO_O_MERGER
+
+
+def test_zh_eu_u_merger_reverse_direction():
+    """ㅜ → ㅡ도 ZH_VOWEL_EU_U_MERGER로 잡혀야 한다 (cycle 3 양방향 확장)."""
+    diag = _diagnose(
+        ["k0", "uu", "ll", "ii", "mm"],
+        ["k0", "xx", "ll", "ii", "mm"],
+        "구림",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_EU_U_MERGER
+
+
+def test_zh_onset_laryngeal_overshoot_k0_to_kk():
+    """ZH 어두 평음 ㄱ → 경음 ㄲ: cycle 3 신설 시그니처."""
+    diag = _diagnose(
+        ["k0", "aa", "k0", "uu"],
+        ["kk", "aa", "k0", "uu"],
+        "가구",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "k0")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_zh_onset_laryngeal_overshoot_s0_to_ss():
+    """ZH 어두 ㅅ → ㅆ overshoot."""
+    diag = _diagnose(
+        ["s0", "aa", "ll", "aa", "mm"],
+        ["ss", "aa", "ll", "aa", "mm"],
+        "사람",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "s0")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_zh_onset_overshoot_does_not_fire_in_coda():
+    """coda 위치의 평음 치환은 onset 한정 overshoot에 잡히면 안 된다."""
+    # ZH 화자의 종성 k0→kk는 onset 패턴에 잡히면 안 됨
+    diag = _diagnose(
+        ["k0", "uu", "k0"],
+        ["k0", "uu", "kk"],
+        "국",
+    )
+    target = next((e for e in diag.errors if e.op.canon == "k0"
+                   and e.canonical_syllable_position == "coda"), None)
+    if target is not None:
+        result = match_l1_signature(target, L1.ZH)
+        assert result != L1Signature.ZH_ONSET_LARYNGEAL_OVERSHOOT
+
+
+def test_zh_aspiration_deficit_still_wins_over_overshoot():
+    """격음→평음(ZH_ASPIRATION_DEFICIT, spec=5)는 평음→경음/격음(OVERSHOOT, spec=4)
+    와 반대 방향이라 충돌 없음. 격음 canon 입력 시 ASPIRATION_DEFICIT만 후보."""
+    diag = _diagnose(
+        ["kh", "aa", "ll"],
+        ["k0", "aa", "ll"],
+        "칼",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "kh")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_ASPIRATION_DEFICIT
+
+
+def test_zh_coda_nasal_omission():
+    """종성 비음 탈락(nn→ε) — cycle 3 OMISSION 패턴 추가."""
+    diag = _diagnose(["s0", "aa", "nn"], ["s0", "aa"], "산")
+    target = next(e for e in diag.errors if e.op.canon == "nn")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_CODA_NASAL_CONFUSION
+
+
+def test_zh_vowel_height_merger_uu_to_oo():
+    """ZH 화자 ㅜ→ㅗ: cycle 3 신설 시그니처."""
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "oo", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_VOWEL_HEIGHT_MERGER
+
+
+def test_zh_vowel_height_merger_no_overlap_with_eo_o():
+    """uu↔oo는 HEIGHT_MERGER, vv↔oo는 EO_O_MERGER — 집합 분리 확인."""
+    # vv → oo: EO_O_MERGER (specificity 4)
+    diag_eo = _diagnose(
+        ["vv", "mm", "vv", "nn", "ii"],
+        ["oo", "mm", "oo", "nn", "ii"],
+        "어머니",
+    )
+    target_eo = next(e for e in diag_eo.errors if e.op.canon == "vv")
+    assert match_l1_signature(target_eo, L1.ZH) == L1Signature.ZH_VOWEL_EO_O_MERGER
+
+
+# ---------- F. Cycle-3: JA EO_O bidirectional + WI extended + coda nasal omission ----------
+
+
+def test_ja_eo_o_merger_reverse_direction():
+    """JA 학습자 ㅗ→ㅓ도 EO_O_MERGER로 잡혀야 한다 (n=100 cohort 가장 큰 미커버)."""
+    diag = _diagnose(
+        ["oo", "mm", "vv", "nn", "ii"],
+        ["vv", "mm", "vv", "nn", "ii"],
+        "오머니",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "oo")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_EO_O_MERGER
+
+
+def test_ja_eu_u_merger_reverse_direction():
+    """JA 학습자 ㅜ→ㅡ도 EU_U_MERGER (cycle 3 양방향 확장)."""
+    diag = _diagnose(
+        ["k0", "uu", "ll", "ii", "mm"],
+        ["k0", "xx", "ll", "ii", "mm"],
+        "구림",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_EU_U_MERGER
+
+
+def test_ja_vowel_wi_merger_to_ee():
+    """JA 화자 ㅟ→ㅔ (확장된 realized_in 후보)."""
+    diag = _diagnose(
+        ["s0", "wi", "t0", "aa"],
+        ["s0", "ee", "t0", "aa"],
+        "쉬다",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "wi")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_WI_MERGER
+
+
+def test_ja_vowel_wi_merger_omission():
+    """JA 화자 ㅟ 탈락 (cycle 3 OMISSION form 추가)."""
+    diag = _diagnose(
+        ["s0", "wi", "t0", "aa"],
+        ["s0", "t0", "aa"],
+        "쉬다",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "wi")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_WI_MERGER
+
+
+def test_ja_coda_nasal_omission_nn():
+    """JA 학습자 종성 ㄴ 탈락 (cycle 3 신설 시그니처)."""
+    diag = _diagnose(["s0", "aa", "nn"], ["s0", "aa"], "산")
+    target = next(e for e in diag.errors if e.op.canon == "nn")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_OMISSION
+
+
+def test_ja_coda_nasal_omission_ng():
+    """JA 학습자 종성 ㅇ 탈락."""
+    diag = _diagnose(["k0", "aa", "ng"], ["k0", "aa"], "강")
+    target = next(e for e in diag.errors if e.op.canon == "ng")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_OMISSION
+
+
+def test_ja_coda_nasal_omission_not_in_onset():
+    """어두 비음 탈락은 coda 한정 OMISSION 매처에 잡히면 안 된다."""
+    diag = _diagnose(["nn", "aa"], ["aa"], "나")
+    if not diag.errors:
+        return
+    target = next((e for e in diag.errors if e.op.canon == "nn"), None)
+    if target is None:
+        return
+    result = match_l1_signature(target, L1.JA)
+    assert result != L1Signature.JA_CODA_NASAL_OMISSION
+
+
+def test_ja_coda_nasal_to_n_substitution_still_fires():
+    """기존 JA_CODA_NASAL_TO_N(mm/ng→nn 치환, specificity=5)은 OMISSION 추가
+    후에도 우선 매칭. SUBSTITUTION form이 다르므로 신설 OMISSION과 충돌 없음."""
+    diag = _diagnose(["k0", "aa", "mm"], ["k0", "aa", "nn"], "감")
+    target = next(e for e in diag.errors if e.op.canon == "mm")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_N
+
+
+# ---------- G. Cycle-4: ZH glide drop / JA coda nasal fronting / JA front merger ----
+
+
+def test_zh_glide_drop_ya_to_aa():
+    """ZH 학습자 야→아: 활음 j 누락은 cycle 4 신설 시그니처."""
+    diag = _diagnose(["ya", "k0", "uu"], ["aa", "k0", "uu"], "야구")
+    target = next(e for e in diag.errors if e.op.canon == "ya")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_GLIDE_DROP
+
+
+def test_zh_glide_drop_wv_to_vv():
+    """ZH wv→vv (활음 w 누락) — n=500 cohort에서 가장 빈번한 형태."""
+    diag = _diagnose(["k0", "wv", "nn"], ["k0", "vv", "nn"], "권")
+    target = next(e for e in diag.errors if e.op.canon == "wv")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_GLIDE_DROP
+
+
+def test_zh_glide_drop_does_not_fire_for_ja():
+    """L1 필터링으로 JA cohort의 ya→aa는 JA_GLIDE_DROP으로 가야 한다."""
+    diag = _diagnose(["ya", "k0", "uu"], ["aa", "k0", "uu"], "야구")
+    target = next(e for e in diag.errors if e.op.canon == "ya")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_GLIDE_DROP
+
+
+def test_ja_coda_nasal_fronting_nn_to_ng():
+    """JA 학습자 산→상: 종성 nn→ng. cycle 4 신설 시그니처 (n=500 49건)."""
+    diag = _diagnose(["s0", "aa", "nn"], ["s0", "aa", "ng"], "산")
+    target = next(e for e in diag.errors if e.op.canon == "nn")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_FRONTING
+
+
+def test_ja_coda_nasal_fronting_does_not_fire_in_onset():
+    """onset nn→ng 같은 케이스는 매칭되면 안 됨 (position=coda 한정)."""
+    diag = _diagnose(["nn", "aa"], ["ng", "aa"], "나")
+    if not diag.errors:
+        return
+    target = next((e for e in diag.errors if e.op.canon == "nn"), None)
+    if target is None:
+        return
+    result = match_l1_signature(target, L1.JA)
+    assert result != L1Signature.JA_CODA_NASAL_FRONTING
+
+
+def test_ja_coda_nasal_fronting_does_not_collide_with_to_n():
+    """JA_CODA_NASAL_TO_N(mm/ng→nn, spec=5)과 JA_CODA_NASAL_FRONTING(nn→ng, spec=6)
+    은 canon 집합이 분리(nn vs mm/ng)되어 충돌 없음. ng→nn은 여전히 TO_N."""
+    diag = _diagnose(["k0", "aa", "ng"], ["k0", "aa", "nn"], "강")
+    target = next(e for e in diag.errors if e.op.canon == "ng")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_N
+
+
+def test_ja_vowel_front_merger_xx_to_ii():
+    """JA 학습자 ㅡ→ㅣ: cycle 4 신설 (xx→ii)."""
+    diag = _diagnose(
+        ["k0", "xx", "ll", "ii", "mm"],
+        ["k0", "ii", "ll", "ii", "mm"],
+        "그림",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "xx")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_FRONT_MERGER
+
+
+def test_ja_vowel_front_merger_uu_to_ii():
+    """JA 학습자 ㅜ→ㅣ: 일본어 [ɯ]가 한국어 ㅣ로 평탄화되는 양상."""
+    diag = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "ii", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_FRONT_MERGER
+
+
+def test_ja_vowel_front_merger_no_overlap_with_eu_u():
+    """xx/uu→ii는 FRONT_MERGER, xx↔uu는 EU_U_MERGER — realized 집합 분리."""
+    # uu → xx: EU_U_MERGER (specificity 4, 양방향)
+    diag_eu_u = _diagnose(
+        ["k0", "uu", "t0", "uu"],
+        ["k0", "xx", "t0", "uu"],
+        "구두",
+    )
+    target = next(e for e in diag_eu_u.errors if e.op.canon == "uu")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_VOWEL_EU_U_MERGER

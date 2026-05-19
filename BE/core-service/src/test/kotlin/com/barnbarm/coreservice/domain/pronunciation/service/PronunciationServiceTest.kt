@@ -37,7 +37,7 @@ class PronunciationServiceTest {
 
     @Test
     fun `해당 유형의 데이터셋이 없으면 빈 리스트를 반환한다`() {
-        val type = PronunciationType.GLIDE_INSERTION
+        val type = PronunciationType.N_INSERTION
         given(pronunciationRepository.findAllByPronunciationType(type)).willReturn(emptyList())
 
         val result = service.getByCategory(type)

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AudioVisualizer } from "@/features/pronunciation/components/audio-visualizer";
 import { RecordButton } from "@/features/pronunciation/components/record-button";
 import { PronunciationResultList } from "@/features/speech/components/speech-pronunciation-result-list";
-import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface SpeechRecordingPanelProps {
     hasRecorded: boolean;
@@ -18,11 +18,14 @@ interface SpeechRecordingPanelProps {
     evaluationStatusText: string;
     evaluationError: string;
     pronunciationResults: PronunciationResultItem[];
+    pronunciationDrills: DrillPair[];
     recordedAudioUrl: string | null;
     recordedDurationMs: number;
     recordedFileLabel: string;
     recordingElapsedMs: number;
     recordingError: string;
+    /** P2.11 — retry mode 시 dialog 비교 뷰를 위해 직전 시도 정보 전달. */
+    retryBookmark?: { previousUserPronunciation?: string | null; attemptCount?: number } | null;
     onRecord: () => void;
     onConfirmRecording: () => void;
     onRetryRecording: () => void;
@@ -37,11 +40,13 @@ export function SpeechRecordingPanel({
     evaluationStatusText,
     evaluationError,
     pronunciationResults,
+    pronunciationDrills,
     recordedAudioUrl,
     recordedDurationMs,
     recordedFileLabel,
     recordingElapsedMs,
     recordingError,
+    retryBookmark,
     onRecord,
     onConfirmRecording,
     onRetryRecording,
@@ -249,7 +254,14 @@ export function SpeechRecordingPanel({
                 <div className="flex flex-col items-center justify-center gap-6 pb-8">{isShowingEvaluationComplete ? renderCompletionState() : renderRecordingReview()}</div>
             ) : (
                 <div className="flex flex-1 flex-col space-y-4">
-                    <PronunciationResultList results={pronunciationResults} onRetry={onRetryRecording} />
+                    <PronunciationResultList
+                        results={pronunciationResults}
+                        drills={pronunciationDrills}
+                        onRetry={onRetryRecording}
+                        recordedAudioUrl={recordedAudioUrl}
+                        previousUserPronunciation={retryBookmark?.previousUserPronunciation ?? null}
+                        attemptCount={retryBookmark?.attemptCount ?? null}
+                    />
                 </div>
             )}
         </div>

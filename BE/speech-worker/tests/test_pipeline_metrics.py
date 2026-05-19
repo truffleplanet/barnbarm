@@ -81,3 +81,38 @@ def test_pipeline_buckets_are_long_task_range():
     assert _PIPELINE_BUCKETS[0] <= 0.01
     assert _PIPELINE_BUCKETS[-1] >= 30.0
     assert len(_PIPELINE_BUCKETS) <= 12, "bucket 수 초과(cardinality 주의)"
+
+
+def test_utterances_counter_registered():
+    """bareun_worker_utterances_total 카운터가 등록되어 있어야 한다.
+
+    B-2 sweep (2026-05-19): surface_policy 레이블로 policy 전환 이력 추적.
+    """
+    import app.core.pipeline  # noqa: F401
+
+    metric = _find_metric("bareun_worker_utterances_total")
+    assert metric is not None, "bareun_worker_utterances_total 미등록"
+    assert "surface_policy" in metric._labelnames
+
+
+def test_utterances_counter_label_cardinality():
+    """surface_policy 레이블은 3개 값만 사용해야 한다 (cardinality 제한)."""
+    # This is a documentation assertion — verifies the design intent comment
+    # in pipeline.py is not accidentally violated by a label value check.
+    # Actual Prometheus cardinality enforcement would require a wrapper, but
+    # asserting the Literal spec here provides a fast feedback loop.
+    from app.config.settings import Settings
+    import typing
+
+    hints = typing.get_type_hints(Settings)
+    policy_type = hints.get("surface_policy")
+    # Unpack Optional / Annotated wrappers to reach the Literal
+    args = getattr(policy_type, "__args__", None)
+    if args:
+        literal_values = args
+    else:
+        literal_values = ()
+    assert set(literal_values) == {"l1_only", "l1_plus_process", "all"}, (
+        "surface_policy Literal values changed — update this test and the "
+        "Prometheus cardinality comment in pipeline.py"
+    )

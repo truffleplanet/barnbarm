@@ -77,6 +77,15 @@ class PhonemeResult(BaseModel):
     # signature (e.g. "VI_CODA_LIQUID_LOSS"). None when no signature fired
     # or when the phoneme is correct.
     l1Signature: str | None = None
+    # ASR posterior at the realized phoneme's emission frame (P1.8).
+    # Sourced from ``DiagnosedError.asr_posterior`` — the probability that
+    # the ASR model assigned to the realized token it emitted. Higher values
+    # mean the model was confident about its classification; values below
+    # ~0.55 indicate the diagnosis itself is uncertain.
+    # None for omissions (no realized phoneme was emitted) and for any
+    # utterance where posterior computation wasn't available.
+    # FE renders a "확신 낮음" chip when posterior < 0.55.
+    posterior: float | None = None
 
 
 class ReadingPerformanceNotice(BaseModel):
@@ -112,6 +121,21 @@ class WordPronunciationResult(BaseModel):
     notice: ReadingPerformanceNotice | None = None
 
 
+class DrillPairResponse(BaseModel):
+    """One minimal-pair / similar-word practice set extracted from drills.
+
+    Mirrors ``bareun_common.schemas.DrillPair`` with camelCase wire names.
+    ``exampleWords`` may be empty when no bank entry exists for the contrast.
+    """
+
+    canonical: str   # target phoneme / jamo (K-SAMPA or 한글)
+    realized: str    # erroneous realization the learner produced
+    exampleWords: list[str] = Field(default_factory=list)  # minimal-pair word list
+
+
 class SpeechResponse(BaseModel):
     jobId: str
     wordResults: list[WordPronunciationResult] = Field(default_factory=list)
+    # Utterance-level drill recommendations (added in drill-activation branch).
+    # Optional so existing callers and legacy test fixtures stay compatible.
+    drills: list[DrillPairResponse] | None = None

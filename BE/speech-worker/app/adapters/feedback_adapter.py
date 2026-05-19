@@ -43,10 +43,14 @@ from bareun_common.schemas import FeedbackResult, G2PResult
 from bareun_scoring.diagnosis import DiagnosedError
 
 from app.adapters.labels import (
+    AUDIO_OFF_SCRIPT_CONTENT,
+    OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD,
+    OFF_SCRIPT_LENGTH_RATIO_MIN,
     READING_PERF_DEFAULT_CONTENT,
     resolve_type_label,
 )
 from app.core.models import (
+    DrillPairResponse,
     PhonemeResult,
     ReadingPerformanceNotice,
     SpeechResponse,
@@ -173,6 +177,70 @@ def _recognized_per_word(recognized_text: str, n_words: int) -> list[str]:
     return out
 
 
+def _levenshtein_chars(a: str, b: str) -> int:
+    """Character-level Levenshtein distance (whitespace already stripped by caller)."""
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    m, n = len(a), len(b)
+    prev = list(range(n + 1))
+    for i in range(1, m + 1):
+        cur = [i] + [0] * n
+        for j in range(1, n + 1):
+            if a[i - 1] == b[j - 1]:
+                cur[j] = prev[j - 1]
+            else:
+                cur[j] = 1 + min(prev[j - 1], prev[j], cur[j - 1])
+        prev = cur
+    return prev[n]
+
+
+def _classify_skipped_notice(
+    *,
+    skipped_reason: str,
+    recognized_text: str,
+    input_text: str,
+) -> ReadingPerformanceNotice:
+    """Return the appropriate notice for a skipped utterance.
+
+    Priority: ``audio_off_script`` fires first when the recognized text
+    diverges significantly from ``input_text`` — the learner said something
+    else, so the acoustic quality notice would be misleading.  Otherwise
+    the default ``reading_performance`` notice is returned.
+
+    Two independent off-script signals (either fires):
+      1. Char edit rate > OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD (0.70)
+      2. Recognized length ratio < OFF_SCRIPT_LENGTH_RATIO_MIN (0.50)
+
+    When ``recognized_text`` is empty we cannot compute the ratio, so we
+    fall back to ``reading_performance`` — the user may have been silent
+    and we don't want to tell them they said the wrong thing.
+    """
+    if recognized_text:
+        canonical_chars = "".join(input_text.split())
+        realized_chars = "".join(recognized_text.split())
+        n_canonical = len(canonical_chars)
+        if n_canonical > 0:
+            edits = _levenshtein_chars(canonical_chars, realized_chars)
+            edit_rate = edits / n_canonical
+            len_ratio = len(realized_chars) / n_canonical
+            is_off_script = (
+                edit_rate > OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD
+                or len_ratio < OFF_SCRIPT_LENGTH_RATIO_MIN
+            )
+            if is_off_script:
+                return ReadingPerformanceNotice(
+                    type="audio_off_script",
+                    message=AUDIO_OFF_SCRIPT_CONTENT,
+                )
+
+    return ReadingPerformanceNotice(
+        type="reading_performance",
+        message=READING_PERF_DEFAULT_CONTENT,
+    )
+
+
 def _should_surface(err: DiagnosedError, policy: str) -> bool:
     """Mirror of ``bareun_feedback.builder._should_surface``.
 
@@ -236,6 +304,7 @@ def _build_phoneme_results(
                 syllableIndex=syl_local,
                 errorForm=form,
                 l1Signature=l1sig,
+                posterior=err.asr_posterior,
             )
         )
     return out
@@ -269,12 +338,15 @@ def to_word_results(
 
     # ---- reading-performance / utterance guard fallback ----
     if skipped_reason:
-        # Reason key is normalized so FE can branch deterministically.
-        # WS1 only emits "reading_performance"; later versions may add
-        # "audio_off_script" etc. — see ReadingPerformanceNotice docstring.
-        notice = ReadingPerformanceNotice(
-            type="reading_performance",
-            message=READING_PERF_DEFAULT_CONTENT,
+        # Classify notice type: audio_off_script when the recognized text
+        # diverges significantly from input_text; reading_performance otherwise.
+        # ``_classify_skipped_notice`` encapsulates the threshold logic so the
+        # FE branch (speech-pronunciation-result-detail-dialog.tsx:99-109)
+        # receives the correct type without any FE-side changes.
+        notice = _classify_skipped_notice(
+            skipped_reason=skipped_reason,
+            recognized_text=recognized_text,
+            input_text=input_text,
         )
         results: list[WordPronunciationResult] = []
         for i, (tok, std, user) in enumerate(
@@ -364,4 +436,56 @@ def to_word_results(
     return results
 
 
-__all__ = ["to_word_results", "SpeechResponse"]
+def to_drill_pairs(
+    feedback: FeedbackResult,
+) -> list[DrillPairResponse]:
+    """Extract utterance-level drill recommendations from a ``FeedbackResult``.
+
+    Deduplication: identical ``(canonical, realized)`` contrasts that appear
+    in multiple DrillPair entries (from different words in the utterance) are
+    collapsed into a single entry — example_words lists are merged.
+
+    Sorting: pairs with more example_words entries are surfaced first
+    (frequency proxy: a richer bank entry implies a more common contrast).
+
+    Empty example_words entries from the schema are dropped so FE never
+    receives a drill with nothing to click.
+    """
+    if not feedback.drills:
+        return []
+
+    # Merge by (canonical, realized) key — preserves first-seen insertion order.
+    merged: dict[tuple[str, str], list[str]] = {}
+    for drill in feedback.drills:
+        key = (drill.canonical, drill.realized)
+        # Append only non-empty words; dedupe within the word list for this key.
+        existing = merged.setdefault(key, [])
+        for word in drill.example_words:
+            if word and word not in existing:
+                existing.append(word)
+
+    # Sort: more example words → higher priority (likely more common contrast).
+    sorted_pairs = sorted(merged.items(), key=lambda kv: len(kv[1]), reverse=True)
+
+    result: list[DrillPairResponse] = []
+    for (canonical, realized), words in sorted_pairs:
+        if not words:
+            # Drop contrasts for which we have no example words at all.
+            continue
+        result.append(
+            DrillPairResponse(
+                canonical=canonical,
+                realized=realized,
+                exampleWords=words,
+            )
+        )
+    return result
+
+
+__all__ = [
+    "to_word_results",
+    "to_drill_pairs",
+    "SpeechResponse",
+    "_classify_skipped_notice",
+    "_levenshtein_chars",
+]

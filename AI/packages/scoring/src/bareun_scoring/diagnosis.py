@@ -225,6 +225,9 @@ def diagnose_utterance(
     max_gop_ratio_suppress: float = DEFAULT_MAX_GOP_RATIO_SUPPRESS,
     max_error_rate: float = MAX_ERROR_RATE,
     distortion_score: float = DEFAULT_DISTORTION_SCORE,
+    use_forced_boundary_gop: bool = False,
+    phoneme_alignment: list | None = None,
+    frame_rate_hz: float = 50.0,
 ) -> UtteranceDiagnosis:
     """Run the full Part II-A/II-B tagging pipeline on a single utterance.
 
@@ -275,6 +278,27 @@ def diagnose_utterance(
     max_gop_ratio_suppress, distortion_score:
         False-positive controls; see the module-level constants for
         the defaults' rationale. Caller can override per-utterance.
+    use_forced_boundary_gop:
+        When ``True`` *and* ``phoneme_alignment`` is provided, replaces
+        the single-frame GOP estimate
+        (:func:`bareun_scoring.confidence.compute_substitution_gop`)
+        with :func:`bareun_scoring.confidence.compute_forced_boundary_gop`,
+        which aggregates canonical posteriors across the ground-truth
+        phone-timing span. Eliminates soft-boundary contamination for
+        short phonemes (< 40 ms). Defaults to ``False`` — production
+        behaviour is unchanged until the calibration study in
+        ``AI/docs/gop-calibration-baseline.md`` validates the method.
+    phoneme_alignment:
+        Ground-truth phoneme timing from the AIHub pronunciation-track
+        manifest (``phoneme_alignment`` field). Each element may be a
+        dict or any object with ``phoneme``, ``start_ms``, ``end_ms``
+        attributes. Only used when ``use_forced_boundary_gop=True`` and
+        ``logits`` / ``vocab`` are provided. Length must match
+        ``canonical_phonemes``.
+    frame_rate_hz:
+        CTC frame rate used to convert ms timestamps to frame indices.
+        Defaults to 50 Hz (wav2vec2-large with 20 ms stride). Only
+        relevant when ``use_forced_boundary_gop=True``.
 
     Returns
     -------
@@ -329,16 +353,66 @@ def diagnose_utterance(
     # GOP as "no gate" — but unlike before we emit a DEBUG line classifying
     # *why* GOP was skipped so operators can distinguish missing logits vs.
     # missing emission_frames vs. missing vocab.
+    #
+    # Two paths:
+    #   A) use_forced_boundary_gop=True + phoneme_alignment provided
+    #      → compute_forced_boundary_gop (averages over ground-truth span)
+    #   B) default (use_forced_boundary_gop=False or no phoneme_alignment)
+    #      → compute_substitution_gop (single emission frame, soft-boundary)
+    # Both return objects with the same .ratio, .canonical_posterior,
+    # .realized_posterior interface consumed by the gate logic below.
     gop_by_align_idx = {}
-    if logits is not None and emission_frames is not None and vocab is not None:
-        from bareun_scoring.confidence import compute_substitution_gop
+    _gop_method_used = "none"
+    if logits is not None and vocab is not None:
+        if use_forced_boundary_gop and phoneme_alignment is not None:
+            from bareun_scoring.confidence import compute_forced_boundary_gop
 
-        gop_by_align_idx = compute_substitution_gop(
-            logits=logits,
-            emission_frames=emission_frames,
-            alignment=ops,
-            vocab=vocab,
-        )
+            try:
+                gop_by_align_idx = compute_forced_boundary_gop(
+                    logits=logits,
+                    alignment=ops,
+                    vocab=vocab,
+                    phoneme_alignment=phoneme_alignment,
+                    frame_rate_hz=frame_rate_hz,
+                    emission_frames=emission_frames,
+                )
+                _gop_method_used = "forced_boundary"
+            except Exception as _fb_err:
+                # Degraded gracefully: fall back to soft-boundary if anything
+                # goes wrong (e.g. phoneme_alignment length mismatch at runtime).
+                logger.warning(
+                    "forced_boundary_gop failed — falling back to soft-boundary GOP",
+                    extra={"error": str(_fb_err)},
+                )
+                if emission_frames is not None:
+                    from bareun_scoring.confidence import compute_substitution_gop
+
+                    gop_by_align_idx = compute_substitution_gop(
+                        logits=logits,
+                        emission_frames=emission_frames,
+                        alignment=ops,
+                        vocab=vocab,
+                    )
+                    _gop_method_used = "soft_boundary_fallback"
+        elif emission_frames is not None:
+            from bareun_scoring.confidence import compute_substitution_gop
+
+            gop_by_align_idx = compute_substitution_gop(
+                logits=logits,
+                emission_frames=emission_frames,
+                alignment=ops,
+                vocab=vocab,
+            )
+            _gop_method_used = "soft_boundary"
+        else:
+            logger.debug(
+                "GOP gate skipped — emission_frames missing and forced_boundary not requested",
+                extra={
+                    "use_forced_boundary_gop": use_forced_boundary_gop,
+                    "has_phoneme_alignment": phoneme_alignment is not None,
+                    "canonical_len": len(canonical_phonemes),
+                },
+            )
     else:
         logger.debug(
             "GOP gate skipped — missing input(s)",
@@ -349,6 +423,10 @@ def diagnose_utterance(
                 "canonical_len": len(canonical_phonemes),
             },
         )
+    logger.debug(
+        "GOP method selected",
+        extra={"gop_method": _gop_method_used, "n_gop_ops": len(gop_by_align_idx)},
+    )
 
     char_to_phon_range = _build_char_to_phoneme_ranges(canonical_pronunciation)
     phoneme_to_process = _phoneme_index_to_process(

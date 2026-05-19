@@ -29,7 +29,8 @@ LEGACY_SCHEMA_VERSION = 1
 # WS0 신규 필드 — _looks_like_v2_payload가 어떤 필드를 보고 v2로 판정했는지
 # 진단 로그에 실어 보내기 위해 enum-style set으로 묶어 둔다.
 _V2_DETECT_FIELDS_WORD = frozenset({"phonemeResults", "notice"})
-_V2_DETECT_FIELDS_RESULT = frozenset({"recognizedText"})
+# "drills" at the top-level signals a speech-worker response with drill pairs active.
+_V2_DETECT_FIELDS_RESULT = frozenset({"recognizedText", "drills"})
 
 
 async def consume_speech_responses() -> None:

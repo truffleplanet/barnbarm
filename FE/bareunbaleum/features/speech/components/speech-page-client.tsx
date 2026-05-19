@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import { Header } from "@/components/shared/header";
-import { analyzeSpeech, correctSpeechScript, pollSpeechRecord, requestSpeechRecord } from "@/features/speech/api/search-api";
+import { analyzeSpeech, correctSpeechScript, getSpeechBookmark, pollSpeechRecord, recordBookmarkRetryAttempt, requestSpeechRecord } from "@/features/speech/api/search-api";
 import { SpeechResultView } from "@/features/speech/components/speech-result-view";
 import { SpeechSearchView } from "@/features/speech/components/speech-search-view";
-import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem, SpeechBookmarkItem } from "@/features/speech/types/pronunciation-result";
+import { getBookmarkRetrySnapshot } from "@/features/speech/utils/bookmark-retry-cache";
+import { checkSearchInput } from "@/features/speech/utils/input-guard";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { useTTS } from "@/lib/tts/provider";
 import { reportError } from "@/lib/reporter";
+import { showErrorToast, showWarningToast } from "@/lib/toast";
 
 type ViewState = "search" | "result" | "recording";
 
@@ -17,7 +21,9 @@ const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
 export default function SpeechPageClient() {
     const tts = useTTS();
+    const searchParams = useSearchParams();
     const [view, setView] = useState<ViewState>("search");
+    const autoSearchDoneRef = useRef(false);
     const [currentText, setCurrentText] = useState("");
     const [pronunciationText, setPronunciationText] = useState("");
     const [dragSelectedText, setDragSelectedText] = useState("");
@@ -29,6 +35,13 @@ export default function SpeechPageClient() {
     const [evaluationStatusText, setEvaluationStatusText] = useState("");
     const [evaluationError, setEvaluationError] = useState("");
     const [pronunciationResults, setPronunciationResults] = useState<PronunciationResultItem[]>([]);
+    const [pronunciationDrills, setPronunciationDrills] = useState<DrillPair[]>([]);
+    /**
+     * P2.11 — "다시 풀기" 진입 시 채워지는 이전 북마크 snapshot.
+     * 결과 화면 상단 배너에 "북마크 #N 다시 풀기 중 · 이전 발음" 형태로 노출.
+     * null이면 일반(통상) 검색 흐름.
+     */
+    const [retryBookmark, setRetryBookmark] = useState<SpeechBookmarkItem | null>(null);
     const searchTextRef = useRef<HTMLParagraphElement | null>(null);
     const {
         hasRecorded,
@@ -65,6 +78,7 @@ export default function SpeechPageClient() {
         setEvaluationError("");
         setEvaluationStatusText("");
         setPronunciationResults([]);
+        setPronunciationDrills([]);
         setIsEvaluating(false);
         setIsShowingEvaluationComplete(false);
     };
@@ -74,6 +88,7 @@ export default function SpeechPageClient() {
             return {
                 items: result as PronunciationResultItem[],
                 pronunciation: result.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                drills: [] as DrillPair[],
             };
         }
 
@@ -82,16 +97,30 @@ export default function SpeechPageClient() {
                 pronunciation?: string;
                 items?: PronunciationResultItem[];
                 results?: PronunciationResultItem[];
+                wordResults?: PronunciationResultItem[];
+                drills?: DrillPair[] | null;
                 standardPronunciation?: string;
                 userPronunciation?: string;
                 feedback?: PronunciationResultItem["feedback"];
                 isCorrect?: boolean;
             };
 
+            const drills: DrillPair[] = Array.isArray(candidate.drills) ? candidate.drills : [];
+
+            // New wire shape: { wordResults, drills? }
+            if (Array.isArray(candidate.wordResults)) {
+                return {
+                    items: candidate.wordResults,
+                    pronunciation: candidate.wordResults.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                    drills,
+                };
+            }
+
             if (Array.isArray(candidate.items)) {
                 return {
                     items: candidate.items,
                     pronunciation: candidate.pronunciation ?? candidate.items.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                    drills,
                 };
             }
 
@@ -99,6 +128,7 @@ export default function SpeechPageClient() {
                 return {
                     items: candidate.results,
                     pronunciation: candidate.pronunciation ?? candidate.results.map((item) => item.standardPronunciation).filter(Boolean).join(" "),
+                    drills,
                 };
             }
 
@@ -114,6 +144,7 @@ export default function SpeechPageClient() {
                         },
                     ],
                     pronunciation: candidate.pronunciation ?? candidate.standardPronunciation,
+                    drills,
                 };
             }
 
@@ -121,6 +152,7 @@ export default function SpeechPageClient() {
                 return {
                     items: [],
                     pronunciation: candidate.pronunciation,
+                    drills,
                 };
             }
         }
@@ -128,6 +160,7 @@ export default function SpeechPageClient() {
         return {
             items: [],
             pronunciation: "",
+            drills: [] as DrillPair[],
         };
     };
 
@@ -146,10 +179,23 @@ export default function SpeechPageClient() {
             processedText,
             pronunciation: normalized.pronunciation,
             results: normalized.items,
+            drills: normalized.drills,
         };
     };
 
-    const handleSearch = async (text: string) => {
+    const handleSearch = async (text: string, isAutoSearch = false) => {
+        if (!isAutoSearch) {
+            const guard = checkSearchInput(text);
+            if (guard.status === "block") {
+                showErrorToast(guard.message, undefined, true);
+                return;
+            }
+            if (guard.status === "warn") {
+                showWarningToast(guard.message);
+                // fall through — search proceeds
+            }
+        }
+
         setIsSearching(true);
         setSearchError("");
         resetEvaluationState();
@@ -170,6 +216,44 @@ export default function SpeechPageClient() {
         }
     };
 
+    // Drill word click navigates to /speech?q=<word>; pick it up on mount and
+    // trigger a search automatically. Guard with a ref so it only fires once
+    // per URL (StrictMode double-invoke would otherwise search twice).
+    //
+    // P2.11 — 오답노트 카드의 "다시 풀기"도 같은 진입점을 사용한다. URL에
+    // ``from_bookmark=<id>`` 가 붙어 있으면 sessionStorage snapshot을 우선
+    // 채택하고, miss 시 list API 폴백으로 채운다. 둘 다 실패해도 검색 자체는
+    // 진행한다 — 배너만 안 보일 뿐.
+    useEffect(() => {
+        const q = searchParams.get("q");
+        if (!q || autoSearchDoneRef.current) return;
+        autoSearchDoneRef.current = true;
+
+        const fromBookmarkRaw = searchParams.get("from_bookmark");
+        const fromBookmarkId = fromBookmarkRaw ? Number(fromBookmarkRaw) : null;
+
+        if (fromBookmarkId !== null && Number.isFinite(fromBookmarkId)) {
+            // sessionStorage 캐시 우선 — 클릭 직전 적재된 snapshot이 있을 것.
+            const cached = getBookmarkRetrySnapshot(fromBookmarkId);
+            if (cached) {
+                setRetryBookmark(cached);
+            } else {
+                // 캐시 miss (새로고침 등) — list API로 폴백.
+                void (async () => {
+                    try {
+                        const found = await getSpeechBookmark(fromBookmarkId);
+                        if (found) setRetryBookmark(found);
+                    } catch (error) {
+                        reportError(error, { context: "speech-page", operation: "load-retry-bookmark" });
+                    }
+                })();
+            }
+        }
+
+        void handleSearch(q, true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams]);
+
     const handleBack = () => {
         resetRecorder();
         setView("search");
@@ -178,6 +262,7 @@ export default function SpeechPageClient() {
         setDragSelectedText("");
         setIsDragApplied(false);
         setSearchError("");
+        setRetryBookmark(null);
         resetEvaluationState();
     };
 
@@ -197,6 +282,7 @@ export default function SpeechPageClient() {
             setCurrentText(response.processedText);
             setPronunciationText(response.pronunciation);
             setPronunciationResults(response.results);
+            setPronunciationDrills(response.drills);
             setDragSelectedText("");
             setIsDragApplied(true);
         } catch (error) {
@@ -280,8 +366,29 @@ export default function SpeechPageClient() {
             await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
 
             handleConfirmRecording();
-            setPronunciationResults(finalResult);
+            setPronunciationResults(finalResult.wordResults);
+            setPronunciationDrills(finalResult.drills ?? []);
             setIsShowingEvaluationComplete(false);
+
+            // P2.11 — 다시 풀기 모드면 PATCH /attempt 로 retry 기록.
+            // 실패해도 분석 결과 노출에는 영향 없도록 best-effort.
+            if (retryBookmark) {
+                try {
+                    const firstWord = finalResult.wordResults[0];
+                    const updated = await recordBookmarkRetryAttempt(retryBookmark.id, {
+                        original: retryBookmark.original,
+                        standardPronunciation: retryBookmark.standardPronunciation,
+                        userPronunciation: firstWord?.userPronunciation ?? "",
+                        feedback: finalResult.wordResults.flatMap((w) => w.feedback ?? []),
+                        phonemeResults: finalResult.wordResults.flatMap((w) => w.phonemeResults ?? []),
+                        recognizedText: firstWord?.recognizedText,
+                        notice: firstWord?.notice,
+                    });
+                    setRetryBookmark(updated);
+                } catch (retryError) {
+                    reportError(retryError, { context: "speech-page", operation: "retry-attempt" });
+                }
+            }
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "poll" });
             const normalizedError = error as { message?: string };
@@ -311,12 +418,14 @@ export default function SpeechPageClient() {
                         evaluationStatusText={evaluationStatusText}
                         evaluationError={evaluationError}
                         pronunciationResults={pronunciationResults}
+                        pronunciationDrills={pronunciationDrills}
                         recordingState={recordingState}
                         recordedAudioUrl={recordedAudioUrl}
                         recordedDurationMs={recordedDurationMs}
                         recordedFileLabel={recordedFileLabel}
                         recordingElapsedMs={recordingElapsedMs}
                         recordingError={recordingError}
+                        retryBookmark={retryBookmark}
                         searchTextRef={searchTextRef}
                         onBack={handleBack}
                         onTextSelect={handleTextSelect}

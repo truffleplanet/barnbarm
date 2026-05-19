@@ -15,13 +15,13 @@ from __future__ import annotations
 
 import pytest
 
-from bareun_common.schemas import PhonemeTimestamp, RuleTrace
+from bareun_common.schemas import DrillPair, FeedbackResult, HighlightSpan, PhonemeTimestamp, RuleTrace
 from bareun_common.taxonomy import L1, L1Signature, PhonologicalProcess
 from bareun_feedback import attach_l1_signatures, build_feedback
 from bareun_g2p import hangul_to_ksampa, to_g2p_result
 from bareun_scoring import diagnose_utterance
 
-from app.adapters.feedback_adapter import to_word_results
+from app.adapters.feedback_adapter import to_drill_pairs, to_word_results
 
 
 def _ts(seq: list[str]) -> list[PhonemeTimestamp]:
@@ -365,3 +365,154 @@ def test_correct_pronunciation_all_words_pass(text):
     assert all(r.feedback == [] for r in results)
     # phonemeResults=None for all-correct.
     assert all(r.phonemeResults is None for r in results)
+
+
+# ---------------------------------------------------------------------------
+# to_drill_pairs: passthrough + dedupe + sort
+# ---------------------------------------------------------------------------
+
+
+def _make_feedback_with_drills(drills: list[DrillPair]) -> FeedbackResult:
+    return FeedbackResult(messages=[], highlights=[], drills=drills)
+
+
+def test_to_drill_pairs_empty_drills():
+    """FeedbackResult.drills가 비어 있으면 빈 리스트 반환."""
+    fb = _make_feedback_with_drills([])
+    assert to_drill_pairs(fb) == []
+
+
+def test_to_drill_pairs_passthrough_example_words():
+    """단일 DrillPair의 example_words가 그대로 통과."""
+    fb = _make_feedback_with_drills([
+        DrillPair(canonical="ll", realized="nn", example_words=["달·난", "물·문"]),
+    ])
+    result = to_drill_pairs(fb)
+    assert len(result) == 1
+    assert result[0].canonical == "ll"
+    assert result[0].realized == "nn"
+    assert result[0].exampleWords == ["달·난", "물·문"]
+
+
+def test_to_drill_pairs_dedupe_same_contrast():
+    """동일 (canonical, realized) 쌍이 여러 DrillPair로 들어오면 1개로 병합, 단어 중복 제거."""
+    fb = _make_feedback_with_drills([
+        DrillPair(canonical="ll", realized="nn", example_words=["달·난"]),
+        DrillPair(canonical="ll", realized="nn", example_words=["달·난", "물·문"]),  # 달·난 중복
+    ])
+    result = to_drill_pairs(fb)
+    assert len(result) == 1
+    # 달·난 중복 없이 2개
+    assert result[0].exampleWords == ["달·난", "물·문"]
+
+
+def test_to_drill_pairs_drop_empty_example_words():
+    """example_words가 비어 있는 DrillPair는 결과에서 제외."""
+    fb = _make_feedback_with_drills([
+        DrillPair(canonical="ll", realized="nn", example_words=[]),
+        DrillPair(canonical="k0", realized="ng", example_words=["국·궁"]),
+    ])
+    result = to_drill_pairs(fb)
+    assert len(result) == 1
+    assert result[0].canonical == "k0"
+
+
+def test_to_drill_pairs_sort_by_frequency():
+    """example_words 수가 많은 contrast가 앞으로 정렬."""
+    fb = _make_feedback_with_drills([
+        DrillPair(canonical="k0", realized="ng", example_words=["국·궁"]),               # 1개
+        DrillPair(canonical="ll", realized="nn", example_words=["달·난", "물·문", "별·번"]),  # 3개
+    ])
+    result = to_drill_pairs(fb)
+    assert len(result) == 2
+    assert result[0].canonical == "ll"  # 3개 → 우선
+    assert result[1].canonical == "k0"  # 1개 → 후순위
+
+
+# ---------------------------------------------------------------------------
+# P1.8: PhonemeResult.posterior — asr_posterior surface
+# ---------------------------------------------------------------------------
+
+
+def test_phoneme_results_posterior_propagated():
+    """DiagnosedError.asr_posterior가 PhonemeResult.posterior에 매핑된다 (P1.8).
+
+    substitution 오류를 강제로 만들어 asr_posterior 주입 후, 어댑터가
+    그 값을 phonemeResults[0].posterior에 올바르게 실어 보내는지 검증.
+    """
+    from dataclasses import replace
+    from bareun_scoring.alignment import AlignOp
+    from bareun_scoring.diagnosis import DiagnosedError
+    from bareun_common.schemas import FeedbackResult
+    from bareun_common.taxonomy import ErrorDomain, ErrorForm, UtteranceType
+    from bareun_common.schemas import DiagnosisTags
+
+    # 최소한의 DiagnosedError — substitution, asr_posterior=0.42
+    op = AlignOp(op="substitute", canon_idx=0, real_idx=0, canon="ll", realized="nn")
+    tags = DiagnosisTags(
+        utterance_type=UtteranceType.VALID_ATTEMPT,
+        reading_performance=None,
+        phonological_process=None,
+        error_form=ErrorForm.SUBSTITUTION,
+        error_domain=ErrorDomain.SEGMENTAL_CONSONANT,
+        l1_signature=None,
+        omission_position=None,
+        insertion_kind=None,
+        consonant_subdomain=None,
+        vowel_subdomain=None,
+    )
+    err = DiagnosedError(op=op, tags=tags, canonical_syllable_index=0, asr_posterior=0.42)
+
+    g2p = to_g2p_result("달")
+    fb = FeedbackResult(messages=[], highlights=[], drills=[])
+    results = to_word_results(
+        input_text="달",
+        g2p=g2p,
+        diagnosed=[err],
+        feedback=fb,
+    )
+    assert len(results) == 1
+    word = results[0]
+    assert word.phonemeResults is not None
+    assert len(word.phonemeResults) == 1
+    pr = word.phonemeResults[0]
+    assert pr.posterior == pytest.approx(0.42)
+
+
+def test_phoneme_results_posterior_none_for_omission():
+    """omission 오류(asr_posterior=None)는 posterior=None으로 나온다."""
+    from bareun_scoring.alignment import AlignOp
+    from bareun_scoring.diagnosis import DiagnosedError
+    from bareun_common.schemas import FeedbackResult
+    from bareun_common.taxonomy import ErrorDomain, ErrorForm, OmissionPosition, UtteranceType
+    from bareun_common.schemas import DiagnosisTags
+
+    op = AlignOp(op="delete", canon_idx=0, real_idx=None, canon="ll", realized=None)
+    tags = DiagnosisTags(
+        utterance_type=UtteranceType.VALID_ATTEMPT,
+        reading_performance=None,
+        phonological_process=None,
+        error_form=ErrorForm.OMISSION,
+        error_domain=ErrorDomain.SEGMENTAL_CONSONANT,
+        l1_signature=None,
+        omission_position=OmissionPosition.CODA_OMISSION,
+        insertion_kind=None,
+        consonant_subdomain=None,
+        vowel_subdomain=None,
+    )
+    # asr_posterior is None for omission — no realized phoneme was emitted
+    err = DiagnosedError(op=op, tags=tags, canonical_syllable_index=0, asr_posterior=None)
+
+    g2p = to_g2p_result("달")
+    fb = FeedbackResult(messages=[], highlights=[], drills=[])
+    results = to_word_results(
+        input_text="달",
+        g2p=g2p,
+        diagnosed=[err],
+        feedback=fb,
+    )
+    assert len(results) == 1
+    word = results[0]
+    assert word.phonemeResults is not None
+    pr = word.phonemeResults[0]
+    assert pr.posterior is None

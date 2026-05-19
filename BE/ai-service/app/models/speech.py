@@ -56,6 +56,9 @@ class PhonemeResult(BaseModel):
     syllableIndex: int = 0
     errorForm: str | None = None
     l1Signature: str | None = None
+    # P1.8 — ASR posterior from speech-worker; FE renders "확신 낮음" chip
+    # when < 0.55. None for omissions and legacy payloads.
+    posterior: float | None = None
 
 
 class ReadingPerformanceNotice(BaseModel):
@@ -76,6 +79,19 @@ class WordPronunciationResult(BaseModel):
     # not produce phoneme-level diagnoses) backward compatible.
     phonemeResults: list[PhonemeResult] | None = None
     notice: ReadingPerformanceNotice | None = None
+
+
+class DrillPairResponse(BaseModel):
+    """Mirror of ``BE/speech-worker/app/core/models.DrillPairResponse``.
+
+    ai-service consumes Kafka payloads produced by speech-worker; the two
+    schemas must stay in sync. ``exampleWords`` uses camelCase to match the
+    wire contract defined in BE/speech-worker.
+    """
+
+    canonical: str
+    realized: str
+    exampleWords: list[str] = Field(default_factory=list)
 
 
 class WordFeedbackContext(BaseModel):

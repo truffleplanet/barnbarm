@@ -235,8 +235,28 @@ root
  ├── AI/
  ├── Infra/
  ├── docs/
+ ├── .pre-commit-config.yaml  # local dev lint gate
  └── README.md
 ```
+
+## 🔧 개발 환경 — lint
+
+### pre-commit (로컬 커밋 게이트)
+
+```bash
+pip install pre-commit
+pre-commit install       # 클론 후 1회 실행
+# 이후 git commit 시 자동으로 lint가 실행됩니다
+```
+
+등록된 게이트:
+- **L1 label sync** — `L1Signature` enum 6개 파일 동기화 검사 (taxonomy.py 기준)
+- **AI ruff lint** — AI Python 코드 스타일 검사
+- **FE ESLint** — FE TypeScript/JavaScript 코드 스타일 검사
+
+실패 시 `AI/docs/l1-label-sync-policy.md` 참고.
+
+빌드·테스트·배포 파이프라인은 Jenkins가 담당합니다.
 
 ---
 
