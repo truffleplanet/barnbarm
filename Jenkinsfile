@@ -95,7 +95,8 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git pull origin develop
+                                git fetch origin develop
+                                git reset --hard origin/develop
                                 rm -f Infra/main_api/.env
                                 cp $ENV_FILE Infra/main_api/.env
                                 sed -i 's/\\r$//' Infra/main_api/.env
@@ -126,7 +127,8 @@ pipeline {
                             sh '''
                                 cd /home/kafka/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git pull origin develop
+                                git fetch origin develop
+                                git reset --hard origin/develop
                                 rm -f Infra/kafka/.env
                                 cp $ENV_FILE Infra/kafka/.env
                                 sed -i 's/\\r$//' Infra/kafka/.env
@@ -152,7 +154,8 @@ pipeline {
                             sh '''
                                 cd /home/monitoring/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git pull origin develop
+                                git fetch origin develop
+                                git reset --hard origin/develop
                                 rm -f Infra/monitoring/.env
                                 cp $ENV_FILE Infra/monitoring/.env
                                 sed -i 's/\\r$//' Infra/monitoring/.env
@@ -197,7 +200,8 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git pull origin develop
+                                git fetch origin develop
+                                git reset --hard origin/develop
 
                                 # 공유 .env: RUNPOD_API_KEY, HF_TOKEN, KAFKA_BOOTSTRAP_SERVERS
                                 # (+ 선택적 HF_GEMMA_*; speech 빌드는 무시).
@@ -256,7 +260,8 @@ pipeline {
                             sh '''
                                 cd /home/ubuntu/deploy/S14P31A302
                                 git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
-                                git pull origin develop
+                                git fetch origin develop
+                                git reset --hard origin/develop
 
                                 set -a
                                 . "$ENV_FILE"
