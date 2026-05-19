@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.4
 # whisper-worker image — Korean conversation STT (transformers + PyTorch CUDA).
 # 빌드 context 는 REPO ROOT (Jenkins 가 거기서 호출). speech-worker 와
 # 동일 패턴: AI/packages/common (logging_util, schemas) 를 mount 하기 위함.
@@ -6,6 +7,11 @@
 # 컨테이너의 inbound port 의존이 사라졌고 (Kafka outbound 만 사용),
 # 노출되는 8004 는 healthcheck/metrics probe 전용. RunPod Pod 의 port
 # expose 도 함께 제거 (Infra/runpod/deploy.py).
+#
+# Track R (2026-05-19): BuildKit syntax directive (line 1) 활성화로
+# `RUN --mount=type=cache,...` 가능. Whisper FP16 체크포인트 (~1.6GB)
+# HF download 를 builder cache mount 에 보존 → 같은 WHISPER_MODEL_ID
+# 재빌드 시 즉시 hit. registry cache (--cache-from/to) 와 함께 동작.
 #
 # Base: nvidia/cuda 12.1 cudnn8 runtime, ubuntu 22.04 — PyTorch 2.3+ 의
 # CUDA wheel (cu121) 과 호환. Jenkins ec2-agent 는 GPU 없음 — 빌드는 그냥
@@ -62,7 +68,12 @@ ENV PATH="/opt/BE/whisper-worker/.venv/bin:${PATH}"
 # Jenkins 가 deploy_env_runpod 의 HF_TOKEN 을 --build-arg 로 전달.
 ARG WHISPER_MODEL_ID=openai/whisper-large-v3-turbo
 ARG HF_TOKEN=
-RUN mkdir -p /models/whisper && \
+# BuildKit cache mounts (Track R): HF + uv 캐시가 layer 밖에 살아남아
+# 다음 빌드에서 동일 WHISPER_MODEL_ID 면 즉시 hit. 이미지 크기 영향 X.
+# sharing=locked 로 동일 builder 의 동시 빌드 충돌 방지.
+RUN --mount=type=cache,target=/root/.cache/huggingface,sharing=locked \
+    --mount=type=cache,target=/root/.cache/uv,sharing=locked \
+    mkdir -p /models/whisper && \
     if [ -n "$HF_TOKEN" ]; then \
         uvx --from huggingface_hub \
             hf download "$WHISPER_MODEL_ID" \
@@ -72,8 +83,7 @@ RUN mkdir -p /models/whisper && \
         uvx --from huggingface_hub \
             hf download "$WHISPER_MODEL_ID" \
                 --local-dir /models/whisper; \
-    fi \
-    && rm -rf /root/.cache/huggingface /root/.cache/uv
+    fi
 
 # ---- Application source ----
 COPY BE/whisper-worker/app ./app

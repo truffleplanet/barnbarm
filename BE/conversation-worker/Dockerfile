@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.4
 # conversation-worker image — built from REPO ROOT so AI/packages/ are
 # reachable. Jenkins / docker-compose set the build context to the repo
 # root and point `dockerfile:` at this file. Mirrors BE/speech-worker/Dockerfile.
@@ -8,6 +9,11 @@
 #
 # Pinned to a known-good stable cut (May 2026) instead of `:latest` for
 # reproducible builds. Bump deliberately when validating a newer release.
+#
+# BuildKit syntax directive (line 1) enables `RUN --mount=type=cache,...`,
+# so the ~8GB Gemma safetensors download below survives between ec2-agent
+# builds. Combined with registry cache (Jenkinsfile `--cache-from/to`),
+# this avoids the multi-minute HF pull on every CD run.
 FROM vllm/vllm-openai:v0.20.2-cu129-ubuntu2404
 
 # vllm image's ENTRYPOINT runs the OpenAI server directly. We need our own
@@ -67,14 +73,19 @@ ENV PATH="/opt/BE/conversation-worker/.venv/bin:${PATH}"
 ARG HF_GEMMA_REPO_ID=google/gemma-4-E4B-it
 ARG HF_REVISION=main
 ARG HF_TOKEN
-RUN test -n "$HF_TOKEN" \
+# BuildKit cache mounts: `/root/.cache/huggingface` carries the HF download
+# between builds; `/root/.cache/uv` keeps the `uvx` resolver/download cache.
+# Both live outside the final image layer — no size impact, just speed.
+# `sharing=locked` serialises concurrent builds against the same cache dir.
+RUN --mount=type=cache,target=/root/.cache/huggingface,sharing=locked \
+    --mount=type=cache,target=/root/.cache/uv,sharing=locked \
+    test -n "$HF_TOKEN" \
     && mkdir -p /models/gemma \
     && uvx --from huggingface_hub \
         hf download "$HF_GEMMA_REPO_ID" \
             --revision "$HF_REVISION" \
             --local-dir /models/gemma \
-            --token "$HF_TOKEN" \
-    && rm -rf /root/.cache/huggingface /root/.cache/uv
+            --token "$HF_TOKEN"
 
 # ---- Application source ----
 COPY BE/conversation-worker/app ./app

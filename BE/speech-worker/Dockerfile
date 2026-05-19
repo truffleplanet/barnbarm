@@ -1,6 +1,14 @@
+# syntax=docker/dockerfile:1.4
 # speech-worker image — built from REPO ROOT so AI/packages/ are reachable.
 # Jenkins / docker-compose set the build context to the repo root and
 # point `dockerfile:` at this file.
+#
+# BuildKit syntax directive (line 1) enables `RUN --mount=type=cache,...`,
+# letting the HuggingFace download below share `/root/.cache/huggingface`
+# across builds on the same ec2-agent. Combined with the registry cache
+# `--cache-from/to=type=registry,...` passed from Jenkinsfile, the
+# `hf download` layer hits cache instead of re-pulling ~few-GB weights
+# every build.
 FROM python:3.11-slim
 
 # torchaudio + soundfile need libsndfile; build-essential for any native
@@ -42,12 +50,19 @@ ENV PATH="/opt/BE/speech-worker/.venv/bin:${PATH}"
 ARG HF_REPO_ID=seunghun9927/bareun-wav2vec2-korean-phoneme
 ARG HF_REVISION=main
 ARG HF_TOKEN
-RUN test -n "$HF_TOKEN" && \
+# `--mount=type=cache` keeps the HF download cache between builds on the
+# same builder. `--local-dir` still materialises files into the layer,
+# so the resulting image is unchanged. `sharing=locked` serialises
+# concurrent builds against the same cache dir to avoid corruption.
+# The `rm -rf /root/.cache/huggingface` from the prior version is no
+# longer needed — the cache lives in the BuildKit cache mount, not in
+# the final layer.
+RUN --mount=type=cache,target=/root/.cache/huggingface,sharing=locked \
+    test -n "$HF_TOKEN" && \
     hf download "$HF_REPO_ID" \
         --revision "$HF_REVISION" \
         --local-dir /models/asr \
-        --token "$HF_TOKEN" \
-    && rm -rf /root/.cache/huggingface
+        --token "$HF_TOKEN"
 
 # ---- Application source ----
 COPY BE/speech-worker/app ./app
