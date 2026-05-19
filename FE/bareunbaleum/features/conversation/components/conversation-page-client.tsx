@@ -21,7 +21,7 @@ import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { isAuthRequiredError } from "@/lib/api/client";
 import { showErrorToast } from "@/lib/toast";
 
-type FeedbackLevel = "좋음" | "중간" | "보완 필요" | "나쁨";
+type FeedbackLevel = "우수" | "좋음" | "중간" | "보완 필요" | "나쁨";
 type ViewState = "group" | "practice" | "result";
 type ConversationCategory = "SHOPPING" | "EMERGENCY" | "DIRECTIONS" | "TRANSPORTATION" | "MEDICAL" | "ACCOMMODATION" | "BANKING" | "WORK_AND_SCHOOL" | "LEISURE";
 type GroupId = "shopping" | "emergency" | "directions" | "transportation" | "medical" | "accommodation" | "banking" | "work_and_school" | "leisure";
@@ -116,6 +116,7 @@ const groupById: Record<GroupId, ScenarioTemplate> = groups.reduce(
 );
 
 const levelTone: Record<FeedbackLevel, string> = {
+    우수: "bg-[#d4ecd9] text-[#1a6b35]",
     좋음: "bg-[#e8f6ec] text-[#2f8f4e]",
     중간: "bg-[#fff3df] text-[#c07b1f]",
     "보완 필요": "bg-[#fdeaea] text-[#d45c5c]",
