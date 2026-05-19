@@ -1,3 +1,62 @@
+# BE ↔ AI Service Contract (Speech + Conversation)
+
+> **최신 갱신 (2026-05-19)**: conversation 응답 컨트랙트에 `drills` 필드가 명시 추가됨
+> (Track 3 `BE/Feat/conversation-drills-explicit`). 기존 speech 컨트랙트는 변경 없음.
+
+---
+
+## Conversation 응답 컨트랙트
+
+### `GET /api/ai/v1/conversations/analyze/{jobId}` — DONE 응답 형식
+
+```json
+{
+  "status": "DONE",
+  "userAnswer": "<학습자 발화 원문>",
+  "contextEvaluation": {
+    "score": 85,
+    "grade": "좋음",
+    "feedback": "자연스럽고 적절한 표현이에요!"
+  },
+  "pronunciationEvaluation": {
+    "wordResults": [ /* speech 컨트랙트 §정식 응답 스키마와 동일 */ ],
+    "drills": [ /* speech 드릴과 동일 형식, optional */ ]
+  },
+  "nextQuestion": "그럼 음료는 뭘로 하시겠어요?",
+  "drills": [
+    { "canonical": "ㄹ", "realized": "", "exampleWords": ["달", "물", "겨울"] },
+    { "canonical": "ㄱ", "realized": "ㄲ", "exampleWords": ["가", "까"] }
+  ]
+}
+```
+
+**`drills` 필드 명시 이유**: 기존 구현은 conversation-worker / ai-service 모두 drills
+를 암묵적으로 통과(pass-through)하거나 생략해 FE ↔ core-service 간 컨트랙트가 불안정했다.
+`BE/Feat/conversation-drills-explicit`에서 모든 레이어에 명시적으로 추가:
+
+| 레이어 | 파일 | 변경 내용 |
+|---|---|---|
+| conversation-worker | `BE/conversation-worker/app/core/models.py` | `DrillItem` 모델 추가, `ConversationResponse.drills: list[DrillItem] = []` |
+| ai-service consumer | `BE/ai-service/app/kafka/consumer.py` | `_handle_conversation_message`에서 `drills` 읽어 저장 |
+| ai-service service | `BE/ai-service/app/services/conversation_service.py` | `_finalize_if_complete`에서 `drills` finalResult 포함 |
+| ai-service model | `BE/ai-service/app/models/conversation.py` | `ConversationDrillItem` Pydantic 모델 추가 |
+| core-service DTO | `BE/core-service/.../dto/response/ConversationDrillItem.kt` | Kotlin data class |
+| core-service DTO | `BE/core-service/.../dto/response/ConversationAnalyzeResultResponse.kt` | 전체 DONE 응답 DTO |
+
+**drills wire shape** (speech 드릴과 동일):
+```json
+{ "canonical": "ㄹ", "realized": "", "exampleWords": ["달", "물", "겨울"] }
+```
+
+**레거시 호환**: `drills` 필드 absent (mock-ai-worker, 구 conversation-worker) → ai-service가
+빈 리스트(`[]`)로 폴백. FE는 `drills?.length > 0`으로 분기하면 안전.
+
+**conversation-worker 생성 여부**: 현재 conversation-worker는 LLM(Gemma Tutor)만 사용하며
+bareun_feedback 파이프라인을 실행하지 않으므로 `drills`는 기본값 빈 리스트.
+향후 speech-worker 결과를 세션 컨텍스트에서 forwarding하는 통합 경로가 생기면 자동으로 채워진다.
+
+---
+
 # BE ↔ AI Speech Response Contract
 
 ## 결정 사항 (이 문서가 정식 컨트랙트)

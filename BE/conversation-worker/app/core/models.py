@@ -75,16 +75,41 @@ class TutorEvaluation(BaseModel):
     feedback: str
 
 
+class DrillItem(BaseModel):
+    """One minimal-pair drill recommendation for the conversation response.
+
+    Mirrors ``BE/speech-worker/app/core/models.DrillPairResponse`` with the
+    same camelCase wire names so FE can consume both speech and conversation
+    drill payloads uniformly.
+
+    Conversation-worker does not run bareun_feedback itself (no per-utterance
+    scoring pipeline), so ``drills`` is populated as an empty list by default.
+    When a future integration injects drill data (e.g. from a speech-worker
+    result in the same session), the list is forwarded unchanged.
+
+    Fields:
+        canonical   — the target phoneme / syllable the learner should produce.
+        realized    — the erroneous realization the learner produced.
+        exampleWords — list of minimal-pair / contrast word examples (may be empty).
+    """
+
+    canonical: str
+    realized: str
+    exampleWords: list[str] = Field(default_factory=list)
+
+
 class ConversationResponse(BaseModel):
     """Payload published on ``conversation_response``.
 
-    Keys ``jobId``, ``contextEvaluation``, ``nextQuestion`` are exactly
+    Keys ``jobId``, ``contextEvaluation``, ``nextQuestion``, ``drills`` are
     what ai-service's ``_handle_conversation_message`` reads.
     mock-ai-worker only emits the first two; we also emit ``nextQuestion``
     because TutorSession actually produces one and FE will need it.
-    Strict superset of the mock shape — no breakage either direction.
+    ``drills`` is a strict-superset addition — absent in the mock shape,
+    optional in ai-service so legacy fixtures stay compatible.
     """
 
     jobId: str
     contextEvaluation: TutorEvaluation
     nextQuestion: str
+    drills: list[DrillItem] = Field(default_factory=list)
