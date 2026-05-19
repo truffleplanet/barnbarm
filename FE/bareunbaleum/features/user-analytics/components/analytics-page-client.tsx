@@ -9,11 +9,25 @@ import {
     ArrowRight,
     BookmarkCheck,
     CalendarDays,
-    Info,
     Mic,
     Sparkles,
     TrendingUp,
 } from "lucide-react";
+import {
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    Cell,
+    ResponsiveContainer,
+    Tooltip,
+    LineChart,
+    Line,
+    CartesianGrid,
+    PieChart,
+    Pie,
+    Legend,
+} from "recharts";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
@@ -27,6 +41,7 @@ import type { UserAnalyticsResult, WeakSignatureItem } from "@/features/user-ana
 import { PlacementSummaryCard } from "@/features/placement/components/placement-summary-card";
 import { RecommendationPanel } from "@/features/recommendation/components/recommendation-panel";
 import { useLearnerL1 } from "@/features/recommendation/utils/use-learner-l1";
+import { usePlacementWeakness } from "@/features/recommendation/utils/use-placement-weakness";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { AUTH_CHANGE_EVENT, getAccessToken } from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils";
@@ -44,7 +59,6 @@ function formatShortDate(date: Date): string {
 }
 
 function parseIsoDate(value: string): Date {
-    // BE 가 "YYYY-MM-DD" 문자열을 그대로 보냄. 시간대 보정 없이 로컬 day 로 해석.
     const [year, month, day] = value.split("-").map((part) => Number(part));
     return new Date(year, (month ?? 1) - 1, day ?? 1);
 }
@@ -62,25 +76,35 @@ function getErrorMessage(error: unknown, fallback: string): string {
     return fallback;
 }
 
+// ── 차트 색상 팔레트 (다크모드에서도 잘 보이는 CSS 토큰 또는 사이트 색상) ──────────
+
+/** 빈도 순위 기반 심각도 색상 — 높을수록 강조 */
+const SEVERITY_COLORS = [
+    "#c0392b", // rank 1 — 높은 빈도 (red)
+    "#e67e22", // rank 2 — 중상 빈도 (orange)
+    "#f39c12", // rank 3 — 중간 빈도 (amber)
+    "#2980b9", // rank 4 — 낮은 빈도 (blue)
+    "#27ae60", // rank 5 — 가장 낮음 (green)
+];
+
+/** 도넛 차트용 팔레트 (L1 시그니처 5항목) */
+const DONUT_COLORS = ["#b5451b", "#c97d4e", "#d4956a", "#e2b99a", "#ecdec8"];
+
 /**
  * 학습 분석 마이페이지 메인 클라이언트 컴포넌트.
- * 비로그인 상태면 로그인 유도 카드를 그리고, 로그인 후엔 5개 카드(현황 / 음운 변화 /
- * L1 시그니처 / 최근 7일 활동 / 추천 문장) + 정확도 추세를 표시한다.
  */
 export default function AnalyticsPageClient() {
     const router = useRouter();
     const userL1 = useLearnerL1();
+    const placementWeakSignatures = usePlacementWeakness();
     const [analytics, setAnalytics] = useState<UserAnalyticsResult | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState("");
     const [isAuthed, setIsAuthed] = useState<boolean | null>(null);
 
     useEffect(() => {
-        // 브라우저에서만 토큰 확인. SSR 단계에서는 isAuthed=null 로 두고 placeholder 렌더.
         const sync = () => setIsAuthed(Boolean(getAccessToken()));
         sync();
-
-        // 로그인/로그아웃 이벤트에 반응해 페이지를 자동으로 다시 채운다.
         window.addEventListener(AUTH_CHANGE_EVENT, sync);
         window.addEventListener("storage", sync);
         return () => {
@@ -144,6 +168,7 @@ export default function AnalyticsPageClient() {
                                 analytics={analytics}
                                 userL1={userL1}
                                 recommendationTag={recommendationTag}
+                                placementWeakSignatures={placementWeakSignatures}
                                 onSentenceSelect={handleSentenceSelect}
                             />
                         )}
@@ -249,25 +274,22 @@ function UnauthedHero({ onLoginClick }: { onLoginClick: () => void }) {
     );
 }
 
-/**
- * 모든 분석 카드를 묶는 그리드. 신규 사용자(=시도 0회) 일 때는 안내 hero 로 대체.
- */
 function AnalyticsContent({
     analytics,
     userL1,
     recommendationTag,
+    placementWeakSignatures,
     onSentenceSelect,
 }: {
     analytics: UserAnalyticsResult;
     userL1: ReturnType<typeof useLearnerL1>;
     recommendationTag: ReturnType<typeof pickRecommendationTag>;
+    placementWeakSignatures: ReturnType<typeof usePlacementWeakness>;
     onSentenceSelect: (sentence: string) => void;
 }) {
     const isNewUser = analytics.totalPractices === 0;
 
     if (isNewUser) {
-        // 신규 사용자에게도 placement 진입 유도 카드는 우선 노출 — 진단 결과가 곧
-        // analytics 의 출발점이 되므로 NewUserHero 위에 함께 배치한다.
         return (
             <div className="space-y-6">
                 <PlacementSummaryCard />
@@ -294,6 +316,7 @@ function AnalyticsContent({
                 userL1={userL1 ?? null}
                 onSelect={onSentenceSelect}
                 tagFilter={recommendationTag}
+                placementWeakSignatures={placementWeakSignatures}
                 title="약점 보강 추천 문장"
                 className="w-full"
             />
@@ -385,27 +408,67 @@ function MetricCard({
     );
 }
 
+// ── 약점 음운 변화 TOP 5 — 가로 BarChart ────────────────────────────────────────
+
 function WeakProcessCard({ items }: { items: UserAnalyticsResult["weakPhonologicalProcesses"] }) {
+    const chartData = items.map((item) => ({ name: item.type, count: item.count }));
+
     return (
-        <BarListCard
-            title="자주 틀리는 음운 변화"
-            description="피드백에 가장 자주 등장한 음운 변화 5개예요."
-            icon={<AlertTriangle className="h-4 w-4" />}
-            iconAccent="bg-[var(--color-error)]/12 text-[var(--color-error)]"
-            items={items.map((item) => ({ label: item.type, count: item.count }))}
-            emptyText="아직 누적된 음운 변화 피드백이 없어요."
-        />
+        <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_10px_24px_rgba(91,58,41,0.05)] sm:p-6">
+            <header className="mb-4 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-error)]/12 text-[var(--color-error)]">
+                    <AlertTriangle className="h-4 w-4" />
+                </span>
+                <div className="flex-1">
+                    <h2 className="text-base font-semibold text-[var(--color-text-primary)] sm:text-lg">자주 틀리는 음운 변화</h2>
+                    <p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)] sm:text-sm">피드백에 가장 자주 등장한 음운 변화 5개예요.</p>
+                </div>
+            </header>
+
+            {items.length === 0 ? (
+                <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm leading-6 text-[var(--color-text-secondary)]">
+                    아직 누적된 음운 변화 피드백이 없어요.
+                </p>
+            ) : (
+                <ResponsiveContainer width="100%" height={Math.max(140, items.length * 44)}>
+                    <BarChart
+                        data={chartData}
+                        layout="vertical"
+                        margin={{ top: 0, right: 12, left: 4, bottom: 0 }}
+                    >
+                        <XAxis type="number" hide />
+                        <YAxis
+                            type="category"
+                            dataKey="name"
+                            width={82}
+                            tick={{ fontSize: 12, fill: "var(--color-text-primary)", fontWeight: 600 }}
+                            tickLine={false}
+                            axisLine={false}
+                        />
+                        <Tooltip
+                            cursor={{ fill: "rgba(91,58,41,0.05)" }}
+                            contentStyle={{
+                                borderRadius: "12px",
+                                border: "1px solid var(--color-border)",
+                                background: "var(--color-surface)",
+                                fontSize: 12,
+                            }}
+                            formatter={(value: number) => [`${value.toLocaleString("ko-KR")}회`, "빈도"]}
+                        />
+                        <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={22}>
+                            {chartData.map((_, i) => (
+                                <Cell key={i} fill={SEVERITY_COLORS[i] ?? SEVERITY_COLORS[SEVERITY_COLORS.length - 1]} />
+                            ))}
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            )}
+        </section>
     );
 }
 
-/**
- * 약점 L1 시그니처 TOP 5 카드.
- *
- * 각 항목을 클릭하면 해당 시그니처의 articulation 가이드 1개를 Dialog로 노출한다.
- * 가이드가 없는 시그니처는 버튼을 비활성화한다.
- *
- * ``userL1`` — 학습자 L1 코드. ArticulationGuideCard의 L1 필터로 전달된다.
- */
+// ── L1 시그니처 분포 — 도넛 PieChart ───────────────────────────────────────────
+
 function WeakSignatureCard({
     items,
     userL1,
@@ -414,7 +477,13 @@ function WeakSignatureCard({
     userL1: "ZH" | "JA" | "VI" | null;
 }) {
     const [selectedItem, setSelectedItem] = useState<WeakSignatureItem | null>(null);
-    const maxCount = items.reduce((max, item) => Math.max(max, item.count), 0);
+
+    const pieData = items.map((item) => ({
+        name: item.label,
+        value: item.count,
+        l1Signature: item.l1Signature,
+        raw: item,
+    }));
 
     return (
         <>
@@ -436,54 +505,55 @@ function WeakSignatureCard({
                         아직 누적된 발음 패턴 데이터가 없어요.
                     </p>
                 ) : (
-                    <ul className="flex flex-col gap-3" role="list">
-                        {items.map((item) => {
-                            const ratio = maxCount > 0 ? Math.max(0.08, item.count / maxCount) : 0;
-                            return (
-                                <li key={`${item.label}-${item.l1Signature}`} className="space-y-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedItem(item)}
-                                        className="w-full rounded-xl border border-transparent px-1 py-0.5 text-left transition hover:border-[var(--color-primary-300)] hover:bg-[var(--color-primary-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]"
-                                        aria-label={`${item.label} 발음 가이드 보기`}
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-1.5">
-                                                    <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                                                        {item.label}
-                                                    </p>
-                                                    <Info className="h-3 w-3 shrink-0 text-[var(--color-brown-300)]" aria-hidden="true" />
-                                                </div>
-                                                <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
-                                                    {item.l1Signature}
-                                                </p>
-                                            </div>
-                                            <span className="shrink-0 rounded-full bg-[var(--color-brown-500)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-primary-100)]">
-                                                {item.count.toLocaleString("ko-KR")}회
-                                            </span>
-                                        </div>
-                                    </button>
-                                    <div
-                                        className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-brown-100)]"
-                                        role="progressbar"
-                                        aria-valuenow={item.count}
-                                        aria-valuemin={0}
-                                        aria-valuemax={maxCount}
-                                    >
-                                        <div
-                                            className="h-full rounded-full bg-[var(--color-primary-500)]"
-                                            style={{ width: `${Math.round(ratio * 100)}%` }}
-                                        />
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
+                    <ResponsiveContainer width="100%" height={220}>
+                        <PieChart>
+                            <Pie
+                                data={pieData}
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={52}
+                                outerRadius={80}
+                                paddingAngle={3}
+                                dataKey="value"
+                                onClick={(entry) => {
+                                    if (entry && typeof entry.raw === "object") {
+                                        setSelectedItem(entry.raw as WeakSignatureItem);
+                                    }
+                                }}
+                                style={{ cursor: "pointer" }}
+                            >
+                                {pieData.map((_, i) => (
+                                    <Cell key={i} fill={DONUT_COLORS[i] ?? DONUT_COLORS[DONUT_COLORS.length - 1]} stroke="none" />
+                                ))}
+                            </Pie>
+                            <Tooltip
+                                contentStyle={{
+                                    borderRadius: "12px",
+                                    border: "1px solid var(--color-border)",
+                                    background: "var(--color-surface)",
+                                    fontSize: 12,
+                                }}
+                                formatter={(value: number) => [`${value.toLocaleString("ko-KR")}회`, "빈도"]}
+                            />
+                            <Legend
+                                iconType="circle"
+                                iconSize={8}
+                                wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
+                                formatter={(value: string) => (
+                                    <span style={{ color: "var(--color-text-primary)" }}>{value}</span>
+                                )}
+                            />
+                        </PieChart>
+                    </ResponsiveContainer>
+                )}
+
+                {items.length > 0 && (
+                    <p className="mt-1 text-center text-[10px] text-[var(--color-text-secondary)]">
+                        조각을 클릭하면 교정 가이드를 볼 수 있어요
+                    </p>
                 )}
             </section>
 
-            {/* 약점 패턴 articulation 가이드 모달 */}
             <Dialog open={selectedItem !== null} onOpenChange={(open) => { if (!open) setSelectedItem(null); }}>
                 <DialogContent className="border-[var(--color-border)] bg-[var(--color-surface)] sm:max-w-lg">
                     <DialogHeader>
@@ -502,7 +572,6 @@ function WeakSignatureCard({
                                 learnerL1={userL1}
                                 maxCount={1}
                             />
-                            {/* 가이드 매칭이 없을 때 안내 메시지 */}
                             <p className="mt-3 text-xs leading-5 text-[var(--color-text-secondary)]">
                                 해당 패턴의 가이드가 준비 중이거나, 학습자 L1과 매칭되지 않는 경우 카드가 표시되지 않을 수 있어요.
                             </p>
@@ -514,86 +583,7 @@ function WeakSignatureCard({
     );
 }
 
-interface BarListItem {
-    label: string;
-    sublabel?: string;
-    count: number;
-}
-
-function BarListCard({
-    title,
-    description,
-    icon,
-    iconAccent,
-    items,
-    emptyText,
-}: {
-    title: string;
-    description: string;
-    icon: React.ReactNode;
-    iconAccent: string;
-    items: BarListItem[];
-    emptyText: string;
-}) {
-    const maxCount = items.reduce((max, item) => Math.max(max, item.count), 0);
-
-    return (
-        <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_10px_24px_rgba(91,58,41,0.05)] sm:p-6">
-            <header className="mb-4 flex items-start gap-3">
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", iconAccent)}>
-                    {icon}
-                </span>
-                <div className="flex-1">
-                    <h2 className="text-base font-semibold text-[var(--color-text-primary)] sm:text-lg">{title}</h2>
-                    <p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)] sm:text-sm">{description}</p>
-                </div>
-            </header>
-
-            {items.length === 0 ? (
-                <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm leading-6 text-[var(--color-text-secondary)]">
-                    {emptyText}
-                </p>
-            ) : (
-                <ul className="flex flex-col gap-3" role="list">
-                    {items.map((item) => {
-                        const ratio = maxCount > 0 ? Math.max(0.08, item.count / maxCount) : 0;
-                        return (
-                            <li key={`${item.label}-${item.sublabel ?? ""}`} className="space-y-1">
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                                            {item.label}
-                                        </p>
-                                        {item.sublabel && (
-                                            <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
-                                                {item.sublabel}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <span className="shrink-0 rounded-full bg-[var(--color-brown-500)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-primary-100)]">
-                                        {item.count.toLocaleString("ko-KR")}회
-                                    </span>
-                                </div>
-                                <div
-                                    className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-brown-100)]"
-                                    role="progressbar"
-                                    aria-valuenow={item.count}
-                                    aria-valuemin={0}
-                                    aria-valuemax={maxCount}
-                                >
-                                    <div
-                                        className="h-full rounded-full bg-[var(--color-primary-500)]"
-                                        style={{ width: `${Math.round(ratio * 100)}%` }}
-                                    />
-                                </div>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </section>
-    );
-}
+// ── 최근 7일 활동 — LineChart ────────────────────────────────────────────────────
 
 function RecentActivityCard({
     activity,
@@ -602,7 +592,14 @@ function RecentActivityCard({
     activity: UserAnalyticsResult["recentActivity"];
     accuracy: UserAnalyticsResult["accuracyTrend"];
 }) {
-    const maxCount = activity.reduce((max, item) => Math.max(max, item.count), 0);
+    const chartData = activity.map((item) => {
+        const date = parseIsoDate(item.date);
+        return {
+            label: `${formatDayLabel(date)} ${formatShortDate(date)}`,
+            count: item.count,
+            date: item.date,
+        };
+    });
 
     return (
         <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_10px_24px_rgba(91,58,41,0.05)] sm:p-6">
@@ -614,7 +611,7 @@ function RecentActivityCard({
                     <div>
                         <h2 className="text-base font-semibold text-[var(--color-text-primary)] sm:text-lg">최근 7일 활동</h2>
                         <p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)] sm:text-sm">
-                            매일의 발음 시도 수와 평균 정확도예요.
+                            매일의 발음 시도 수예요.
                         </p>
                     </div>
                 </div>
@@ -636,35 +633,41 @@ function RecentActivityCard({
                 )}
             </header>
 
-            <div className="grid grid-cols-7 gap-2">
-                {activity.map((item) => {
-                    const date = parseIsoDate(item.date);
-                    const ratio = maxCount > 0 ? Math.max(0.08, item.count / maxCount) : 0;
-                    return (
-                        <div key={item.date} className="flex flex-col items-center gap-1.5">
-                            <div className="flex h-24 w-full items-end justify-center rounded-xl bg-[var(--color-brown-100)] p-1">
-                                <div
-                                    className={cn(
-                                        "w-full rounded-md transition-all",
-                                        item.count === 0 ? "bg-[var(--color-border)]" : "bg-[var(--color-primary-500)]",
-                                    )}
-                                    style={{ height: `${Math.round(ratio * 100)}%` }}
-                                    aria-hidden="true"
-                                />
-                            </div>
-                            <div className="text-center text-[10px] leading-3">
-                                <p className="font-semibold text-[var(--color-text-primary)]">
-                                    {formatDayLabel(date)}
-                                </p>
-                                <p className="text-[var(--color-text-secondary)]">{formatShortDate(date)}</p>
-                            </div>
-                            <p className="text-[11px] font-semibold text-[var(--color-brown-500)]">
-                                {item.count.toLocaleString("ko-KR")}회
-                            </p>
-                        </div>
-                    );
-                })}
-            </div>
+            <ResponsiveContainer width="100%" height={180}>
+                <LineChart data={chartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-brown-100)" vertical={false} />
+                    <XAxis
+                        dataKey="label"
+                        tick={{ fontSize: 10, fill: "var(--color-text-secondary)" }}
+                        tickLine={false}
+                        axisLine={false}
+                    />
+                    <YAxis
+                        allowDecimals={false}
+                        tick={{ fontSize: 10, fill: "var(--color-text-secondary)" }}
+                        tickLine={false}
+                        axisLine={false}
+                    />
+                    <Tooltip
+                        contentStyle={{
+                            borderRadius: "12px",
+                            border: "1px solid var(--color-border)",
+                            background: "var(--color-surface)",
+                            fontSize: 12,
+                        }}
+                        formatter={(value: number) => [`${value.toLocaleString("ko-KR")}회`, "발음 시도"]}
+                        labelStyle={{ color: "var(--color-text-secondary)", fontWeight: 600 }}
+                    />
+                    <Line
+                        type="monotone"
+                        dataKey="count"
+                        stroke="#b5451b"
+                        strokeWidth={2.5}
+                        dot={{ fill: "#b5451b", r: 4, strokeWidth: 0 }}
+                        activeDot={{ r: 6, fill: "#c97d4e" }}
+                    />
+                </LineChart>
+            </ResponsiveContainer>
         </section>
     );
 }
