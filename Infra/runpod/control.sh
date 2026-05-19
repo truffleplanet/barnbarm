@@ -26,12 +26,18 @@ cd "$(dirname "$0")"
 [ -f .env ] && set -a && . .env && set +a
 
 : "${RUNPOD_API_KEY:?RUNPOD_API_KEY missing (define in .env or export)}"
-# POD_NAME이 conversation 이면 conversation 이미지, 아니면 speech 기본.
-if [ "${POD_NAME:-}" = "bareun-conversation-worker" ]; then
-    IMAGE_DEFAULT="${IMAGE:-truffleplanet/bareun-conversation-worker:latest}"
-else
-    IMAGE_DEFAULT="${IMAGE:-truffleplanet/bareun-speech-worker:latest}"
-fi
+# POD_NAME 에 따라 기본 IMAGE 결정.
+case "${POD_NAME:-}" in
+    bareun-conversation-worker)
+        IMAGE_DEFAULT="${IMAGE:-truffleplanet/bareun-conversation-worker:latest}"
+        ;;
+    bareun-whisper-worker)
+        IMAGE_DEFAULT="${IMAGE:-truffleplanet/bareun-whisper-worker:latest}"
+        ;;
+    *)
+        IMAGE_DEFAULT="${IMAGE:-truffleplanet/bareun-speech-worker:latest}"
+        ;;
+esac
 
 # uv 또는 시스템 python — 둘 다 OK. .venv 있으면 우선.
 if [ -d .venv ]; then

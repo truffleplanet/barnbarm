@@ -260,6 +260,96 @@ pipeline {
                     }
                 }
 
+                // whisper-worker Pod (Track K): Korean conversation STT — transformers
+                // Whisper + PyTorch CUDA, HTTP+WS API. ai-service 는 EC2 main_api 에
+                // CPU 로 남고, STT 만 별도 RunPod GPU Pod 으로 분리해 latency / cost
+                // / failure isolation 을 분리.
+                //
+                // 같은 deploy_env_runpod 자격 (RUNPOD_API_KEY/HF_TOKEN) 사용, Pod
+                // 식별값 (POD_NAME=bareun-whisper-worker, disk 20GB) 은 stage 가 export.
+                // deploy.py 가 POD_NAME 분기로 8004/http 포트를 자동 expose.
+                stage('CD - Build & Deploy (whisper-worker)') {
+                    agent { label 'ec2-agent' }
+                    steps {
+                        withCredentials([
+                            file(credentialsId: 'deploy_env_runpod', variable: 'ENV_FILE'),
+                            usernamePassword(
+                                credentialsId: 'dockerhub-credentials',
+                                usernameVariable: 'DH_USER',
+                                passwordVariable: 'DH_PASS'
+                            ),
+                            string(credentialsId: 'gitlab-token-text', variable: 'GITLAB_TOKEN')
+                        ]) {
+                            sh '''
+                                cd /home/ubuntu/deploy/S14P31A302
+                                git remote set-url origin https://oauth2:$GITLAB_TOKEN@lab.ssafy.com/s14-final/S14P31A302.git
+                                git fetch origin develop
+                                git reset --hard origin/develop
+
+                                set -a
+                                . "$ENV_FILE"
+                                # Pod 식별값 — speech / conversation stage 와 다른 값.
+                                POD_NAME=bareun-whisper-worker
+                                # transformers + torch + cudnn runtime + whisper-small
+                                # bake (~500MB) + deps (~3GB) + 여유. large-v3 로 키우면
+                                # 30GB 권장.
+                                POD_CONTAINER_DISK_GB=20
+                                # 모델 토글 — 운영 권장은 large-v3 또는 KO fine-tune.
+                                # 초기 안정성은 small. .env override 가능.
+                                : "${WHISPER_MODEL_ID:=openai/whisper-small}"
+                                set +a
+
+                                IMAGE=$DH_USER/bareun-whisper-worker
+                                IMAGE_TAG=$IMAGE:$GIT_COMMIT
+
+                                # ---- isolated docker config (parallel stage race 회피) ----
+                                # speech / conversation / whisper 세 stage 가 같은 ec2-agent +
+                                # 같은 docker daemon 을 공유하므로 글로벌 ~/.docker/config.json
+                                # 이 다른 stage 의 docker logout 영향을 받아
+                                # `insufficient_scope: authorization failed` 가 발생한다.
+                                # DOCKER_CONFIG 로 stage 별 격리.
+                                export DOCKER_CONFIG=/tmp/dockercfg-whisper-${BUILD_NUMBER}
+                                mkdir -p "$DOCKER_CONFIG"
+
+                                # ---- build + push (retry 3 회) ----
+                                # WHISPER_MODEL_ID build-arg 로 이미지에 모델 snapshot 을 bake.
+                                # public 변종(openai/whisper-small)은 HF_TOKEN 없이 가능하나,
+                                # gated KO fine-tune 으로 전환 시 deploy_env_runpod 의 HF_TOKEN
+                                # 이 그대로 전달돼 동작.
+                                echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                                docker build \
+                                    --build-arg HF_TOKEN="$HF_TOKEN" \
+                                    --build-arg WHISPER_MODEL_ID="$WHISPER_MODEL_ID" \
+                                    -t "$IMAGE_TAG" \
+                                    -t "$IMAGE:latest" \
+                                    -f BE/whisper-worker/Dockerfile \
+                                    .
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE_TAG" && break
+                                    echo "[whisper] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE:latest" && break
+                                    echo "[whisper] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
+                                docker logout
+                                rm -rf "$DOCKER_CONFIG"
+
+                                # ---- rotate RunPod Pod via SDK ----
+                                cd Infra/runpod
+                                python3 -m venv .venv
+                                . .venv/bin/activate
+                                pip install --quiet runpod
+                                python deploy.py create \
+                                    --image "$IMAGE_TAG" \
+                                    --respect-hours
+                            '''
+                        }
+                    }
+                }
+
                 // conversation-worker Pod: vLLM + Gemma 4 E4B-it (safetensors).
                 // 같은 공유 .env를 사용하지만 POD_NAME / 디스크 크기 / Gemma 빌드
                 // 인자를 stage가 직접 셋팅하므로 speech Pod과 분리됨.

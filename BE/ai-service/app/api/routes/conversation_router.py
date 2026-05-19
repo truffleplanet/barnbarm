@@ -20,7 +20,7 @@ from app.services.conversation_service import (
     save_next_question,
 )
 from app.services.vad_service import preprocess_audio
-from app.services.whisper_service import transcribe
+from app.services.whisper_service import WhisperWorkerError, transcribe
 
 logger = get_logger(__name__)
 
@@ -92,7 +92,19 @@ async def analyze_conversation(
         processed_audio = preprocess_audio(audio_bytes)
         t_preprocess = time.perf_counter()
 
-        user_text = await transcribe(processed_audio)
+        try:
+            user_text = await transcribe(processed_audio)
+        except WhisperWorkerError as exc:
+            # Track K: Whisper STT 가 별도 RunPod Pod 에서 도는 만큼, 네트워크
+            # 단절 / Pod down 시 silent 빈 문자열 반환은 위험 (사용자에게
+            # "전혀 인식 안됨" 으로 보이고, 그 자체로 "잘못 발음한 것" 으로
+            # 잘못 분석될 수 있음). 명시적 503 으로 폴백 — 호출자가 retry
+            # 안내 UI 띄울 수 있게.
+            raise AppException(
+                code="STT_UNAVAILABLE",
+                message="음성 인식 서비스에 일시적으로 연결할 수 없습니다.",
+                status_code=503,
+            ) from exc
         t_transcribe = time.perf_counter()
 
         job_id = await create_analyze_job(sessionId, user_text)

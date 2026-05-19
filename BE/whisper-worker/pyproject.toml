@@ -1,0 +1,53 @@
+[project]
+name = "whisper-worker"
+version = "0.1.0"
+description = "Korean conversation STT worker — Whisper (transformers/openai-whisper) behind a FastAPI HTTP+WebSocket transport, RunPod Pod."
+requires-python = ">=3.11,<3.12"
+# stack 선택: transformers + torch + torchaudio.
+# - `openai-whisper`(pip)는 단일 모델 GGML-style 로더만 제공해서 한국어
+#   fine-tune checkpoint(`ghost613/...`, `seastar105/...`) 와 호환이 불편.
+# - faster-whisper(ctranslate2)는 트랙 J1이 이미 시도했고, 사용자 피드백이
+#   "기본 whisper" 선호. transformers HF stack은 model.from_pretrained()으로
+#   모든 KO fine-tune checkpoint 를 그대로 받아 적재할 수 있고, 추론 코드도
+#   `generate(language="ko", task="transcribe")` 한 줄이라 가장 검증된 path.
+# torchaudio 는 webm/m4a → wav 디코딩 (ffmpeg backend) 와 16kHz resample 용.
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.10.1",
+    "pydantic-settings>=2.0.0",
+    "python-multipart>=0.0.20",
+    "numpy>=1.26,<2.0",
+    "soundfile>=0.12",
+    # transformers stack — KO fine-tune checkpoint 호환 위해 4.44+ 권장.
+    "transformers>=4.44",
+    "torch>=2.3",
+    "torchaudio>=2.3",
+    "accelerate>=0.30",
+    "bareun-common",
+    "prometheus-client>=0.20.0",
+    "websockets>=12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.4.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27",
+]
+
+[tool.uv.sources]
+# bareun-common 는 로깅 / 스키마 단일 출처 — speech-worker / conversation-worker
+# 와 동일한 path 의존 패턴.
+bareun-common = { path = "../../AI/packages/common", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
