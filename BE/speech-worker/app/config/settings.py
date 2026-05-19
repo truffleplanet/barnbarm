@@ -84,18 +84,25 @@ class Settings(BaseSettings):
     #   WS1  promoted default "l1_only" → "l1_plus_process" because the L1
     #        matcher had only 14% recall; without process-level surfacing learners
     #        saw nothing for ~86% of mismatched utterances.
-    #   B-2  L1 threshold sweep (2026-05-19) — VI/ZH/JA matcher recall raised to
-    #        71–79%.  Sweep of 225 cells (n_VI=500, n_ZH/JA=100) shows
-    #        l1_plus_process causes 55–62% over-surface (≥3 msgs/utt) across all
-    #        three L1 cohorts; l1_only reduces that to 37–45% with silence rate
-    #        held at 6–9%.  See AI/docs/l1-threshold-sweep.md §2, §9.
+    #   B-2  L1 threshold sweep (2026-05-19) tightened the default to "l1_only"
+    #        after the matcher recall rose to 71–79%, on the FP-defense rationale.
+    #   2026-05-19 (Track C) — sweep's FP signal came from a native-baseline that
+    #        wasn't representative of the production learner mix. Filtering by L1
+    #        match alone hid the universal process / generic diagnoses the original
+    #        "wav2vec2 + g2pk2 rule-based" comparison was meant to expose. We now
+    #        run **wording-branching** instead of binary filtering: every diagnosed
+    #        error is eligible to surface, but ``bareun_feedback.builder`` picks
+    #        L1-specific phrasing only when an L1 signature attaches and falls
+    #        back to a universal (PhonologicalProcess / Domain×Form) message
+    #        otherwise. The binary filter remains as an env-var-tunable safety
+    #        valve for QA / rollback.
     #
-    # Decision: default reverted to "l1_only".  Override with env var SURFACE_POLICY
+    # Decision: default restored to "all". Override with env var SURFACE_POLICY
     # to test other values without redeploying:
-    #   SURFACE_POLICY=l1_plus_process  (previous production behaviour)
-    #   SURFACE_POLICY=all              (QA / audit only — all errors surfaced)
+    #   SURFACE_POLICY=l1_plus_process  (legacy WS1 behaviour — L1 + process)
+    #   SURFACE_POLICY=l1_only          (B-2 conservative behaviour — L1 matches only)
     surface_policy: Literal["l1_only", "l1_plus_process", "all"] = Field(
-        default="l1_only", alias="SURFACE_POLICY"
+        default="all", alias="SURFACE_POLICY"
     )
     # Learner L1 fallback when the request doesn't supply one. None disables
     # L1 attach (process/generic still surface under l1_plus_process/all).

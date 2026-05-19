@@ -57,7 +57,7 @@ def build_feedback(
     *,
     errors: list[DiagnosedError],
     input_text: str,
-    surface_policy: SurfacePolicy = "l1_plus_process",
+    surface_policy: SurfacePolicy = "all",
 ) -> FeedbackResult:
     """Render messages, highlights, and drills for one utterance.
 
@@ -69,19 +69,34 @@ def build_feedback(
     edge cases like ㄴ첨가 in compounds are rare enough to accept the
     occasional off-by-one rather than carry full alignment data.
 
-    ``surface_policy`` controls which diagnoses become user-facing
-    feedback — a defense against ASR-noise false positives:
+    Wording strategy (Track-C 2026-05-19): the default policy is
+    ``"all"`` so every diagnosed error is eligible to surface. The
+    *wording* — not the surface decision — is what branches on whether
+    an L1 signature attached:
 
-      - ``"l1_only"`` (conservative): only errors with a matched
-        :class:`L1Signature` produce messages/highlights/drills. Native
-        FP audit showed the L1 matcher rate (~14%) is far closer to the
-        true learner-error floor than the raw ≥1-error rate (~52%).
-      - ``"l1_plus_process"`` (default, WS1): also surface
-        :class:`PhonologicalProcess` diagnoses (NASALIZATION /
-        LATERALIZATION / ...). LLM 보강 경로가 룰 침묵 시 채워주므로
-        false positive 비용이 낮아진 만큼 default를 한 단계 완화.
-      - ``"all"``: surface everything, including generic Domain×Form
-        fallbacks. Best for debugging, riskiest for end users.
+      - L1 signature present → :data:`L1_MESSAGES` template (targeted,
+        contrastive with the learner's L1).
+      - No L1 signature, but a :class:`PhonologicalProcess` matched →
+        :data:`PROCESS_MESSAGES` (rule-applied universal wording).
+      - Neither matched → :data:`GENERIC_MESSAGES` keyed by Domain ×
+        Form (e.g. SEGMENTAL_CONSONANT × SUBSTITUTION).
+
+    This restores the original "wav2vec2 + g2pk2 rule-based" comparison
+    that B-2's binary filter accidentally suppressed for the L1-mismatched
+    majority of diagnoses.
+
+    ``surface_policy`` remains as an env-var-tunable safety valve for QA
+    / rollback — it still gates which errors *appear at all*, before
+    wording selection:
+
+      - ``"all"`` (default): every diagnosis surfaces; wording branches
+        per L1 attach as above. Restores the universal × L1-specific
+        coverage the project was designed around.
+      - ``"l1_plus_process"`` (legacy WS1 default): hide diagnoses that
+        fell through to the generic Domain×Form bucket. Useful if a
+        future generic template proves too noisy.
+      - ``"l1_only"`` (B-2 conservative default): hide everything that
+        didn't match an L1 signature. Last-resort FP-defense floor.
     """
     messages: list[FeedbackMessage] = []
     highlights: list[HighlightSpan] = []

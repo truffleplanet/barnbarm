@@ -168,9 +168,9 @@ def test_l1_only_policy_hides_process_and_generic():
     assert fb_l1_only.drills == []
 
 
-def test_default_policy_is_l1_plus_process_and_surfaces_processes():
-    """WS3 default policy = l1_plus_process. PhonologicalProcess
-    diagnoses now surface without needing an explicit policy override.
+def test_default_policy_is_all_and_surfaces_processes():
+    """Track-C 2026-05-19 default policy = "all". PhonologicalProcess
+    diagnoses surface without needing an explicit policy override.
     """
     from bareun_common.schemas import RuleTrace
 
@@ -196,6 +196,42 @@ def test_default_policy_is_l1_plus_process_and_surfaces_processes():
     fb_default = build_feedback(errors=enriched, input_text="국물")
     assert fb_default.messages, "default policy should surface process diagnoses"
     assert any("비음화" in m.text for m in fb_default.messages)
+
+
+def test_default_policy_surfaces_generic_when_no_l1_or_process():
+    """Track-C 2026-05-19: with default "all", L1-mismatched substitutions
+    that have no PhonologicalProcess match still surface via the
+    Domain × Form generic template.
+
+    Previously (B-2 default "l1_only" / WS1 default "l1_plus_process")
+    this case was hidden, suppressing the universal "wav2vec2 + g2pk2"
+    error wording for the majority of diagnoses where the learner's L1
+    happened not to match.  The default must surface a non-empty
+    message + highlight + (when a PAIR_DRILL bank entry exists) drill.
+    """
+    canon = ["hh", "aa", "nn", "uu", "ll"]
+    real = ["k0", "aa", "nn", "uu", "ll"]  # ㅎ → ㄱ — no ZH L1 sig for hh
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="하늘",
+        rule_traces=[],
+    )
+    enriched = attach_l1_signatures(diag.errors, L1.ZH)
+    fb_default = build_feedback(errors=enriched, input_text="하늘")
+    assert fb_default.messages, (
+        "default policy must surface universal Domain×Form wording when no "
+        "L1 signature attaches"
+    )
+    # No L1 signature attached → l1_signature must be None and wording falls
+    # back to generic. The message still names the contrast.
+    msg = fb_default.messages[0]
+    assert msg.l1_signature is None
+    assert "ㅎ" in msg.text
+    assert "ㄱ" in msg.text
+    # Highlight should land on syllable 0 (the 하 → 가 swap).
+    assert any(h.char_start == 0 for h in fb_default.highlights)
 
 
 def test_drill_dedupe_within_utterance():
