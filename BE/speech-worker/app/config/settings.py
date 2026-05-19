@@ -148,6 +148,55 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MAX_ERROR_RATE", "BAREUN_MAX_ERROR_RATE"),
     )
 
+    # ---- GOP method toggle (Track 1, 2026-05-19) ----
+    # ``soft`` (default) → ``compute_substitution_gop`` — single-frame estimate at
+    # the realized phoneme's emission frame. Cheap; what production has shipped
+    # since v1.6.
+    # ``forced`` → ``compute_forced_boundary_gop`` — averages the canonical
+    # posterior across the CTC forced-alignment span for that canonical phoneme
+    # (frames produced by ``bareun_asr.forced_align.ctc_forced_align``, converted
+    # to ms via ``frame_rate_hz``). Eliminates soft-boundary contamination on
+    # short phonemes (< 40 ms). The 2026-05-19 sweep
+    # (``AI/docs/gop-realogit-sweep-2026-05-19.md``) showed L2 ``mean_messages``
+    # 2.77 vs 3.03 (more conservative) at identical native rates — i.e. tighter
+    # acoustic adherence without raising silence_rate.
+    #
+    # Default ``soft`` preserves the current production behaviour; flip via env
+    # ``GOP_METHOD=forced`` for A/B without redeploying. Forced falls back to
+    # soft when ``ctc_forced_align`` returns None (CPU env without torchaudio,
+    # vocab mismatch, audio too short) — degraded mode is logged + reflected
+    # in the ``gop_method`` metric label.
+    gop_method: Literal["soft", "forced"] = Field(
+        default="soft", alias="GOP_METHOD"
+    )
+    # CTC frame rate used for ms↔frame conversion when ``gop_method=forced``.
+    # wav2vec2-large with 20 ms stride = 50 Hz; override for other base models.
+    gop_frame_rate_hz: float = Field(default=50.0, alias="GOP_FRAME_RATE_HZ")
+
+    # ---- A/B split infrastructure (Track 2, 2026-05-19) ----
+    # When ``surface_policy_ab_enabled=true`` the pipeline ignores the static
+    # ``surface_policy`` setting for each request and instead picks
+    # ``surface_policy_ab_mode_a`` or ``surface_policy_ab_mode_b`` based on a
+    # deterministic hash of the request's ``jobId`` (50/50 split). The bucket
+    # label is echoed back on the response (``abBucket``), emitted on the
+    # ``bareun_worker_utterances_total{ab_bucket}`` metric, and propagated all
+    # the way to ``UserPractice.ab_bucket`` so downstream analysis
+    # (``BE/speech-worker/scripts/ab_report.py``) can compute bucket-level
+    # reward (bookmark/utterance) ratios.
+    #
+    # Default off (``ab_bucket="off"`` everywhere) so the existing static
+    # ``surface_policy`` path is untouched. See
+    # ``AI/docs/surface-policy-ab-infra.md`` for the split policy.
+    surface_policy_ab_enabled: bool = Field(
+        default=False, alias="SURFACE_POLICY_AB_ENABLED"
+    )
+    surface_policy_ab_mode_a: Literal["l1_only", "l1_plus_process", "all"] = Field(
+        default="all", alias="SURFACE_POLICY_AB_MODE_A"
+    )
+    surface_policy_ab_mode_b: Literal["l1_only", "l1_plus_process", "all"] = Field(
+        default="l1_plus_process", alias="SURFACE_POLICY_AB_MODE_B"
+    )
+
 
 @lru_cache
 def get_settings() -> Settings:

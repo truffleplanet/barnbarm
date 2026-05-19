@@ -78,11 +78,19 @@ _worker_model_loaded.labels(model="whisper").set(0)
 _worker_model_loaded.labels(model="forced_align").set(0)
 # surface_policy 별 완료 utterance 수 — policy 전환 시 어떤 policy로 처리됐는지 추적
 # label: surface_policy ∈ {l1_only, l1_plus_process, all}
-# cardinality: 3 (enum 수준으로 고정)
+# gop_method ∈ {soft, forced, soft_boundary_fallback, none} — Track 1 (2026-05-19) GOP 활성
+#   - "soft": compute_substitution_gop (default, 단일 emission 프레임)
+#   - "forced": compute_forced_boundary_gop + ctc_forced_align span
+#   - "soft_boundary_fallback": forced 요청됐으나 ctc_forced_align None 반환으로
+#                                soft GOP로 자동 fallback (관찰 가능성용)
+#   - "none": reading gate 등으로 진단 자체가 스킵됨
+# ab_bucket ∈ {A, B, off} — Track 2 request-level A/B split.
+#   "off"는 SURFACE_POLICY_AB_ENABLED=false에서 모든 utterance가 받는 라벨.
+# cardinality: 3 × 4 × 3 = 36 — enum 수준 고정이므로 안전.
 _worker_utterances_total = Counter(
     "bareun_worker_utterances_total",
-    "Total utterances processed, labelled by the active surface_policy.",
-    labelnames=("surface_policy",),
+    "Total utterances processed, labelled by the active surface_policy / gop_method / ab_bucket.",
+    labelnames=("surface_policy", "gop_method", "ab_bucket"),
 )
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -263,6 +271,64 @@ def _resolve_l1(req: SpeechRequest):
         return None
 
 
+# ── Track 2: request-level A/B split ────────────────────────────────────────
+def _ab_bucket_for_request(job_id: str) -> str:
+    """Deterministic 50/50 split keyed by ``job_id``.
+
+    Returns ``"A"`` / ``"B"`` when ``settings.surface_policy_ab_enabled`` is
+    true, ``"off"`` otherwise. The hash uses blake2b over the utf-8 bytes;
+    we deliberately avoid Python's ``hash()`` because it salts per-process
+    (PYTHONHASHSEED) and the split must be reproducible across worker
+    restarts and processes for log/metric joins to make sense.
+    """
+    if not settings.surface_policy_ab_enabled:
+        return "off"
+    import hashlib
+
+    h = hashlib.blake2b(job_id.encode("utf-8"), digest_size=8).digest()
+    val = int.from_bytes(h, "big")
+    return "A" if val % 2 == 0 else "B"
+
+
+def _surface_policy_for_bucket(ab_bucket: str) -> str:
+    """Map an A/B bucket label to the active surface_policy.
+
+    ``off`` and any unrecognised label fall back to the static
+    ``settings.surface_policy`` so the field-disabled path matches the
+    pre-A/B behaviour exactly.
+    """
+    if ab_bucket == "A":
+        return settings.surface_policy_ab_mode_a
+    if ab_bucket == "B":
+        return settings.surface_policy_ab_mode_b
+    return settings.surface_policy
+
+
+# ── Track 1: forced-boundary GOP — frame→ms conversion ─────────────────────
+def _spans_to_phoneme_alignment(
+    spans, frame_rate_hz: float
+) -> list[dict] | None:
+    """Convert ``ForcedAlignSpan`` list (frame-indexed) to the ms-indexed
+    dicts ``compute_forced_boundary_gop`` expects.
+
+    Returns ``None`` when ``spans`` is None (forced_align skipped) so the
+    caller can fall back to soft GOP. An empty list (e.g. empty canonical
+    sequence) is preserved as ``[]`` — diagnose_utterance treats it the
+    same as no spans available.
+    """
+    if spans is None:
+        return None
+    ms_per_frame = 1000.0 / frame_rate_hz
+    out: list[dict] = []
+    for s in spans:
+        start_ms = int(round(s.start_frame * ms_per_frame))
+        end_ms = int(round(s.end_frame * ms_per_frame))
+        out.append(
+            {"phoneme": s.phoneme, "start_ms": start_ms, "end_ms": end_ms}
+        )
+    return out
+
+
 async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     """Run G2P → ASR → forced-align (via diagnose) → scoring → feedback for one utterance.
 
@@ -273,13 +339,17 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     rec, vocab = await get_recognizer()
 
     # Lazy imports keep the recognizer-less paths (unit tests) light.
-    from bareun_asr import TranscribeOptions
+    from bareun_asr import TranscribeOptions, ctc_forced_align
     from bareun_feedback import attach_l1_signatures, build_feedback
     from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
     from bareun_scoring import diagnose_utterance
 
     total_start = time.perf_counter()
     phase_breakdown: dict[str, int] = {}
+
+    # ── Track 2: pick the surface_policy for this request via A/B split ────
+    ab_bucket = _ab_bucket_for_request(req.jobId or "")
+    surface_policy_effective = _surface_policy_for_bucket(ab_bucket)
 
     # ── G2P 단계 ────────────────────────────────────────────────────────────
     t_g2p_start = time.perf_counter()
@@ -363,7 +433,20 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
                 "wordCount": len(gate_word_results),
             },
         )
-        return SpeechResponse(jobId=req.jobId, wordResults=gate_word_results)
+        # Gate-short-circuited utterances are tracked with gop_method="none"
+        # since diagnosis didn't run; surface_policy + ab_bucket still
+        # label the active configuration so downstream reward analysis can
+        # attribute the request.
+        _worker_utterances_total.labels(
+            surface_policy=surface_policy_effective,
+            gop_method="none",
+            ab_bucket=ab_bucket,
+        ).inc()
+        return SpeechResponse(
+            jobId=req.jobId,
+            wordResults=gate_word_results,
+            abBucket=ab_bucket,
+        )
 
     # ── ASR 단계 ────────────────────────────────────────────────────────────
     # Decoder selection: "auto" uses beam+lm when LM is loaded (diagnosis paths).
@@ -426,6 +509,38 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         _worker_phase_duration.labels(phase="forced_align").observe(elapsed)
         phase_breakdown["forced_align"] = round(elapsed * 1000.0)
 
+    # ── Forced alignment (Track 1, conditional) ───────────────────────────
+    # When GOP_METHOD=forced, produce per-canonical-phoneme CTC forced-align
+    # spans and pass them as phoneme_alignment (ms-converted) so scoring
+    # aggregates canonical posterior over the ground-truth span instead of
+    # a single frame. ctc_forced_align returns None on CPU envs without
+    # torchaudio, vocab mismatches, or audio too short — we then drop back
+    # to soft GOP and surface the fallback via the gop_method metric label.
+    phoneme_alignment_arg: list[dict] | None = None
+    gop_method_used = "soft"
+    if settings.gop_method == "forced":
+        try:
+            spans = ctc_forced_align(
+                logits=asr_out.logits,
+                vocab=vocab,
+                canonical_phonemes=canonical_phonemes,
+                blank_id=rec.blank_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "ctc_forced_align raised — falling back to soft GOP",
+                extra={"error": str(exc), "errorType": type(exc).__name__},
+            )
+            spans = None
+        if spans is None or len(spans) == 0:
+            gop_method_used = "soft_boundary_fallback"
+            phoneme_alignment_arg = None
+        else:
+            phoneme_alignment_arg = _spans_to_phoneme_alignment(
+                spans, frame_rate_hz=settings.gop_frame_rate_hz
+            )
+            gop_method_used = "forced"
+
     # ── Scoring 단계 ─────────────────────────────────────────────────────────
     t_scoring_start = time.perf_counter()
     try:
@@ -439,6 +554,9 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             logits=asr_out.logits,
             emission_frames=asr_out.emission_frames,
             vocab=vocab,
+            use_forced_boundary_gop=phoneme_alignment_arg is not None,
+            phoneme_alignment=phoneme_alignment_arg,
+            frame_rate_hz=settings.gop_frame_rate_hz,
         )
     except Exception as exc:
         _worker_errors_total.labels(phase="scoring", error_type=type(exc).__name__).inc()
@@ -454,6 +572,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "elapsedMs": phase_breakdown["scoring"],
             "errorCount": len(diag.errors),
             "skippedReason": diag.skipped_reason,
+            "gopMethod": gop_method_used,
         },
     )
 
@@ -470,7 +589,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         feedback = build_feedback(
             errors=enriched,
             input_text=req.inputText,
-            surface_policy=settings.surface_policy,
+            surface_policy=surface_policy_effective,
         )
 
         word_results = to_word_results(
@@ -478,7 +597,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             g2p=g2p_out,
             diagnosed=enriched,
             feedback=feedback,
-            surface_policy=settings.surface_policy,
+            surface_policy=surface_policy_effective,
             skipped_reason=diag.skipped_reason,
         )
         drill_pairs = to_drill_pairs(feedback)
@@ -508,7 +627,7 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
     surfaced = [
         err
         for err in enriched
-        if _should_surface(err, settings.surface_policy)
+        if _should_surface(err, surface_policy_effective)
     ]
     phase_start = time.perf_counter()
     if not diag.skipped_reason:
@@ -537,14 +656,24 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             "wordCount": len(word_results),
             "skippedReason": diag.skipped_reason,
             "decoder": _decoder_name,
+            "gopMethod": gop_method_used,
+            "surfacePolicy": surface_policy_effective,
+            "abBucket": ab_bucket,
         },
     )
-    # Track which surface_policy processed this utterance so policy transitions
-    # are visible in dashboards without log-scraping.
-    _worker_utterances_total.labels(surface_policy=settings.surface_policy).inc()
+    # Track which (surface_policy, gop_method, ab_bucket) processed this utt
+    # so policy transitions, GOP changes and A/B splits are all visible in
+    # dashboards without log-scraping. Labels are enum-bounded so cardinality
+    # stays small.
+    _worker_utterances_total.labels(
+        surface_policy=surface_policy_effective,
+        gop_method=gop_method_used,
+        ab_bucket=ab_bucket,
+    ).inc()
 
     return SpeechResponse(
         jobId=req.jobId,
         wordResults=word_results,
         drills=drill_pairs if drill_pairs else None,
+        abBucket=ab_bucket,
     )

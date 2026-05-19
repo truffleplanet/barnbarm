@@ -17,4 +17,11 @@ data class RetryAttemptRequest(
     val phonemeResults: List<PhonemeResultItem>? = null,
     val recognizedText: String? = null,
     val notice: NoticeItem? = null,
+    /**
+     * Track 2 — speech-worker A/B bucket label for this retry attempt.
+     * UserPractice.abBucket is overwritten so retried-into-a-different-bucket
+     * rows reflect the most recent attempt's policy, matching how
+     * feedbackJson/userPronunciation are already retry-mutable.
+     */
+    val abBucket: String? = null,
 )

@@ -247,4 +247,14 @@ async def get_record(job_id: str) -> SuccessResponse[Any]:
     # skipped utterances, or jobs with no diagnosed contrasts).
     drills = job.get("drills")
 
-    return ApiResponse.ok({"wordResults": word_results, "drills": drills})
+    # Track 2 (2026-05-19) — surface_policy A/B bucket label echoed from
+    # speech-worker. FE forwards this verbatim on the bookmark/retry write
+    # so core-service can persist it on UserPractice.ab_bucket for
+    # bucket-level reward (bookmark/utterance) analysis. None when the
+    # speech-worker payload predates V8 or A/B was disabled.
+    ab_bucket = job.get("abBucket")
+
+    payload: dict = {"wordResults": word_results, "drills": drills}
+    if ab_bucket is not None:
+        payload["abBucket"] = ab_bucket
+    return ApiResponse.ok(payload)
