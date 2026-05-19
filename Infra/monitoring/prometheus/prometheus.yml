@@ -97,6 +97,15 @@ scrape_configs:
         labels:
           instance: 'main-ec2'
 
+  # Prometheus Pushgateway (3-metric daily cron 수신)
+  - job_name: 'pushgateway'
+    honor_labels: true
+    static_configs:
+      - targets: ['pushgateway:9091']
+        labels:
+          instance: 'monitoring-vm'
+          service: 'pushgateway'
+
   # cAdvisor - 컨테이너 메트릭 (cicd-vm, kafka-vm, main-ec2)
   - job_name: 'cadvisor-cicd'
     static_configs:
