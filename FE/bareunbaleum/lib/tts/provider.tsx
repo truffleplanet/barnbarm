@@ -23,6 +23,13 @@ interface TTSContextValue {
   // Speak text. Dispatches to the backend matching the selected voice
   // (Gemini API → server round-trip; Supertonic → in-browser ONNX) and
   // falls back to the browser SpeechSynthesis if both fail.
+  //
+  // ⚠️ ``text`` 는 **raw 한글 원문** 이어야 한다. g2pk2 의 발음 표기
+  // (예: "좋아하는 음식이" → "조아하는 음시기") 또는 자모/음소 표기를
+  // 넣으면 모든 백엔드가 그대로 합성해 어색한 결과를 만든다. UI 에 발음
+  // 비교용으로 표시되는 ``standardPronunciation`` 필드는 TTS 입력으로
+  // 부적합 — 원문 (item.original / sentence.text / refine 의 processedText
+  // 등) 만 넘길 것.
   speak: (text: string, options?: TTSSpeakOptions) => Promise<void>;
   stop: () => void;
   isLoading: boolean;

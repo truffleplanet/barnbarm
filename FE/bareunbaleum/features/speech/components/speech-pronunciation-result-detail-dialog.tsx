@@ -666,10 +666,14 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             </div>
                         </div>
 
-                        {/* 표준 / 내 발음 A/B 재생 + 슬로우 토글 — 표준 텍스트 또는 녹음 중 하나라도 있을 때만 노출 */}
-                        {((item.original ?? item.standardPronunciation) || recordedAudioUrl) && (
+                        {/* 표준 / 내 발음 A/B 재생 + 슬로우 토글 — 원문(raw 한글) 또는 녹음 중
+                            하나라도 있을 때만 노출. `standardPronunciation` 은 g2pk2 가 변환한
+                            발음 표기(예: "조아하는 음시기") 이므로 TTS 에 절대로 넘기지 않는다 —
+                            합성 결과가 어색한 발음으로 굳어진다. 원문이 없으면 standardText="" 라
+                            "표준 재생" 버튼은 자동 disabled (line 455). */}
+                        {(item.original || recordedAudioUrl) && (
                             <AudioCompareCard
-                                standardText={item.original ?? item.standardPronunciation ?? ""}
+                                standardText={item.original ?? ""}
                                 recordedAudioUrl={recordedAudioUrl}
                             />
                         )}
