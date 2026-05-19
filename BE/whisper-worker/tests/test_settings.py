@@ -1,4 +1,8 @@
-"""Settings 단위 — 기본값 + env 토글 회귀 가드."""
+"""Settings 단위 — 기본값 + env 토글 회귀 가드.
+
+Track Q (2026-05-19): HTTP/WS streaming knobs(``ws_max_audio_seconds``,
+``ws_first_chunk_timeout_s``) 제거 + Kafka 설정(``kafka_*``) 신설.
+"""
 
 from __future__ import annotations
 
@@ -43,6 +47,24 @@ class TestDefaults:
         s = _fresh_settings()
         assert s.whisper_model_id == "openai/whisper-tiny"
 
+    def test_kafka_defaults(self, monkeypatch):
+        for k in (
+            "KAFKA_BOOTSTRAP_SERVERS",
+            "DEV_KAFKA_BOOTSTRAP_SERVERS",
+            "LOCAL_KAFKA_BOOTSTRAP_SERVERS",
+            "KAFKA_WHISPER_REQUEST_TOPIC",
+            "KAFKA_WHISPER_RESPONSE_TOPIC",
+            "KAFKA_GROUP_ID",
+            "KAFKA_AUTO_OFFSET_RESET",
+        ):
+            monkeypatch.delenv(k, raising=False)
+        s = _fresh_settings()
+        assert s.kafka_bootstrap_servers == "kafka:9092"
+        assert s.kafka_whisper_request_topic == "whisper_request"
+        assert s.kafka_whisper_response_topic == "whisper_response"
+        assert s.kafka_group_id == "whisper-worker-group"
+        assert s.kafka_auto_offset_reset == "earliest"
+
 
 class TestEnvOverride:
     def test_override_model_id(self, monkeypatch):
@@ -76,3 +98,17 @@ class TestEnvOverride:
         monkeypatch.setenv("HUGGINGFACE_HUB_TOKEN", "hf_xxx")
         s = _fresh_settings()
         assert s.hf_token == "hf_xxx"
+
+    def test_kafka_bootstrap_aliases(self, monkeypatch):
+        # speech-worker / conversation-worker 와 동일 alias 셋.
+        monkeypatch.delenv("KAFKA_BOOTSTRAP_SERVERS", raising=False)
+        monkeypatch.setenv("LOCAL_KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+        s = _fresh_settings()
+        assert s.kafka_bootstrap_servers == "localhost:9092"
+
+    def test_kafka_topic_override(self, monkeypatch):
+        monkeypatch.setenv("KAFKA_WHISPER_REQUEST_TOPIC", "custom_whisper_in")
+        monkeypatch.setenv("KAFKA_WHISPER_RESPONSE_TOPIC", "custom_whisper_out")
+        s = _fresh_settings()
+        assert s.kafka_whisper_request_topic == "custom_whisper_in"
+        assert s.kafka_whisper_response_topic == "custom_whisper_out"

@@ -1,7 +1,7 @@
 [project]
 name = "whisper-worker"
-version = "0.1.0"
-description = "Korean conversation STT worker — Whisper (transformers/openai-whisper) behind a FastAPI HTTP+WebSocket transport, RunPod Pod."
+version = "0.2.0"
+description = "Korean conversation STT worker — Whisper (transformers) behind a Kafka transport, RunPod Pod."
 requires-python = ">=3.11,<3.12"
 # stack 선택: transformers + torch + torchaudio.
 # - `openai-whisper`(pip)는 단일 모델 GGML-style 로더만 제공해서 한국어
@@ -11,12 +11,13 @@ requires-python = ">=3.11,<3.12"
 #   모든 KO fine-tune checkpoint 를 그대로 받아 적재할 수 있고, 추론 코드도
 #   `generate(language="ko", task="transcribe")` 한 줄이라 가장 검증된 path.
 # torchaudio 는 webm/m4a → wav 디코딩 (ffmpeg backend) 와 16kHz resample 용.
+# aiokafka — Track Q. HTTP/WS transport 가 빠지고 Kafka 만 남음.
 dependencies = [
+    "aiokafka>=0.12.0",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.10.1",
     "pydantic-settings>=2.0.0",
-    "python-multipart>=0.0.20",
     "numpy>=1.26,<2.0",
     "soundfile>=0.12",
     # transformers stack — KO fine-tune checkpoint 호환 위해 4.44+ 권장.
@@ -26,7 +27,6 @@ dependencies = [
     "accelerate>=0.30",
     "bareun-common",
     "prometheus-client>=0.20.0",
-    "websockets>=12.0",
 ]
 
 [project.optional-dependencies]

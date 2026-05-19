@@ -1,18 +1,22 @@
 """whisper-worker configuration.
 
-Production target is **RunPod Pod + HTTP(WS)**. Unlike speech-worker
-(Kafka-only) and conversation-worker (vLLM subprocess), this Pod exposes
-a synchronous HTTP+WebSocket transcribe API on a public RunPod proxy
-port. ai-service is the only client.
+Production target is **RunPod Pod + Kafka** — same operating model as
+``BE/speech-worker`` and ``BE/conversation-worker``.
+
+Track Q (2026-05-19): transport switched from HTTP+WebSocket to Kafka
+(``whisper_request`` → ``whisper_response``). RunPod Pod ID 변경 시마다
+``WHISPER_WORKER_URL`` 을 EC2/Jenkins env 에 갱신해야 했던 운영 부담을
+제거 — 이제 worker 는 Kafka outbound 만 사용하므로 Pod 의 inbound port
+의존이 영구히 사라짐. inference HTTP 엔드포인트는 제거됐고, FastAPI 는
+healthcheck (``/actuator/health``) + Prometheus (``/metrics``) 의 probe
+용으로만 남아 있음.
 
 모델 선택 (Track K, 2026-05-19):
-- 기본 ``WHISPER_MODEL_ID=seastar105/whisper-small-ko-zeroth`` —
-  검증된 KO fine-tune small (CPU smoke 가능). 운영 권장:
-  ``ghost613/whisper-large-v3-turbo-korean`` (faster-whisper variant 가
-  유명하지만 transformers 변종도 동일 weight 공유. 1.5GB fp16).
-- ``ghost613/...`` 는 RunPod L4 24GB 에 충분히 적재됨. base whisper
-  변종(``openai/whisper-large-v3``)도 ``WHISPER_MODEL_ID`` 만 바꾸면
-  교체 가능.
+- 기본 ``WHISPER_MODEL_ID=openai/whisper-large-v3-turbo`` — Jenkins build
+  단계에서 이미지에 bake. KO fine-tune 변종 (``ghost613/...``) 도 동일
+  weight 셋이라 env override 만으로 교체 가능.
+- ``WHISPER_DEVICE=auto``: cuda 가용 시 cuda, 아니면 cpu. ``cuda*`` 명시 +
+  CUDA 미가용 시 hard fail (silent CPU fallback 금지 — 트랙 J1 약속).
 """
 
 from __future__ import annotations
@@ -32,7 +36,32 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # ---- HTTP/WS server ----
+    # ---- Kafka (Track Q — mirrors speech-worker / conversation-worker) ----
+    kafka_bootstrap_servers: str = Field(
+        default="kafka:9092",
+        validation_alias=AliasChoices(
+            "KAFKA_BOOTSTRAP_SERVERS",
+            "DEV_KAFKA_BOOTSTRAP_SERVERS",
+            "LOCAL_KAFKA_BOOTSTRAP_SERVERS",
+        ),
+    )
+    kafka_whisper_request_topic: str = Field(
+        default="whisper_request", alias="KAFKA_WHISPER_REQUEST_TOPIC"
+    )
+    kafka_whisper_response_topic: str = Field(
+        default="whisper_response", alias="KAFKA_WHISPER_RESPONSE_TOPIC"
+    )
+    # whisper-worker stays in its own consumer group so it never shares
+    # offsets with speech / conversation workers even when KAFKA_GROUP_ID
+    # is set globally in deploy_env_runpod.
+    kafka_group_id: str = Field(
+        default="whisper-worker-group", alias="KAFKA_GROUP_ID"
+    )
+    kafka_auto_offset_reset: str = Field(
+        default="earliest", alias="KAFKA_AUTO_OFFSET_RESET"
+    )
+
+    # ---- Health endpoint (FastAPI /actuator/health for orchestrator probes) ----
     # speech-worker 가 8002, conversation-worker 가 8003 — 8004 로 잡아
     # docker-compose.local 에서 셋이 공존할 수 있게.
     server_port: int = Field(default=8004, alias="HEALTH_PORT")
@@ -62,23 +91,10 @@ class Settings(BaseSettings):
     whisper_max_new_tokens: int = Field(
         default=440, alias="WHISPER_MAX_NEW_TOKENS"
     )
-    # HF 토큰. gated repo (예: openai 변종은 public 이지만 KO fine-tune 중
-    # 일부는 gated) 다운로드용. 이미지 build-time 에 모델을 bake 했다면 None.
+    # HF 토큰. gated repo 다운로드용. 이미지 build-time 에 모델을 bake 했다면 None.
     hf_token: str | None = Field(
         default=None,
         validation_alias=AliasChoices("HF_TOKEN", "HUGGINGFACE_HUB_TOKEN"),
-    )
-
-    # ---- WS streaming ----
-    # WebSocket 으로 audio chunk 를 받을 때 한 utterance 의 최대 길이.
-    # 30s = whisper 의 한 segment 길이 cap. 클라이언트가 그 이상 보내면
-    # 강제 종료 + 부분 결과 반환.
-    ws_max_audio_seconds: float = Field(
-        default=30.0, alias="WHISPER_WS_MAX_AUDIO_SECONDS"
-    )
-    # WS handshake 후 첫 audio chunk 가 도착하기까지 기다리는 시간.
-    ws_first_chunk_timeout_s: float = Field(
-        default=10.0, alias="WHISPER_WS_FIRST_CHUNK_TIMEOUT_S"
     )
 
     # ---- Audio preprocessing ----
