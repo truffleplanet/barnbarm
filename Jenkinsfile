@@ -236,10 +236,30 @@ pipeline {
                                 export DOCKER_CONFIG=/tmp/dockercfg-speech-${BUILD_NUMBER}
                                 mkdir -p "$DOCKER_CONFIG"
 
+                                # ---- buildx sanity + builder context (Track R) ----
+                                # ec2-agent 에 buildx 가 없으면 즉시 실패 (cache mount /
+                                # registry cache 가 buildx 전제). bareun-builder 는 멱등
+                                # 보장: parallel speech/whisper/conversation stage 가 동시에
+                                # `ls -> create` race 에 빠질 수 있어서 create 실패를 무시
+                                # 하고, 그 다음 `use` 가 성공하는지로 최종 확인.
+                                docker buildx version || { echo "buildx unavailable"; exit 1; }
+                                docker buildx create --name bareun-builder --bootstrap 2>/dev/null || true
+                                docker buildx use bareun-builder
+
                                 # ---- build + push (retry 3 회) ----
+                                # Track R: docker build → docker buildx build.
+                                # `--cache-from/to=type=registry,...:buildcache` 로 ec2-agent
+                                # local cache 가 prune 돼도 Docker Hub 의 `buildcache` tag 에서
+                                # 다음 빌드가 layer 를 회수. `mode=max` 는 multi-stage 모든
+                                # 중간 layer 까지 push (final layer 만 보내는 mode=min 보다 hit
+                                # 비율이 훨씬 높다). `--load` 로 결과를 local daemon 에 적재해야
+                                # 아래 `docker push` 가 동작.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker build \
+                                docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
+                                    --cache-from=type=registry,ref=$IMAGE:buildcache \
+                                    --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
+                                    --load \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/speech-worker/Dockerfile \
@@ -330,15 +350,28 @@ pipeline {
                                 export DOCKER_CONFIG=/tmp/dockercfg-whisper-${BUILD_NUMBER}
                                 mkdir -p "$DOCKER_CONFIG"
 
+                                # ---- buildx sanity + builder context (Track R) ----
+                                # speech-worker stage 와 같은 패턴. bareun-builder 가 이미
+                                # 다른 parallel stage 에서 생성됐을 수 있으니 create 실패는
+                                # swallow — `use` 의 성공으로 최종 확인.
+                                docker buildx version || { echo "buildx unavailable"; exit 1; }
+                                docker buildx create --name bareun-builder --bootstrap 2>/dev/null || true
+                                docker buildx use bareun-builder
+
                                 # ---- build + push (retry 3 회) ----
                                 # WHISPER_MODEL_ID build-arg 로 이미지에 모델 snapshot 을 bake.
                                 # public 변종(openai/whisper-large-v3-turbo)은 HF_TOKEN 없이 가능하나,
                                 # gated KO fine-tune 으로 전환 시 deploy_env_runpod 의 HF_TOKEN
                                 # 이 그대로 전달돼 동작.
+                                # Track R: docker buildx + registry cache (mode=max) — Whisper
+                                # FP16 (~1.6GB) HF download layer 가 다음 빌드에서 hit.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker build \
+                                docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     --build-arg WHISPER_MODEL_ID="$WHISPER_MODEL_ID" \
+                                    --cache-from=type=registry,ref=$IMAGE:buildcache \
+                                    --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
+                                    --load \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/whisper-worker/Dockerfile \
@@ -411,6 +444,13 @@ pipeline {
                                 export DOCKER_CONFIG=/tmp/dockercfg-conversation-${BUILD_NUMBER}
                                 mkdir -p "$DOCKER_CONFIG"
 
+                                # ---- buildx sanity + builder context (Track R) ----
+                                # speech / whisper stage 와 같은 패턴. parallel race 에서
+                                # create 실패는 무시 (다른 stage 가 이미 생성), use 가 성공해야 진행.
+                                docker buildx version || { echo "buildx unavailable"; exit 1; }
+                                docker buildx create --name bareun-builder --bootstrap 2>/dev/null || true
+                                docker buildx use bareun-builder
+
                                 # ---- build + push (retry 3 회) ----
                                 #
                                 # HF_GEMMA_REPO_ID 기본값은 반드시 **instruct (-it)**.
@@ -420,11 +460,16 @@ pipeline {
                                 # (`default chat template is no longer allowed`).
                                 # llama.cpp 시대의 `HF_GEMMA_FILE`(단일 GGUF) 인자는
                                 # vLLM 전환 후 사용되지 않으므로 제거.
+                                # Track R: docker buildx + registry cache (mode=max) — Gemma
+                                # safetensors (~8GB) HF download layer 가 다음 빌드에서 hit.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker build \
+                                docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     --build-arg HF_GEMMA_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B-it}" \
                                     --build-arg HF_REVISION="${HF_REVISION:-main}" \
+                                    --cache-from=type=registry,ref=$IMAGE:buildcache \
+                                    --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
+                                    --load \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/conversation-worker/Dockerfile \
