@@ -29,8 +29,13 @@ def test_l1_signature_message_picks_targeted_template():
     assert len(fb.messages) == 1
     msg = fb.messages[0]
     # Should reference the targeted Vietnamese ㄹ feedback, not the generic.
+    # Track-Z (2026-05-19): the learner-friendly motor wording uses "받침"
+    # (cf. FE phoneme-guides.ts) instead of "종성"; either term qualifies as
+    # signature-specific copy. "혀끝" / "혀끝을 댄 채" is the VI_CODA_LIQUID_LOSS
+    # motor cue marker — generic OMISSION fallback wouldn't include it.
     assert "ㄹ" in msg.text
-    assert "베트남어" in msg.text or "종성" in msg.text
+    assert "받침" in msg.text or "종성" in msg.text
+    assert "혀끝" in msg.text  # VI_CODA_LIQUID_LOSS motor cue
     # OMISSION → warn (re-take prompted).
     assert msg.severity == "warn"
 

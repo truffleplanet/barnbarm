@@ -172,11 +172,13 @@ def test_l1_signature_takes_priority_over_low_confidence_wording():
     )
     fb = build_feedback(errors=[forced], input_text="달")
     assert len(fb.messages) == 1
-    # The L1 template fired — wording mentions 베트남어 / 종성.
-    assert (
-        "베트남어" in fb.messages[0].text
-        or "종성" in fb.messages[0].text
-    )
+    # The L1 template fired (Track-Z motor wording uses 받침 + 혀끝 cue;
+    # cf. FE phoneme-guides.ts tone).
+    txt = fb.messages[0].text
+    assert "받침" in txt or "종성" in txt
+    # VI_CODA_LIQUID_LOSS motor cue marker — distinguishes from default
+    # LOW_CONFIDENCE band copy which doesn't mention 혀끝.
+    assert "혀끝" in txt
 
 
 def test_low_confidence_hidden_under_l1_only_policy():
