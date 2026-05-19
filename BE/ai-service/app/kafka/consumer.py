@@ -306,9 +306,17 @@ async def _handle_conversation_message(data: dict[str, Any]) -> None:
     if job_id is None:
         return
 
+    # drills is an optional list of DrillItem dicts; absent in legacy/mock
+    # payloads — default to empty list so _finalize_if_complete always has a
+    # typed value regardless of whether conversation-worker emits the field.
+    drills = data.get("drills")
+    if not isinstance(drills, list):
+        drills = []
+
     conversation_result = {
         "contextEvaluation": data.get("contextEvaluation"),
         "nextQuestion": data.get("nextQuestion"),
+        "drills": drills,
     }
     await apply_conversation_result(job_id, conversation_result)
 

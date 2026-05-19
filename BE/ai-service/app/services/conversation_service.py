@@ -101,11 +101,16 @@ async def apply_speech_result(job_id: str, speech_result: dict) -> bool:
 async def _finalize_if_complete(job: dict) -> None:
     if job["worker1_status"] != _STATUS_COMPLETED or job["worker2_status"] != _STATUS_COMPLETED:
         return
+    # drills comes from the conversation-worker result (worker1). It is an
+    # explicit list[DrillItem]-compatible dict list, defaulting to [] when the
+    # worker omitted the field (legacy / mock path).
+    drills = job["worker1_result"].get("drills") or []
     job["finalResult"] = {
         "userAnswer": job["userText"],
         "contextEvaluation": job["worker1_result"]["contextEvaluation"],
         "pronunciationEvaluation": job["worker2_result"],
         "nextQuestion": job["worker1_result"]["nextQuestion"],
+        "drills": drills,
     }
     await _append_session_messages(job["sessionId"], job["userText"])
     # 다음 turn 의 conversation_request 가 약점 컨텍스트를 prompt에 주입할 수
