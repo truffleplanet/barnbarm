@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 
 import { Header } from "@/components/shared/header";
 import { analyzeSpeech, correctSpeechScript, getSpeechBookmark, pollSpeechRecord, recordBookmarkRetryAttempt, requestSpeechRecord } from "@/features/speech/api/search-api";
@@ -19,8 +19,49 @@ type ViewState = "search" | "result" | "recording";
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
+/**
+ * G-Fix: speech 결과 뷰의 currentText를 localStorage에 저장해 새로고침 시 복구.
+ * pronunciationResults는 localStorage에 저장하지 않음 (사이즈가 크고 stale 허용 불가).
+ * 대신 새로고침 시 currentText가 복구되면 search → result 전환을 자동으로 트리거.
+ */
+const SPEECH_TEXT_PERSIST_KEY = "speech_current_text";
+const SPEECH_TEXT_TTL_MS = 30 * 60 * 1000; // 30분
+
+function saveSpeechText(text: string) {
+    if (typeof window === "undefined" || !text) return;
+    try {
+        localStorage.setItem(
+            SPEECH_TEXT_PERSIST_KEY,
+            JSON.stringify({ text, savedAt: Date.now() }),
+        );
+    } catch { /* ignore */ }
+}
+
+function loadSpeechText(): string | null {
+    if (typeof window === "undefined") return null;
+    try {
+        const raw = localStorage.getItem(SPEECH_TEXT_PERSIST_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { text: string; savedAt: number };
+        if (Date.now() - parsed.savedAt > SPEECH_TEXT_TTL_MS) {
+            localStorage.removeItem(SPEECH_TEXT_PERSIST_KEY);
+            return null;
+        }
+        return parsed.text;
+    } catch {
+        return null;
+    }
+}
+
+function clearSpeechText() {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(SPEECH_TEXT_PERSIST_KEY);
+}
+
 export default function SpeechPageClient() {
     const tts = useTTS();
+    const router = useRouter();
+    const pathname = usePathname();
     const searchParams = useSearchParams();
     const [view, setView] = useState<ViewState>("search");
     const autoSearchDoneRef = useRef(false);
@@ -207,6 +248,15 @@ export default function SpeechPageClient() {
             setView("result");
             setDragSelectedText("");
             setIsDragApplied(false);
+
+            // G-Fix: 검색 성공 시 text를 localStorage에 저장 + URL에 q 파라미터 반영
+            saveSpeechText(response.processedText);
+            if (!isAutoSearch) {
+                // URL에 q 파라미터 업데이트 (새로고침 시 복구 가능)
+                const params = new URLSearchParams(searchParams.toString());
+                params.set("q", response.processedText);
+                router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+            }
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "correct" });
             const normalizedError = error as { message?: string };
@@ -224,8 +274,21 @@ export default function SpeechPageClient() {
     // ``from_bookmark=<id>`` 가 붙어 있으면 sessionStorage snapshot을 우선
     // 채택하고, miss 시 list API 폴백으로 채운다. 둘 다 실패해도 검색 자체는
     // 진행한다 — 배너만 안 보일 뿐.
+    //
+    // G-Fix: q 파라미터가 없을 때 localStorage에서 복구 시도.
     useEffect(() => {
         const q = searchParams.get("q");
+
+        // G-Fix: URL에 q가 없어도 localStorage에 저장된 텍스트가 있으면 결과 뷰로 복구
+        if (!q && !autoSearchDoneRef.current) {
+            const savedText = loadSpeechText();
+            if (savedText) {
+                autoSearchDoneRef.current = true;
+                void handleSearch(savedText, true);
+            }
+            return;
+        }
+
         if (!q || autoSearchDoneRef.current) return;
         autoSearchDoneRef.current = true;
 
@@ -264,6 +327,12 @@ export default function SpeechPageClient() {
         setSearchError("");
         setRetryBookmark(null);
         resetEvaluationState();
+        // G-Fix: 검색 화면으로 돌아갈 때 localStorage 및 URL 정리
+        clearSpeechText();
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("q");
+        params.delete("from_bookmark");
+        router.replace(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
     };
 
     const searchToDrag = async (text: string) => {
@@ -285,6 +354,8 @@ export default function SpeechPageClient() {
             setPronunciationDrills(response.drills);
             setDragSelectedText("");
             setIsDragApplied(true);
+            // G-Fix: 드래그 검색 결과도 저장
+            saveSpeechText(response.processedText);
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "analyze" });
             const normalizedError = error as { message?: string };
