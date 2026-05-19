@@ -451,6 +451,25 @@ pipeline {
                                 docker buildx create --name bareun-builder --bootstrap 2>/dev/null || true
                                 docker buildx use bareun-builder
 
+                                # ---- pre-build guard: non-instruct Gemma 거절 ----
+                                # `deploy_env_runpod` 의 .env 본체에 base 변종 (`google/gemma-4-E4B`)
+                                # 이 명시되면 Jenkinsfile default 가 덮어써져 chat_template 없는
+                                # 이미지가 굽혀진다. 2026-05-19 의 prod 다운(QA #4) 의 root cause.
+                                # 빌드 전에 끊어서 운영자가 즉시 .env 정정하도록 강제.
+                                EFFECTIVE_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B-it}"
+                                case "$EFFECTIVE_REPO_ID" in
+                                    *-it|*-IT|*instruct*|*Instruct*|*INSTRUCT*)
+                                        : ;;
+                                    *)
+                                        echo "[FATAL] HF_GEMMA_REPO_ID='$EFFECTIVE_REPO_ID' is not an instruct variant."
+                                        echo "        base 모델은 tokenizer 에 chat_template 이 없어 vLLM 이"
+                                        echo "        모든 chat completions 를 400 으로 거절합니다."
+                                        echo "        Jenkins file credential 'deploy_env_runpod' 의 .env 본체"
+                                        echo "        에서 HF_GEMMA_REPO_ID 라인을 삭제하거나 -it 변종으로 정정"
+                                        echo "        한 뒤 재실행하세요. (예: google/gemma-4-E4B-it)"
+                                        exit 1 ;;
+                                esac
+
                                 # ---- build + push (retry 3 회) ----
                                 #
                                 # HF_GEMMA_REPO_ID 기본값은 반드시 **instruct (-it)**.
@@ -465,7 +484,7 @@ pipeline {
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                                 docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
-                                    --build-arg HF_GEMMA_REPO_ID="${HF_GEMMA_REPO_ID:-google/gemma-4-E4B-it}" \
+                                    --build-arg HF_GEMMA_REPO_ID="$EFFECTIVE_REPO_ID" \
                                     --build-arg HF_REVISION="${HF_REVISION:-main}" \
                                     --cache-from=type=registry,ref=$IMAGE:buildcache \
                                     --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \

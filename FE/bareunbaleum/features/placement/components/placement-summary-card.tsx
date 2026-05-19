@@ -106,7 +106,7 @@ export function PlacementSummaryCard() {
                     variant="outline"
                     className="h-9 rounded-full border-[var(--color-border)] bg-white px-4 text-sm"
                 >
-                    <Link href="/onboarding/placement">다시 보기</Link>
+                    <Link href="/onboarding/placement?retake=1">다시 진단 받기</Link>
                 </Button>
             </div>
 

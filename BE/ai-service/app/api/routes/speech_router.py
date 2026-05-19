@@ -16,6 +16,8 @@ from app.models.speech import (
     PronunciationResult,
     ScriptRefineRequest,
     ScriptRefineResult,
+    TTSAudioResult,
+    TTSRequest,
     WordPronunciationResult,
 )
 from app.services.redis_service import get_job_result, set_job_result
@@ -24,6 +26,7 @@ from app.services.speech_service import (
     get_pronunciation,
     refine_script,
 )
+from app.services.tts_service import synthesize as tts_synthesize
 from app.services.vad_service import preprocess_audio
 
 # ── Prometheus 메트릭 ─────────────────────────────────────────────────────────
@@ -90,6 +93,24 @@ async def refine_script_handler(body: ScriptRefineRequest) -> SuccessResponse[Sc
 )
 def get_pronunciation_handler(body: PronunciationRequest) -> SuccessResponse[PronunciationResult]:
     result = get_pronunciation(body.inputText)
+    return ApiResponse.ok(result)
+
+
+@speech_router.post(
+    "/audio",
+    summary="텍스트 → 음성 합성 (Gemini TTS)",
+    description=(
+        "Gemini API 의 native TTS 로 한국어 텍스트를 합성한 WAV 오디오를"
+        " base64 로 돌려줍니다. `voiceId` 는 Gemini prebuilt voice ID"
+        " (예: `Kore`, `Charon`, `Puck`).\n\n"
+        "- `audioBase64`: base64 인코딩된 RIFF/WAV (24kHz / 16-bit / mono)\n"
+        "- `mime`: 항상 `audio/wav`\n"
+        "- `sampleRate`: 24000\n"
+        "- `voiceId`: 요청한 음성 ID echo"
+    ),
+)
+async def synthesize_tts_handler(body: TTSRequest) -> SuccessResponse[TTSAudioResult]:
+    result = await tts_synthesize(text=body.text, voice_id=body.voiceId)
     return ApiResponse.ok(result)
 
 

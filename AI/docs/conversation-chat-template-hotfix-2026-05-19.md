@@ -1,5 +1,15 @@
 # Conversation 400 hotfix — Gemma chat_template 누락 (2026-05-19)
 
+> **2026-05-20 진단 정정 (Track S 참조)** — 본 5/19 문서의 root cause 진단 (`HF_GEMMA_REPO_ID` 가 base 변종으로 빌드됨) 은 **부분적으로만 옳다**. Gemma 4 E4B-it (instruct) 는 chat_template 을 `tokenizer_config.json` 의 필드가 아니라 **별도 `chat_template.jinja` 파일** 에 분리해서 가지고 있다 (멀티모달 모델의 새 패턴). 따라서 instruct 변종으로 굽혀도 5/19 hotfix 의 `_has_chat_template` 가드가 false-positive 로 거절한다. 실제 fix:
+> - `_has_chat_template` 가 3 source 모두 검사 (tokenizer_config 필드 / `chat_template.jinja` 파일 / processor_config 필드 중 하나라도 있으면 통과)
+> - `_command()` 가 `chat_template.jinja` 발견 시 vLLM 의 `--chat-template <path>` 인자로 자동 전달
+> - Dockerfile build-time guard 도 같은 3-way 검사로 보강
+>
+> Jenkinsfile 의 instruct-only guard 와 .env.example 의 강조 주석은 **다른** 사고 (운영자가 실수로 base 명시) 의 안전망으로 유효 — 그대로 유지.
+
+---
+
+
 ## 증상
 
 운영 conversation Pod (RunPod, `bareun-conversation-worker`) 에서 첫 회화

@@ -109,3 +109,24 @@ class WordFeedbackContext(BaseModel):
     isCorrect: bool
     ruleFeedback: list[WordFeedback] = Field(default_factory=list)
     diagnosis: list[PhonemeResult] = Field(default_factory=list)
+
+
+# ─── TTS (Gemini API native) ─────────────────────────────────────────────────
+#
+# Server-side TTS path that complements the FE-side Supertonic ONNX engine.
+# The FE provider picks the backend by voice id; Gemini ids round-trip to this
+# endpoint, Supertonic ids stay client-side. See FE/.../lib/tts/provider.tsx.
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    voiceId: str = Field(..., min_length=1, max_length=64)
+
+
+class TTSAudioResult(BaseModel):
+    """Base64-encoded WAV audio synthesized by Gemini API."""
+
+    audioBase64: str
+    mime: str = "audio/wav"
+    sampleRate: int = 24000
+    voiceId: str

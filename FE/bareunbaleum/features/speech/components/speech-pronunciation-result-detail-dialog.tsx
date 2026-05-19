@@ -134,7 +134,19 @@ function NoticeBlock({ notice, onRetry }: NoticeBlockProps) {
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span className="text-sm font-semibold">녹음 내용이 원문과 크게 달라요</span>
                 </div>
-                <p className="text-sm text-red-700">녹음을 확인해 주세요. 원문을 소리 내어 읽은 후 다시 시도해 보세요.</p>
+                <p className="mb-3 text-sm text-red-700">녹음을 확인해 주세요. 원문을 소리 내어 읽은 후 다시 시도해 보세요.</p>
+                {onRetry && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onRetry}
+                        className="border-red-300 bg-white text-red-700 hover:bg-red-100"
+                    >
+                        <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                        다시 녹음하기
+                    </Button>
+                )}
             </div>
         );
     }
@@ -663,10 +675,14 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             </div>
                         </div>
 
-                        {/* 표준 / 내 발음 A/B 재생 + 슬로우 토글 — 표준 텍스트 또는 녹음 중 하나라도 있을 때만 노출 */}
-                        {((item.original ?? item.standardPronunciation) || recordedAudioUrl) && (
+                        {/* 표준 / 내 발음 A/B 재생 + 슬로우 토글 — 원문(raw 한글) 또는 녹음 중
+                            하나라도 있을 때만 노출. `standardPronunciation` 은 g2pk2 가 변환한
+                            발음 표기(예: "조아하는 음시기") 이므로 TTS 에 절대로 넘기지 않는다 —
+                            합성 결과가 어색한 발음으로 굳어진다. 원문이 없으면 standardText="" 라
+                            "표준 재생" 버튼은 자동 disabled (line 455). */}
+                        {(item.original || recordedAudioUrl) && (
                             <AudioCompareCard
-                                standardText={item.original ?? item.standardPronunciation ?? ""}
+                                standardText={item.original ?? ""}
                                 recordedAudioUrl={recordedAudioUrl}
                             />
                         )}
@@ -712,8 +728,9 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             />
                         )}
 
-                        {/* 일반 오답 — 다시 녹음 CTA (notice가 있으면 NoticeBlock의 CTA가 처리하므로 중복 방지) */}
-                        {!item.isCorrect && !item.notice && onRetry && (
+                        {/* 일반 오답 OR 빈 피드백(분석 불확실) — 다시 녹음 CTA
+                            (notice 가 있으면 NoticeBlock 의 CTA 가 처리하므로 중복 방지) */}
+                        {(!item.isCorrect || item.feedback.length === 0) && !item.notice && onRetry && (
                             <Button
                                 type="button"
                                 variant="outline"
