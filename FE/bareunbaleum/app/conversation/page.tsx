@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,50 @@ type ScenarioItem = ScenarioTemplate & {
     prompt: string;
     sessionId: number;
 };
+
+/**
+ * G-Fix: 회화 세션 상태를 localStorage에 저장해 새로고침 시 복구.
+ * sessionId + prompt를 저장해 새로고침 후 practice 뷰로 복구한다.
+ * 단, 녹음/분석 결과는 저장하지 않음 — 새로고침 후에는 다시 녹음이 필요하다.
+ */
+const CONVERSATION_SESSION_KEY = "conversation_session";
+const CONVERSATION_SESSION_TTL_MS = 30 * 60 * 1000; // 30분
+
+interface PersistedConversationSession {
+    groupId: GroupId;
+    sessionId: number;
+    prompt: string;
+    savedAt: number;
+}
+
+function saveConversationSession(groupId: GroupId, sessionId: number, prompt: string) {
+    if (typeof window === "undefined") return;
+    try {
+        const data: PersistedConversationSession = { groupId, sessionId, prompt, savedAt: Date.now() };
+        localStorage.setItem(CONVERSATION_SESSION_KEY, JSON.stringify(data));
+    } catch { /* ignore */ }
+}
+
+function loadConversationSession(): PersistedConversationSession | null {
+    if (typeof window === "undefined") return null;
+    try {
+        const raw = localStorage.getItem(CONVERSATION_SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as PersistedConversationSession;
+        if (Date.now() - parsed.savedAt > CONVERSATION_SESSION_TTL_MS) {
+            localStorage.removeItem(CONVERSATION_SESSION_KEY);
+            return null;
+        }
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function clearConversationSession() {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(CONVERSATION_SESSION_KEY);
+}
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 
@@ -80,6 +125,10 @@ function getPronunciationGrade(wordResults: PronunciationResultItem[]): Feedback
 }
 
 export default function ConversationPage() {
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+
     const [view, setView] = useState<ViewState>("group");
     const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null);
     const [selectedScenario, setSelectedScenario] = useState<ScenarioItem | null>(null);
@@ -90,6 +139,8 @@ export default function ConversationPage() {
     const [evaluationError, setEvaluationError] = useState("");
     const [analysisResult, setAnalysisResult] = useState<ConversationAnalysisCompletedResult | null>(null);
     const [nextQuestionForRequest, setNextQuestionForRequest] = useState<string | null>(null);
+
+    const hydrationDoneRef = useRef(false);
 
     const {
         hasRecorded,
@@ -110,6 +161,27 @@ export default function ConversationPage() {
     const pronunciationDrills = analysisResult?.pronunciationEvaluation.drills ?? [];
     const contextGrade = analysisResult?.contextEvaluation.grade ?? "중간";
     const pronunciationGrade = useMemo(() => getPronunciationGrade(pronunciationResults), [pronunciationResults]);
+
+    // G-Fix: 새로고침 시 localStorage에서 세션 복구
+    useEffect(() => {
+        if (hydrationDoneRef.current) return;
+        hydrationDoneRef.current = true;
+
+        const saved = loadConversationSession();
+        if (!saved) return;
+
+        // 저장된 세션이 있으면 practice 뷰로 복구
+        const scenario = createScenarioFromApi(saved.groupId, saved.sessionId, saved.prompt);
+        setSelectedGroup(saved.groupId);
+        setSelectedScenario(scenario);
+        setView("practice");
+
+        // URL에 group 파라미터 반영
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("group", saved.groupId);
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const resetEvaluationState = () => {
         setEvaluationError("");
@@ -146,10 +218,17 @@ export default function ConversationPage() {
         try {
             const response = await createConversationSession(groupById[groupId].groupLabel);
             setSelectedGroup(groupId);
-            setSelectedScenario(createScenarioFromApi(groupId, response.sessionId, response.question));
+            const scenario = createScenarioFromApi(groupId, response.sessionId, response.question);
+            setSelectedScenario(scenario);
             setNextQuestionForRequest(null);
             resetPracticeUi();
             setView("practice");
+            // G-Fix: 세션 저장
+            saveConversationSession(groupId, response.sessionId, response.question);
+            // URL 업데이트
+            const params = new URLSearchParams(searchParams.toString());
+            params.set("group", groupId);
+            router.replace(`${pathname}?${params.toString()}`, { scroll: false });
         } catch (error) {
             const message = error instanceof Error ? error.message : "회화 질문을 불러오지 못했습니다.";
             showErrorToast("회화 질문을 불러오지 못했습니다.", message);
@@ -181,6 +260,11 @@ export default function ConversationPage() {
         setSelectedScenario(null);
         setNextQuestionForRequest(null);
         setView("group");
+        // G-Fix: 그룹 선택 화면으로 돌아갈 때 저장 세션 제거
+        clearConversationSession();
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("group");
+        router.replace(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
     };
 
     const handleMoveToNextQuestion = async () => {
@@ -193,14 +277,19 @@ export default function ConversationPage() {
                 nextQuestion: analysisResult.nextQuestion,
             });
 
-            setSelectedScenario({
+            const updatedScenario = {
                 ...selectedScenario,
                 sessionId: response.sessionId,
                 prompt: response.question,
-            });
+            };
+            setSelectedScenario(updatedScenario);
             handleRetryRecording();
             resetEvaluationState();
             setView("practice");
+            // G-Fix: 다음 질문으로 넘어갈 때도 세션 업데이트
+            if (selectedGroup) {
+                saveConversationSession(selectedGroup, response.sessionId, response.question);
+            }
         } catch (error) {
             const message = error instanceof Error ? error.message : "다음 질문을 불러오지 못했습니다.";
             showErrorToast("다음 질문을 불러오지 못했습니다.", message);
