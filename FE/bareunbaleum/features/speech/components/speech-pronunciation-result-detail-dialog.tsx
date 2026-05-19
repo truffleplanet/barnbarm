@@ -134,7 +134,19 @@ function NoticeBlock({ notice, onRetry }: NoticeBlockProps) {
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span className="text-sm font-semibold">녹음 내용이 원문과 크게 달라요</span>
                 </div>
-                <p className="text-sm text-red-700">녹음을 확인해 주세요. 원문을 소리 내어 읽은 후 다시 시도해 보세요.</p>
+                <p className="mb-3 text-sm text-red-700">녹음을 확인해 주세요. 원문을 소리 내어 읽은 후 다시 시도해 보세요.</p>
+                {onRetry && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onRetry}
+                        className="border-red-300 bg-white text-red-700 hover:bg-red-100"
+                    >
+                        <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                        다시 녹음하기
+                    </Button>
+                )}
             </div>
         );
     }
@@ -703,8 +715,9 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                             />
                         )}
 
-                        {/* 일반 오답 — 다시 녹음 CTA (notice가 있으면 NoticeBlock의 CTA가 처리하므로 중복 방지) */}
-                        {!item.isCorrect && !item.notice && onRetry && (
+                        {/* 일반 오답 OR 빈 피드백(분석 불확실) — 다시 녹음 CTA
+                            (notice 가 있으면 NoticeBlock 의 CTA 가 처리하므로 중복 방지) */}
+                        {(!item.isCorrect || item.feedback.length === 0) && !item.notice && onRetry && (
                             <Button
                                 type="button"
                                 variant="outline"
