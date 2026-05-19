@@ -26,6 +26,9 @@ export default function SpeechPageClient() {
     const autoSearchDoneRef = useRef(false);
     const [currentText, setCurrentText] = useState("");
     const [pronunciationText, setPronunciationText] = useState("");
+    // 드래그 부분 선택 진입 전 원본 텍스트 — back 시 복원에 사용
+    const [originalText, setOriginalText] = useState("");
+    const [originalPronunciationText, setOriginalPronunciationText] = useState("");
     const [dragSelectedText, setDragSelectedText] = useState("");
     const [isDragApplied, setIsDragApplied] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
@@ -204,6 +207,8 @@ export default function SpeechPageClient() {
             const response = await loadPronunciationForText(text);
             setCurrentText(response.processedText);
             setPronunciationText(response.pronunciation);
+            setOriginalText("");
+            setOriginalPronunciationText("");
             setView("result");
             setDragSelectedText("");
             setIsDragApplied(false);
@@ -255,10 +260,25 @@ export default function SpeechPageClient() {
     }, [searchParams]);
 
     const handleBack = () => {
+        // 드래그 부분 선택이 적용된 상태라면 원래 문장으로 복원
+        if (isDragApplied && originalText) {
+            resetRecorder();
+            setCurrentText(originalText);
+            setPronunciationText(originalPronunciationText);
+            setOriginalText("");
+            setOriginalPronunciationText("");
+            setDragSelectedText("");
+            setIsDragApplied(false);
+            resetEvaluationState();
+            return;
+        }
+
         resetRecorder();
         setView("search");
         setCurrentText("");
         setPronunciationText("");
+        setOriginalText("");
+        setOriginalPronunciationText("");
         setDragSelectedText("");
         setIsDragApplied(false);
         setSearchError("");
@@ -278,11 +298,18 @@ export default function SpeechPageClient() {
         try {
             const response = await loadPronunciationForText(trimmedText);
 
+            // 드래그 진입 전 원본 텍스트 저장 (back 시 복원용)
+            if (!isDragApplied) {
+                setOriginalText(currentText);
+                setOriginalPronunciationText(pronunciationText);
+            }
+
             resetRecorder();
             setCurrentText(response.processedText);
             setPronunciationText(response.pronunciation);
-            setPronunciationResults(response.results);
-            setPronunciationDrills(response.drills);
+            // pronunciationResults는 실제 녹음 평가 후에만 set한다.
+            // 드래그 분석 결과를 바로 보여주면 녹음 없이 결과 화면이 되어
+            // 재녹음 진입 경로가 막히므로 여기서는 set하지 않는다.
             setDragSelectedText("");
             setIsDragApplied(true);
         } catch (error) {
