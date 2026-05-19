@@ -41,6 +41,8 @@ interface SpeechResultViewProps {
     onRecord: () => void;
     onConfirmRecording: () => void;
     onRetryRecording: () => void;
+    /** 빈 결과에서 "넘어가기" — SpeechRecordingPanel으로 전달 */
+    onSkip?: () => void;
 }
 
 export function SpeechResultView({
@@ -71,14 +73,24 @@ export function SpeechResultView({
     onRecord,
     onConfirmRecording,
     onRetryRecording,
+    onSkip,
 }: SpeechResultViewProps) {
     return (
         <div className="space-y-6">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" onClick={onBack} className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={onBack}
+                    aria-label={isDragApplied ? "원래 문장으로 돌아가기" : "검색 화면으로 돌아가기"}
+                    title={isDragApplied ? "원래 문장으로 돌아가기" : "검색 화면으로 돌아가기"}
+                    className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                >
                     <ArrowLeft className="h-5 w-5" />
                 </Button>
-                <span className="text-sm text-[var(--color-text-secondary)]">검색 결과와 발음 분석 가이드</span>
+                <span className="text-sm text-[var(--color-text-secondary)]">
+                    {isDragApplied ? "부분 선택 발음 분석" : "검색 결과와 발음 분석 가이드"}
+                </span>
             </div>
 
             {/* P2.11 — 오답노트에서 "다시 풀기"로 진입했을 때만 노출되는 미니 배너.
@@ -136,6 +148,7 @@ export function SpeechResultView({
                     onRecord={onRecord}
                     onConfirmRecording={onConfirmRecording}
                     onRetryRecording={onRetryRecording}
+                    onSkip={onSkip}
                 />
             </div>
         </div>

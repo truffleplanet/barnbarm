@@ -29,6 +29,8 @@ interface SpeechRecordingPanelProps {
     onRecord: () => void;
     onConfirmRecording: () => void;
     onRetryRecording: () => void;
+    /** 빈 결과 화면에서 "넘어가기" CTA 콜백. 미제공 시 버튼 미표시. */
+    onSkip?: () => void;
 }
 
 export function SpeechRecordingPanel({
@@ -50,6 +52,7 @@ export function SpeechRecordingPanel({
     onRecord,
     onConfirmRecording,
     onRetryRecording,
+    onSkip,
 }: SpeechRecordingPanelProps) {
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -258,6 +261,7 @@ export function SpeechRecordingPanel({
                         results={pronunciationResults}
                         drills={pronunciationDrills}
                         onRetry={onRetryRecording}
+                        onSkip={onSkip}
                         recordedAudioUrl={recordedAudioUrl}
                         previousUserPronunciation={retryBookmark?.previousUserPronunciation ?? null}
                         attemptCount={retryBookmark?.attemptCount ?? null}

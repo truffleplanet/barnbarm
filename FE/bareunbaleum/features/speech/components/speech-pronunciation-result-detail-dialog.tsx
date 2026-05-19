@@ -587,7 +587,10 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                     <div className="space-y-5">
                         {/* notice 유형별 UI 분기 — 가장 먼저 표시 */}
                         {item.notice && (
-                            <NoticeBlock notice={item.notice} onRetry={onRetry} />
+                            <NoticeBlock
+                                notice={item.notice}
+                                onRetry={onRetry ? () => { onRetry(); onOpenChange(false); } : undefined}
+                            />
                         )}
 
                         {/* P2.11 — 다시 풀기 모드 비교 뷰 */}
@@ -670,7 +673,8 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                         <div className="rounded-2xl border border-[var(--color-border)] p-4">
                             <div className="mb-3 flex items-center justify-between gap-3">
                                 <p className="text-sm font-semibold text-[var(--color-text-primary)]">피드백</p>
-                                {!item.isCorrect && (
+                                {/* "연습 필요" 배지: 오답이면서 실제 피드백 내용이 있을 때만 표시 */}
+                                {!item.isCorrect && item.feedback.length > 0 && (
                                     <span className="rounded-full bg-[var(--color-error)] px-3 py-1 text-xs font-semibold text-white">연습 필요</span>
                                 )}
                             </div>
@@ -679,7 +683,7 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                                 <FeedbackList feedback={item.feedback} />
                             ) : (
                                 <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm text-[var(--color-text-secondary)]">
-                                    좋아요. 별도 피드백 없이 표준 발음과 일치합니다.
+                                    추가 분석이 필요한 발화입니다. 또렷하게 다시 한 번 녹음해 보세요.
                                 </p>
                             )}
                         </div>
