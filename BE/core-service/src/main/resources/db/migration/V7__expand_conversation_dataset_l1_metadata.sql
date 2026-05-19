@@ -146,7 +146,7 @@ WHERE target_l1 IS NULL
 -- '당신은 [상황]. 어떻게 [답변/질문]해야 할까요?'
 -- 자극어 → 해당 L1 매처 시그니처 매핑은 각 행 주석 참고.
 
-INSERT INTO conversation_datasets (category, question, target_l1, difficulty, created_at, updated_at)
+INSERT INTO conversation_datasets (category, question, target_l1, difficulty, created_at)
 VALUES
 
 -- ── CHINA 10개 ──────────────────────────────────────────────
@@ -154,104 +154,104 @@ VALUES
     -- [ZH-S1] ZH_LARYNGEAL_3WAY_CONFUSION: 가격/카드 (가·까·카 평·격음 페어)
     ('SHOPPING',
      '당신은 가게에서 가방 가격을 물어보고 카드 결제 여부를 확인하는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
     -- [ZH-D1] ZH_LARYNGEAL_3WAY_CONFUSION: 카페/가장 (평·격음, 가≠카 구분)
     ('DIRECTIONS',
      '당신은 근처 카페를 찾으며 가장 가까운 곳을 행인에게 물어보는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
     -- [ZH-E1] ZH_LARYNGEAL_3WAY_CONFUSION: 교통/신고 (ㄱ/ㅋ 혼동 유발)
     ('EMERGENCY',
      '당신은 교통사고 현장을 목격하고 119에 신고해야 하는 상황입니다. 어떻게 답변해야 할까요?',
-     'CHINA', 'INTERMEDIATE', NOW(), NOW()),
+     'CHINA', 'INTERMEDIATE', NOW()),
 
     -- [ZH-T1] ZH_LIQUID_RETROFLEX: 렌트/반납 (어두 ㄹ 권설음화)
     ('TRANSPORTATION',
      '당신은 렌트한 차량을 반납하면서 기름 보충 여부를 직원에게 확인하는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
     -- [ZH-A1] ZH_LIQUID_RETROFLEX: 레스토랑 (어두 ㄹ 권설음화)
     ('ACCOMMODATION',
      '당신은 호텔 레스토랑 예약 방법을 프런트 직원에게 묻는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'INTERMEDIATE', NOW(), NOW()),
+     'CHINA', 'INTERMEDIATE', NOW()),
 
     -- [ZH-W1] ZH_LIQUID_RETROFLEX: 자료/리뷰 (어중/어두 ㄹ)
     ('WORK_AND_SCHOOL',
      '당신은 동료에게 회의 자료를 미리 리뷰해 달라고 요청하는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'INTERMEDIATE', NOW(), NOW()),
+     'CHINA', 'INTERMEDIATE', NOW()),
 
     -- [ZH-M1] ZH_FINAL_STOP_RELEASE: 직접/연락 (종성 ㄱ 미파)
     ('MEDICAL',
      '당신은 직접 병원에 연락해서 예약을 확인하는 상황입니다. 어떻게 답변해야 할까요?',
-     'CHINA', 'INTERMEDIATE', NOW(), NOW()),
+     'CHINA', 'INTERMEDIATE', NOW()),
 
     -- [ZH-B1] ZH_FINAL_STOP_RELEASE: 적금/해지 (종성 ㄱ 미파)
     ('BANKING',
      '당신은 은행에서 적금 상품 중도 해지가 가능한지 직원에게 묻는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
     -- [ZH-L1] ZH_CODA_NASAL_MERGE_N_NG: 공연/관람/온라인 (종성 ㄴ/ㅇ)
     ('LEISURE',
      '당신은 공연을 관람한 후 온라인에 후기를 남기는 방법을 묻는 상황입니다. 어떻게 질문해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
     -- [ZH-W2] ZH_CODA_NASAL_MERGE_N_NG: 강의/공유 (종성 ㄴ/ㅇ)
     ('WORK_AND_SCHOOL',
      '당신은 강의 내용을 정리해서 팀원들과 공유하겠다고 팀장에게 보고하는 상황입니다. 어떻게 답변해야 할까요?',
-     'CHINA', 'ADVANCED', NOW(), NOW()),
+     'CHINA', 'ADVANCED', NOW()),
 
 -- ── JAPAN 10개 ──────────────────────────────────────────────
 
     -- [JA-S1] JA_LARYNGEAL_3WAY_CONFUSION: 가방/가격/깎아 (가·까·카 3-way)
     ('SHOPPING',
      '당신은 마음에 드는 가방의 가격이 비싸 가게 직원에게 할인을 요청하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-D1] JA_LARYNGEAL_3WAY_CONFUSION: 가장/가까운 (가 계열 평음)
     ('DIRECTIONS',
      '당신은 가장 가까운 편의점 위치를 행인에게 물어보는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'INTERMEDIATE', NOW(), NOW()),
+     'JAPAN', 'INTERMEDIATE', NOW()),
 
     -- [JA-M1] JA_LIQUID_LATERAL: 복용/약 (ら행 ↔ ㄹ lateral)
     ('MEDICAL',
      '당신은 의사에게 현재 복용 중인 약을 다른 약과 같이 먹어도 되는지 묻는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-T1] JA_LIQUID_LATERAL: 열차/번호 (ㄹ lateral)
     ('TRANSPORTATION',
      '당신은 열차 안에서 좌석 번호가 맞는지 옆 승객에게 확인하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-A1] JA_VOWEL_EO_O_MERGER: 보증금/돌려받 (ㅗ 모음)
     ('ACCOMMODATION',
      '당신은 체크아웃 시 보증금을 돌려받는 방법을 프런트에 묻는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-B1] JA_VOWEL_EO_O_MERGER: 소득/공제/처리 (ㅗ/ㅓ 모음)
     ('BANKING',
      '당신은 은행에서 소득공제 신청 절차를 직원에게 문의하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'INTERMEDIATE', NOW(), NOW()),
+     'JAPAN', 'INTERMEDIATE', NOW()),
 
     -- [JA-E1] JA_GLIDE_DROP: 야외 (ㅑ 활음 탈락)
     ('EMERGENCY',
      '당신은 구급차가 도착하기 전 야외에서 환자를 돌봐야 하는 상황입니다. 어떻게 답변해야 할까요?',
-     'JAPAN', 'INTERMEDIATE', NOW(), NOW()),
+     'JAPAN', 'INTERMEDIATE', NOW()),
 
     -- [JA-L1] JA_GLIDE_DROP: 요가 (ㅛ 활음 탈락)
     ('LEISURE',
      '당신은 처음 참여하는 요가 수업 시작 시간을 강사에게 확인하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-W1] JA_CODA_NASAL_TO_N: 발표/연습 (종성 ㅇ → ㄴ)
     ('WORK_AND_SCHOOL',
      '당신은 발표 준비가 끝나고 팀원에게 연습을 한번 더 해보자고 제안하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW()),
+     'JAPAN', 'ADVANCED', NOW()),
 
     -- [JA-D2] JA_CODA_NASAL_TO_N: 근방/공간 (종성 ㅇ → ㄴ)
     ('DIRECTIONS',
      '당신은 근방에서 주차 공간을 찾지 못해 지나가는 사람에게 도움을 요청하는 상황입니다. 어떻게 질문해야 할까요?',
-     'JAPAN', 'ADVANCED', NOW(), NOW());
+     'JAPAN', 'ADVANCED', NOW());
 
 -- ============================================================
 -- DRY-RUN 검증 (V7 적용 후 실행)
