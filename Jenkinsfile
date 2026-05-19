@@ -215,7 +215,16 @@ pipeline {
                                 IMAGE=$DH_USER/bareun-speech-worker
                                 IMAGE_TAG=$IMAGE:$GIT_COMMIT
 
-                                # ---- build + push ----
+                                # ---- isolated docker config (parallel stage race 회피) ----
+                                # speech / conversation 두 stage 가 같은 ec2-agent + 같은
+                                # docker daemon 을 공유하므로 글로벌 ~/.docker/config.json 이
+                                # docker logout 한 쪽 영향을 다른 쪽에 전파해
+                                # `insufficient_scope: authorization failed` 가 발생한다.
+                                # DOCKER_CONFIG 로 stage 별 격리.
+                                export DOCKER_CONFIG=/tmp/dockercfg-speech-${BUILD_NUMBER}
+                                mkdir -p "$DOCKER_CONFIG"
+
+                                # ---- build + push (retry 3 회) ----
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                                 docker build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
@@ -223,9 +232,18 @@ pipeline {
                                     -t "$IMAGE:latest" \
                                     -f BE/speech-worker/Dockerfile \
                                     .
-                                docker push "$IMAGE_TAG"
-                                docker push "$IMAGE:latest"
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE_TAG" && break
+                                    echo "[speech] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE:latest" && break
+                                    echo "[speech] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
                                 docker logout
+                                rm -rf "$DOCKER_CONFIG"
 
                                 # ---- rotate RunPod Pod via SDK ----
                                 # `--respect-hours`로 운영 시간(KST 9~19) 외에
@@ -274,7 +292,14 @@ pipeline {
                                 IMAGE=$DH_USER/bareun-conversation-worker
                                 IMAGE_TAG=$IMAGE:$GIT_COMMIT
 
-                                # ---- build + push ----
+                                # ---- isolated docker config (parallel stage race 회피) ----
+                                # speech stage 의 docker logout 이 글로벌 자격을 회수해
+                                # conversation push 도중 `insufficient_scope` 가 발생.
+                                # DOCKER_CONFIG 로 stage 별 격리.
+                                export DOCKER_CONFIG=/tmp/dockercfg-conversation-${BUILD_NUMBER}
+                                mkdir -p "$DOCKER_CONFIG"
+
+                                # ---- build + push (retry 3 회) ----
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                                 docker build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
@@ -285,9 +310,18 @@ pipeline {
                                     -t "$IMAGE:latest" \
                                     -f BE/conversation-worker/Dockerfile \
                                     .
-                                docker push "$IMAGE_TAG"
-                                docker push "$IMAGE:latest"
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE_TAG" && break
+                                    echo "[conversation] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
+                                for attempt in 1 2 3; do
+                                    docker push "$IMAGE:latest" && break
+                                    echo "[conversation] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    sleep 5
+                                done
                                 docker logout
+                                rm -rf "$DOCKER_CONFIG"
 
                                 # ---- rotate RunPod Pod via SDK ----
                                 # POD_NAME=bareun-conversation-worker 로 export됐기 때문에
