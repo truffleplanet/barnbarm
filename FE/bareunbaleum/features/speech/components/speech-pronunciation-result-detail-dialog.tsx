@@ -13,6 +13,8 @@ import { FEEDBACK_DISPLAY_LIMIT, sortFeedbackBySeverity } from "@/features/speec
 import { feedbackTypeToSeverity, getSeverityStyle } from "@/features/speech/utils/severity-style";
 import { mapNationalCodeToL1 } from "@/features/recommendation/utils/l1-mapping";
 import { peekCachedProfile } from "@/features/auth/utils/profile-cache";
+import { getPlacementStatus } from "@/features/placement/api/placement-api";
+import type { PlacementWeakSignature } from "@/features/placement/types/placement";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
 import { reportWarning } from "@/lib/reporter";
@@ -41,6 +43,31 @@ interface PronunciationResultDetailDialogProps {
     previousUserPronunciation?: string | null;
     /** P2.11 — 누적 시도 횟수. 비교 헤더의 "n번째 시도" 라벨에 사용된다. */
     attemptCount?: number | null;
+}
+
+/**
+ * placement 약점 시그니처와 drill canonical/realized 음소를 비교해
+ * drill 의 관련도 점수를 계산한다.
+ *
+ * 매칭 기준: 약점 시그니처의 음소 패턴 키워드(CODA_LIQUID→ㄹ, TENSE→경음)가
+ * drill.canonical 또는 realized 에 포함되면 점수 +1.
+ */
+function drillRelevanceScore(drill: DrillPair, weakSignatures: PlacementWeakSignature[]): number {
+    let score = 0;
+    const target = `${drill.canonical} ${drill.realized}`.toLowerCase();
+    for (const sig of weakSignatures) {
+        const key = sig.l1Signature.toLowerCase();
+        if (key.includes("coda_liquid") || key.includes("liquid")) {
+            if (target.includes("ㄹ") || target.includes("r") || target.includes("l")) score += 2;
+        }
+        if (key.includes("tense") || key.includes("aspirat")) {
+            if (target.includes("ㄲ") || target.includes("ㄸ") || target.includes("ㅃ") || target.includes("ㅉ") || target.includes("ㅆ")) score += 2;
+        }
+        if (key.includes("vowel")) {
+            if (target.includes("vowel") || target.includes("모음")) score += 1;
+        }
+    }
+    return score;
 }
 
 /** Map errorForm enum value → Korean caption label for posterior context. */
@@ -463,6 +490,7 @@ const KNOWN_NOTICE_TYPES = new Set(["reading_performance", "audio_off_script"]);
 
 export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRetry, drills, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultDetailDialogProps) {
     const [isSaving, setIsSaving] = useState(false);
+    const [placementWeakSigs, setPlacementWeakSigs] = useState<PlacementWeakSignature[] | null>(null);
     const router = useRouter();
 
     // 학습자 L1 — 동기 캐시 스냅샷 사용. 캐시 미스 시 null(폴백 = 전체 노출).
@@ -471,7 +499,29 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
         return cached ? mapNationalCodeToL1(cached.nationalCode) : null;
     }, []);
 
-    const activeDrills = drills?.filter((d) => d.exampleWords.length > 0) ?? [];
+    // placement 약점 조회 — drill 정렬에 활용. 실패 시 null로 폴백.
+    useEffect(() => {
+        if (!open) return;
+        let cancelled = false;
+        getPlacementStatus().then((status) => {
+            if (cancelled) return;
+            if (status.placementCompleted && status.weakSignatures && status.weakSignatures.length > 0) {
+                setPlacementWeakSigs(status.weakSignatures);
+            }
+        }).catch(() => { /* 무시 — drill 정렬만 영향 */ });
+        return () => { cancelled = true; };
+    }, [open]);
+
+    // placement 약점 기준으로 drill 정렬 — 관련도 높은 순
+    const activeDrills = useMemo(() => {
+        const raw = drills?.filter((d) => d.exampleWords.length > 0) ?? [];
+        if (!placementWeakSigs || placementWeakSigs.length === 0) return raw;
+        return [...raw].sort((a, b) => {
+            const sa = drillRelevanceScore(a, placementWeakSigs);
+            const sb = drillRelevanceScore(b, placementWeakSigs);
+            return sb - sa;
+        });
+    }, [drills, placementWeakSigs]);
 
     const handleDrillWordClick = (word: string) => {
         onOpenChange(false);
