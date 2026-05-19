@@ -95,7 +95,7 @@ L1SignatureLabels.kt                       -        -     33
 
 ## CI 통합 (완료)
 
-pre-commit hook과 GitLab CI가 리포지토리 루트에 설정되어 있습니다.
+pre-commit hook이 리포지토리 루트에 설정되어 있습니다. 빌드·테스트·배포는 Jenkins가 담당합니다.
 
 ### pre-commit — 설치 및 사용
 
@@ -128,23 +128,6 @@ pre-commit run l1-label-sync --all-files
 2. `AI/docs/l1-label-sync-policy.md` §"신규 L1Signature 추가 절차"에 따라 6개 파일을 갱신한다.
 3. `cd AI && uv run python scripts/check_l1_label_sync.py` 로 exit 0 확인.
 4. `git add <수정된 파일들> && git commit` 재시도.
-
-### GitLab CI — jobs (`.gitlab-ci.yml`)
-
-GitLab CI는 Jenkinsfile(build/deploy)과 별도로 lint/test를 담당합니다.
-
-| job | stage | 트리거 | 이미지 |
-|-----|-------|--------|--------|
-| `ai-l1-label-sync` | lint | L1 관련 6개 파일 변경 | python:3.11-slim |
-| `ai-ruff-lint` | lint | `AI/**/*.py` | python:3.11-slim |
-| `fe-eslint` | lint | `FE/bareunbaleum/**` | node:20-alpine |
-| `ai-tests` | test | `AI/**/*.py` | python:3.11-slim |
-| `be-ai-service-tests` | test | `BE/ai-service/**` | python:3.11-slim |
-| `be-speech-worker-tests` | test | `BE/speech-worker/**` | python:3.11-slim |
-| `be-conversation-worker-tests` | test | `BE/conversation-worker/**` | python:3.11-slim |
-| `be-core-service-tests` | test | `BE/core-service/src/**` | eclipse-temurin:21-jdk-alpine |
-
-`ai-tests`는 GPU 의존 테스트를 `-m "not gpu"` 마커로 제외하여 CPU 전용 runner에서 실행됩니다.
 
 ---
 
