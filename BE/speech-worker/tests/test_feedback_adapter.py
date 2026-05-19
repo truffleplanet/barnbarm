@@ -206,8 +206,13 @@ def test_skipped_reason_no_unclear_label():
     assert results[0].notice is not None
     assert results[0].notice.type == "reading_performance"
     assert "또박" in results[0].notice.message  # READING_PERF_DEFAULT_CONTENT 사용
-    # skipped 분기에서는 per-phoneme feedback 없음.
-    assert results[0].feedback == []
+    # H2 hotfix 2026-05-19 — skipped utterances surface the notice text as
+    # a generic WordFeedback so FE renders something in the feedback column
+    # too (pre-hotfix the column was silently empty, producing the
+    # observed "feedback 0건" UX bug).
+    assert len(results[0].feedback) == 1
+    assert results[0].feedback[0].content == results[0].notice.message
+    assert results[0].feedback[0].type == "발음 재시도"
 
 
 def test_skipped_reason_with_recognized_text_slices_per_word():
@@ -516,3 +521,120 @@ def test_phoneme_results_posterior_none_for_omission():
     assert word.phonemeResults is not None
     pr = word.phonemeResults[0]
     assert pr.posterior is None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# H2 hotfix regression suite (BE/Hotfix/feedback-zero-surface).
+#
+# Production observation 2026-05-19: pronunciation feedback was reported
+# as "전혀 안 나옴" — wordResults entries arrived at FE with empty
+# ``feedback`` arrays.  Three independent contributing failures:
+#
+#   1. Heavy-accent L2 utterances crossed the 70% error-rate guard and
+#      the WHOLE utterance was dropped (skipped_reason set, errors=[]).
+#   2. ``attach_l1_signatures`` silently dropped ``forced_align_score``
+#      from the rebuilt DiagnosedError — breaks Track 1 DISTORTION path.
+#   3. Skipped utterances surfaced ZERO ``WordFeedback`` (only ``notice``).
+#      FE's feedback column was empty when the notice field wasn't
+#      surfaced — the user perceives this as "feedback 0건".
+#
+# These tests pin the new behaviour.
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_h2_heavy_accent_l2_still_surfaces_feedback():
+    """8/10 phoneme divergence (>70%) — pre-hotfix wholesale-dropped.
+
+    With the H2 truncation in place (BAREUN_HIGH_ERROR_RATE_TOP_N=5
+    default) the utterance MUST keep the top-5 highest-posterior errors
+    so the learner still receives surface-level feedback.
+    """
+    # "안녕하세요" canonical [aa,nn,nn,yv,ng,hh,aa,s0,ee,yo]
+    canonical = ["aa", "nn", "nn", "yv", "ng", "hh", "aa", "s0", "ee", "yo"]
+    # 8 substitutions — heavy ZH-style accent
+    realized = ["oo", "mm", "tt", "yo", "kk", "ph", "oo", "c0", "ii", "yu"]
+    posts = [0.95] * len(realized)
+    g2p = to_g2p_result("안녕하세요")
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+        realized_posteriors=posts,
+    )
+    # 1) The truncation must produce a non-empty diagnosis, not a skip.
+    assert diag.skipped_reason is None
+    assert len(diag.errors) > 0
+    fb = build_feedback(
+        errors=diag.errors, input_text="안녕하세요", surface_policy="all"
+    )
+    # 2) Surface policy "all" must produce ≥1 feedback message.
+    assert len(fb.messages) >= 1
+    # 3) Adapter must propagate it to wordResults.
+    results = to_word_results(
+        input_text="안녕하세요",
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        surface_policy="all",
+        recognized_text="옹모뜌꽈프오저이유",
+    )
+    total_feedback = sum(len(w.feedback) for w in results)
+    assert total_feedback >= 1, (
+        "production regression: heavy-accent utterance ended with 0 feedback "
+        "items — see BE/Hotfix/feedback-zero-surface"
+    )
+
+
+def test_h2_skipped_reason_surfaces_guard_message():
+    """Even when the utterance is wholesale-rejected by the guard, the
+    notice text must also surface as a WordFeedback so FE's feedback
+    column is never empty.
+    """
+    g2p = to_g2p_result("아")  # canonical too short → guard fires
+    diag = diagnose_utterance(
+        canonical_phonemes=["aa"],
+        realized_phonemes=["aa"],
+        realized_timestamps=_ts(["aa"]),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    assert diag.skipped_reason is not None  # guard fired
+    fb = build_feedback(errors=[], input_text="아")
+    results = to_word_results(
+        input_text="아",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=fb,
+        skipped_reason=diag.skipped_reason,
+    )
+    assert len(results) == 1
+    # Notice still present.
+    assert results[0].notice is not None
+    # Feedback ALSO present so the FE feedback column has content.
+    assert len(results[0].feedback) >= 1
+    assert results[0].feedback[0].content == results[0].notice.message
+
+
+def test_h2_recognized_text_propagation_does_not_break_skipped_path():
+    """Hotfix added recognized_text= to pipeline's to_word_results call.
+    Make sure the skipped-reason path still works when recognized_text
+    is supplied (it slices per word and the guard message is still on
+    word 0).
+    """
+    g2p = to_g2p_result("안녕하세요")
+    results = to_word_results(
+        input_text="안녕하세요",
+        g2p=g2p,
+        diagnosed=[],
+        feedback=build_feedback(errors=[], input_text="안녕하세요"),
+        skipped_reason="length_deviation",
+        recognized_text="안녕",
+    )
+    assert len(results) == 1
+    # recognized_text only had one token, but input has one word — that's
+    # the trivial case (no mismatch); userPronunciation should slice it.
+    assert results[0].userPronunciation == "안녕"
+    # Guard feedback still surfaces.
+    assert len(results[0].feedback) >= 1

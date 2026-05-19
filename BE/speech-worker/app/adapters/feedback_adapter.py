@@ -348,6 +348,15 @@ def to_word_results(
             recognized_text=recognized_text,
             input_text=input_text,
         )
+        # H2 hotfix 2026-05-19 — production observed zero feedback messages
+        # for skipped utterances because the notice lived in a separate field
+        # FE did not always render. Surface the notice text as a generic
+        # ``WordFeedback`` on the first word too so the message column is
+        # never empty.
+        guard_fb = WordFeedback(
+            type="발음 재시도",
+            content=notice.message,
+        )
         results: list[WordPronunciationResult] = []
         for i, (tok, std, user) in enumerate(
             zip(word_tokens, standard_per_word, recognized_per_word)
@@ -359,7 +368,7 @@ def to_word_results(
                     # NEVER "(불명확)" — empty string when no reconstruction.
                     userPronunciation=user,
                     isCorrect=False,
-                    feedback=[],  # no per-phoneme feedback; cause is in `notice`
+                    feedback=[guard_fb] if i == 0 else [],
                     phonemeResults=None,
                     notice=notice if i == 0 else None,
                 )

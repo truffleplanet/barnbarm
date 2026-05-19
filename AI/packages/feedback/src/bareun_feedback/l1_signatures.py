@@ -870,6 +870,9 @@ def attach_l1_signatures(
             out.append(err)
             continue
         new_tags = err.tags.model_copy(update={"l1_signature": sig})
+        # H2 hotfix 2026-05-19 — forced_align_score was being dropped when
+        # the L1 attach rebuilt the DiagnosedError, which broke the DISTORTION
+        # path (Track 1) for L1-matched errors. Carry the field through.
         out.append(
             DiagnosedError(
                 op=err.op,
@@ -878,6 +881,7 @@ def attach_l1_signatures(
                 canonical_syllable_position=err.canonical_syllable_position,
                 asr_posterior=err.asr_posterior,
                 canonical_posterior=err.canonical_posterior,
+                forced_align_score=err.forced_align_score,
             )
         )
     return out
