@@ -15,6 +15,7 @@ import { PLACEMENT_SENTENCES } from "@/features/placement/data/sentences";
 import type { PlacementAttempt, PlacementResult } from "@/features/placement/types/placement";
 import { toPlacementWordResults } from "@/features/placement/types/placement";
 import { pollSpeechRecord, requestSpeechRecord } from "@/features/speech/api/search-api";
+import { isAuthRequiredError } from "@/lib/api/client";
 import { getAccessToken } from "@/lib/auth/token-store";
 import { useTTS } from "@/lib/tts/provider";
 import { reportError } from "@/lib/reporter";
@@ -266,6 +267,13 @@ export default function PlacementPageClient() {
                 }
             } catch (error) {
                 reportError(error, { context: "placement-page", operation: "analyze" });
+                // Track-P — auth-required 는 글로벌 listener 가 dialog + toast 처리.
+                // 토큰이 만료된 케이스에 inline error 까지 띄우면 dialog 와 중복.
+                if (isAuthRequiredError(error)) {
+                    setHasEvaluationError(false);
+                    setEvaluationError("");
+                    return;
+                }
                 const normalizedError = error as { message?: string };
                 const errorMsg = normalizedError.message ?? "발음 분석 중 오류가 발생했어요. 다시 시도해 주세요.";
                 setEvaluationError(errorMsg);

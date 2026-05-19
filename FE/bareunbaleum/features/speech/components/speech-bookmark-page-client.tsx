@@ -28,7 +28,9 @@ import { deleteSpeechBookmark, getSpeechBookmarks } from "@/features/speech/api/
 import type { PronunciationFeedback, SpeechBookmarkItem } from "@/features/speech/types/pronunciation-result";
 import { setBookmarkRetrySnapshot } from "@/features/speech/utils/bookmark-retry-cache";
 import { FEEDBACK_DISPLAY_LIMIT, sortFeedbackBySeverity } from "@/features/speech/utils/feedback-display";
+import { isAuthRequiredError } from "@/lib/api/client";
 import type { NormalizedApiError } from "@/lib/api/types";
+import { AUTH_CHANGE_EVENT, getAccessToken } from "@/lib/auth/token-store";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
 
 function formatSavedDate(value: string) {
@@ -141,6 +143,20 @@ export default function SpeechBookmarkPageClient() {
     const [error, setError] = useState("");
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    // Track-P — 비로그인 사용자가 직접 /speech/bookmarks 진입 시 글로벌 dialog
+    // 와 별개로 페이지 내에 명확한 hero 가 필요. mypage 와 동일 패턴.
+    const [isAuthed, setIsAuthed] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        const sync = () => setIsAuthed(Boolean(getAccessToken()));
+        sync();
+        window.addEventListener(AUTH_CHANGE_EVENT, sync);
+        window.addEventListener("storage", sync);
+        return () => {
+            window.removeEventListener(AUTH_CHANGE_EVENT, sync);
+            window.removeEventListener("storage", sync);
+        };
+    }, []);
 
     /**
      * "다시 풀기" 진입점.
@@ -177,6 +193,11 @@ export default function SpeechBookmarkPageClient() {
             const response = await getSpeechBookmarks();
             setBookmarks(response.result);
         } catch (loadError) {
+            // Track-P — 비로그인/세션만료는 페이지 내 error banner 대신 hero 분기.
+            if (isAuthRequiredError(loadError)) {
+                setError("");
+                return;
+            }
             setError(getErrorMessage(loadError, "오답노트를 불러오지 못했어요."));
         } finally {
             if (silent) {
@@ -188,8 +209,13 @@ export default function SpeechBookmarkPageClient() {
     }, []);
 
     useEffect(() => {
-        void loadBookmarks();
-    }, [loadBookmarks]);
+        // 로그인 상태일 때만 API 호출 — 비로그인은 hero 노출 후 종료.
+        if (isAuthed === true) {
+            void loadBookmarks();
+        } else if (isAuthed === false) {
+            setIsLoading(false);
+        }
+    }, [isAuthed, loadBookmarks]);
 
     const handleDelete = async () => {
         if (deleteTargetId === null) return;
@@ -201,6 +227,11 @@ export default function SpeechBookmarkPageClient() {
             showSuccessToast("오답노트를 삭제했어요.");
             setDeleteTargetId(null);
         } catch (deleteError) {
+            // Track-P — auth required 케이스는 글로벌 listener 가 처리.
+            if (isAuthRequiredError(deleteError)) {
+                setDeleteTargetId(null);
+                return;
+            }
             showErrorToast(getErrorMessage(deleteError, "오답노트를 삭제하지 못했어요."));
         } finally {
             setDeletingId(null);
@@ -234,7 +265,23 @@ export default function SpeechBookmarkPageClient() {
                         </div>
                     </div>
 
-                    {isLoading ? (
+                    {isAuthed === false ? (
+                        <div className="rounded-[28px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-[0_14px_34px_rgba(91,58,41,0.05)] sm:p-10">
+                            <p className="text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">오답노트를 보려면 로그인하세요.</p>
+                            <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[var(--color-text-secondary)] sm:text-base">
+                                로그인하면 발음 검색에서 저장한 피드백을 이곳에서 다시 풀 수 있어요.
+                            </p>
+                            <div className="mt-6 flex justify-center">
+                                <Button
+                                    type="button"
+                                    onClick={() => router.push("/?login=1")}
+                                    className="h-11 rounded-full bg-[var(--color-brown-500)] px-6 text-[var(--color-primary-100)] hover:bg-[var(--color-brown-400)]"
+                                >
+                                    로그인하기
+                                </Button>
+                            </div>
+                        </div>
+                    ) : isLoading ? (
                         <div className="space-y-4">
                             <div className="flex items-center gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
                                 <Spinner className="size-4 text-[var(--color-brown-400)]" />

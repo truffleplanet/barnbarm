@@ -18,6 +18,7 @@ import { PronunciationResultList } from "@/features/speech/components/speech-pro
 import { SpeechRecordingPanel } from "@/features/speech/components/speech-recording-panel";
 import type { PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
+import { isAuthRequiredError } from "@/lib/api/client";
 import { showErrorToast } from "@/lib/toast";
 
 type FeedbackLevel = "좋음" | "중간" | "보완 필요" | "나쁨";
@@ -274,6 +275,10 @@ export default function ConversationPageClient() {
             params.set("group", groupId);
             router.replace(`${pathname}?${params.toString()}`, { scroll: false });
         } catch (error) {
+            // Track-P — auth-required 는 글로벌 listener 가 dialog + toast 처리.
+            if (isAuthRequiredError(error)) {
+                return;
+            }
             const message = error instanceof Error ? error.message : "회화 질문을 불러오지 못했습니다.";
             showErrorToast("회화 질문을 불러오지 못했습니다.", message);
         } finally {
@@ -337,6 +342,9 @@ export default function ConversationPageClient() {
                 saveConversationSession(selectedGroup, response.sessionId, response.question);
             }
         } catch (error) {
+            if (isAuthRequiredError(error)) {
+                return;
+            }
             const message = error instanceof Error ? error.message : "다음 질문을 불러오지 못했습니다.";
             showErrorToast("다음 질문을 불러오지 못했습니다.", message);
         } finally {
@@ -375,6 +383,11 @@ export default function ConversationPageClient() {
 
             await applyAnalysisResult(finalResult, currentPrompt);
         } catch (error) {
+            if (isAuthRequiredError(error)) {
+                setEvaluationError("");
+                setIsShowingEvaluationComplete(false);
+                return;
+            }
             const message = error instanceof Error ? error.message : "회화 분석 중 오류가 발생했어요.";
             setEvaluationError(message);
             setIsShowingEvaluationComplete(false);
