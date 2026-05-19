@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LineChart, LogOut, Menu, User } from "lucide-react";
@@ -16,11 +16,17 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { showSuccessToast } from "@/lib/toast";
+import { showSuccessToast, showWarningToast } from "@/lib/toast";
 import { logout } from "@/features/auth/api/logout-api";
 import { LoginDialog } from "@/features/auth/components/login-dialog";
 import { loadProfile, resetProfileCache } from "@/features/auth/utils/profile-cache";
-import { AUTH_CHANGE_EVENT, clearAuthTokens, getAccessToken } from "@/lib/auth/token-store";
+import {
+    AUTH_CHANGE_EVENT,
+    AUTH_REQUIRED_EVENT,
+    type AuthRequiredReason,
+    clearAuthTokens,
+    getAccessToken,
+} from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/components/ui/use-mobile";
 
@@ -138,6 +144,46 @@ export function Header() {
             setIsLoginOpen(true);
         }
     }, []);
+
+    /**
+     * Track-P — 글로벌 auth-required 이벤트 listener.
+     *
+     * API client 가 비로그인/세션만료 케이스를 감지하면 이 이벤트를 발행한다.
+     * - 로그인 dialog 가 이미 열려 있거나 사용자가 인증 페이지에 있는 경우는 skip
+     *   (signup / login 화면에서 중복 알림 방지).
+     * - reason 에 따라 toast 메시지 분기 — "로그인이 필요한 기능이에요" /
+     *   "세션이 만료됐어요. 다시 로그인해 주세요." (학습자 친화 문구).
+     * - toast 중복 발사 방지를 위해 ref 로 throttle (3초).
+     */
+    const lastAuthToastAtRef = useRef(0);
+    useEffect(() => {
+        const handler = (event: Event) => {
+            const detail = (event as CustomEvent<{ reason?: AuthRequiredReason }>).detail;
+            const reason: AuthRequiredReason = detail?.reason ?? "missing";
+
+            // 인증 페이지에 있는 경우는 dialog/toast 무의미 — skip.
+            if (pathname.startsWith("/login") || pathname.startsWith("/signup")) {
+                return;
+            }
+
+            const now = Date.now();
+            if (now - lastAuthToastAtRef.current < 3000) {
+                // 직전 3초 내 같은 알림 — 중복 노출 방지.
+            } else {
+                lastAuthToastAtRef.current = now;
+                if (reason === "expired") {
+                    showWarningToast("세션이 만료됐어요.", "다시 로그인해 주세요.");
+                } else {
+                    showWarningToast("로그인이 필요한 기능이에요.", "로그인 후 다시 시도해 주세요.");
+                }
+            }
+
+            setIsLoginOpen(true);
+        };
+
+        window.addEventListener(AUTH_REQUIRED_EVENT, handler);
+        return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handler);
+    }, [pathname]);
 
     useEffect(() => {
         const syncProfile = async () => {

@@ -12,6 +12,7 @@ import { getBookmarkRetrySnapshot } from "@/features/speech/utils/bookmark-retry
 import { checkSearchInput } from "@/features/speech/utils/input-guard";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { useTTS } from "@/lib/tts/provider";
+import { isAuthRequiredError } from "@/lib/api/client";
 import { reportError } from "@/lib/reporter";
 import { showErrorToast, showWarningToast } from "@/lib/toast";
 
@@ -275,6 +276,12 @@ export default function SpeechPageClient() {
             }
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "correct" });
+            // Track-P — 비로그인/세션만료는 글로벌 listener 가 dialog + toast 처리.
+            // 결과 화면 inline error 까지 띄우면 중복 노출이므로 skip.
+            if (isAuthRequiredError(error)) {
+                setSearchError("");
+                return;
+            }
             const normalizedError = error as { message?: string };
             setSearchError(normalizedError.message ?? "문장을 불러오는 중 오류가 발생했어요.");
         } finally {
@@ -397,6 +404,10 @@ export default function SpeechPageClient() {
             saveSpeechText(response.processedText);
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "analyze" });
+            if (isAuthRequiredError(error)) {
+                setSearchError("");
+                return;
+            }
             const normalizedError = error as { message?: string };
             setSearchError(normalizedError.message ?? "문장을 분석하는 중 오류가 발생했어요.");
         } finally {
@@ -501,6 +512,11 @@ export default function SpeechPageClient() {
             }
         } catch (error) {
             reportError(error, { context: "speech-page", operation: "poll" });
+            if (isAuthRequiredError(error)) {
+                setEvaluationError("");
+                setIsShowingEvaluationComplete(false);
+                return;
+            }
             const normalizedError = error as { message?: string };
             setEvaluationError(normalizedError.message ?? "발음 분석 중 오류가 발생했어요.");
             setIsShowingEvaluationComplete(false);

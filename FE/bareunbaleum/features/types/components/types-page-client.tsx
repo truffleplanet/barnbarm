@@ -16,6 +16,7 @@ import { TypesIntroView } from "@/features/types/components/types-intro-view";
 import { pronunciationTypes } from "@/features/types/data/types-pronunciation-data";
 import type { PracticeReview, PronunciationType, ScreenMode } from "@/features/types/types/types-learning";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
+import { isAuthRequiredError } from "@/lib/api/client";
 import { useTTS } from "@/lib/tts/provider";
 
 const FEEDBACK_TRANSITION_DELAY_MS = 2200;
@@ -175,6 +176,10 @@ export default function TypesPageClient() {
             resetRecorder();
             setMode("practice");
         } catch (error) {
+            if (isAuthRequiredError(error)) {
+                setPracticeLoadError("");
+                return;
+            }
             const normalizedError = error as { message?: string };
             setPracticeLoadError(normalizedError.message ?? "연습 문제를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
         } finally {
@@ -227,6 +232,12 @@ export default function TypesPageClient() {
             setMode("review");
             setIsShowingEvaluationComplete(false);
         } catch (error) {
+            // Track-P — auth-required 는 글로벌 listener 가 dialog + toast 처리.
+            if (isAuthRequiredError(error)) {
+                setEvaluationError("");
+                setIsShowingEvaluationComplete(false);
+                return;
+            }
             const normalizedError = error as { message?: string };
             setEvaluationError(normalizedError.message ?? "발음 평가 중 오류가 발생했어요. 다시 시도해 주세요.");
             setIsShowingEvaluationComplete(false);

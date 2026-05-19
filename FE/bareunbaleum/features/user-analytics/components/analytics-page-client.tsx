@@ -43,6 +43,7 @@ import { RecommendationPanel } from "@/features/recommendation/components/recomm
 import { VoiceSelectorCard } from "@/features/user-analytics/components/voice-selector-card";
 import { useLearnerL1 } from "@/features/recommendation/utils/use-learner-l1";
 import { usePlacementWeakness } from "@/features/recommendation/utils/use-placement-weakness";
+import { isAuthRequiredError } from "@/lib/api/client";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { AUTH_CHANGE_EVENT, getAccessToken } from "@/lib/auth/token-store";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,13 @@ export default function AnalyticsPageClient() {
             const data = await getUserAnalytics();
             setAnalytics(data);
         } catch (loadError) {
+            // Track-P — 비로그인/세션만료는 글로벌 listener 가 dialog + toast 처리.
+            // analytics 페이지는 isAuthed 체크 기반 hero 분기가 이미 존재하므로
+            // 여기서는 error 상태로 넘기지 않고 그대로 종료.
+            if (isAuthRequiredError(loadError)) {
+                setError("");
+                return;
+            }
             setError(getErrorMessage(loadError, "학습 분석을 불러오지 못했어요."));
         } finally {
             setIsLoading(false);

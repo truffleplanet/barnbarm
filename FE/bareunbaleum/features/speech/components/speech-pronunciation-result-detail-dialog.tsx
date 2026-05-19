@@ -15,6 +15,7 @@ import { mapNationalCodeToL1 } from "@/features/recommendation/utils/l1-mapping"
 import { peekCachedProfile } from "@/features/auth/utils/profile-cache";
 import { getPlacementStatus } from "@/features/placement/api/placement-api";
 import type { PlacementWeakSignature } from "@/features/placement/types/placement";
+import { isAuthRequiredError } from "@/lib/api/client";
 import type { NormalizedApiError } from "@/lib/api/types";
 import { showErrorToast, showSuccessToast } from "@/lib/toast";
 import { reportWarning } from "@/lib/reporter";
@@ -569,6 +570,10 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
             showSuccessToast("오답노트에 저장했어요.");
             onOpenChange(false);
         } catch (error) {
+            // Track-P — auth-required 는 글로벌 listener 가 dialog + toast 처리.
+            if (isAuthRequiredError(error)) {
+                return;
+            }
             showErrorToast(getErrorMessage(error));
         } finally {
             setIsSaving(false);

@@ -1,7 +1,39 @@
 ﻿import { USER_ENDPOINTS } from "./endpoints";
 import type { ApiErrorPayload, ApiResponse, NormalizedApiError } from "./types";
-import { clearAuthTokens, getAccessToken, getRefreshToken, setAuthTokens } from "@/lib/auth/token-store";
+import {
+    clearAuthTokens,
+    dispatchAuthRequired,
+    getAccessToken,
+    getRefreshToken,
+    setAuthTokens,
+} from "@/lib/auth/token-store";
 import { reportError, reportInfo } from "@/lib/reporter";
+
+/**
+ * Track-P — 비로그인/만료 케이스 공통 에러 코드.
+ *
+ * - ``AUTH_REQUIRED``: 한 번도 로그인하지 않은 사용자가 보호된 API 호출. 토큰
+ *   자체가 없으므로 BE 에 요청을 보내지 않고 client 단에서 즉시 throw.
+ * - ``SESSION_EXPIRED``: 로그인했지만 access/refresh 가 모두 만료/거부되어
+ *   자동 로그아웃 처리됨. 호출 site 는 toast 없이 silent fail 해도 된다 —
+ *   Header 의 글로벌 listener 가 LoginDialog 와 toast 를 띄운다.
+ */
+const AUTH_REQUIRED_CODE = "AUTH_REQUIRED";
+const SESSION_EXPIRED_CODE = "SESSION_EXPIRED";
+
+/** Track-P — UI 노출용 인증 에러 메시지. */
+const AUTH_REQUIRED_MESSAGE = "로그인이 필요한 기능이에요.";
+const SESSION_EXPIRED_MESSAGE = "세션이 만료됐어요. 다시 로그인해 주세요.";
+
+/**
+ * Track-P — 에러가 비로그인/세션만료 케이스인지 판별. 페이지 컴포넌트가
+ * inline error 노출을 스킵하고 싶을 때 사용한다.
+ */
+export function isAuthRequiredError(error: unknown): boolean {
+    if (typeof error !== "object" || error === null) return false;
+    const candidate = error as { code?: unknown };
+    return candidate.code === AUTH_REQUIRED_CODE || candidate.code === SESSION_EXPIRED_CODE;
+}
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
 
@@ -131,11 +163,15 @@ async function refreshAccessToken(timeoutMs: number): Promise<string> {
     const refreshToken = getRefreshToken();
 
     if (!refreshToken) {
+        // Track-P — access token 은 있으나 refresh token 이 사라진 변종 케이스.
+        // 만료/잘못된 storage 조작 등으로 발생. 사용자 입장에서는 "세션이
+        // 만료된" 상태와 동일하게 처리하는 것이 가장 자연스럽다.
         clearAuthTokens();
+        dispatchAuthRequired("expired");
         throw {
             status: 401,
-            code: "REFRESH_TOKEN_MISSING",
-            message: "리프레시 토큰이 없습니다.",
+            code: SESSION_EXPIRED_CODE,
+            message: SESSION_EXPIRED_MESSAGE,
             details: null,
         } satisfies NormalizedApiError;
     }
@@ -157,8 +193,17 @@ async function refreshAccessToken(timeoutMs: number): Promise<string> {
                 );
 
                 if (!response.ok) {
+                    // refresh 실패 — 토큰 invalidate + 글로벌 만료 이벤트 + 사용자
+                    // 친화 메시지로 정규화 (BE 의 "유효하지 않은 토큰입니다" 같은
+                    // 메시지는 학습자에게 노출하지 않는다).
                     clearAuthTokens();
-                    throw normalizeError(response.status, toApiErrorPayload(data));
+                    dispatchAuthRequired("expired");
+                    throw {
+                        status: response.status,
+                        code: SESSION_EXPIRED_CODE,
+                        message: SESSION_EXPIRED_MESSAGE,
+                        details: data ?? null,
+                    } satisfies NormalizedApiError;
                 }
 
                 const result = (data as ApiResponse<TokenResponse>).result;
@@ -179,6 +224,7 @@ async function refreshAccessToken(timeoutMs: number): Promise<string> {
                 }
 
                 clearAuthTokens();
+                dispatchAuthRequired("expired");
                 throw {
                     status: 0,
                     code: "NETWORK_ERROR",
@@ -207,6 +253,27 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
         const token = getAccessToken();
         if (token) {
             finalHeaders.Authorization = `Bearer ${token}`;
+        } else {
+            // Track-P — 비로그인 사용자가 보호된 API 를 호출한 경우.
+            //
+            // 이전에는 토큰 없이 그대로 BE 로 보내고 401 → refresh 시도 → "리프레시
+            // 토큰이 없습니다" 메시지가 사용자에게 노출됐다. 이제는 BE 에 보내지
+            // 않고 client 단에서 즉시 throw + 글로벌 auth-required 이벤트로
+            // 로그인 dialog 를 띄운다.
+            //
+            // refresh 엔드포인트 자체는 access token 이 없어도 호출 가능해야 하므로
+            // (refresh token 만 가지고 호출), 해당 path 는 예외 처리한다.
+            if (path !== USER_ENDPOINTS.refresh) {
+                dispatchAuthRequired("missing");
+                const authErr: NormalizedApiError = {
+                    status: 401,
+                    code: AUTH_REQUIRED_CODE,
+                    message: AUTH_REQUIRED_MESSAGE,
+                    details: null,
+                };
+                reportInfo("auth required (no token)", { context: "api-client", method, path });
+                throw authErr;
+            }
         }
     }
 
@@ -247,7 +314,23 @@ export async function request<TResponse, TBody = unknown>(method: HttpMethod, pa
 
         if (!response.ok) {
             const requestId = response.headers.get("X-Request-Id") ?? undefined;
-            const err = normalizeError(response.status, toApiErrorPayload(data));
+            let err = normalizeError(response.status, toApiErrorPayload(data));
+
+            // Track-P — BE 의 인증 관련 raw 메시지 ("인증이 필요합니다." /
+            // "유효하지 않은 토큰입니다." 등) 가 학습자에게 그대로 노출되지
+            // 않도록 client 단에서 친화 메시지로 정규화한다. refresh 후에도
+            // 401 이 다시 나는 케이스는 세션 만료로 간주.
+            if (response.status === 401 && auth) {
+                clearAuthTokens();
+                dispatchAuthRequired("expired");
+                err = {
+                    status: 401,
+                    code: SESSION_EXPIRED_CODE,
+                    message: SESSION_EXPIRED_MESSAGE,
+                    details: err.details,
+                };
+            }
+
             reportError(err, {
                 context: "api-client",
                 method,
