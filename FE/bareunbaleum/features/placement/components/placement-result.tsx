@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, MessageCircle, Sparkles, Target, Trophy } from "lucide-react";
+import { ArrowRight, MessageCircle, RotateCcw, Sparkles, Target, Trophy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import type { PlacementResult } from "@/features/placement/types/placement";
 
 interface PlacementResultProps {
     result: PlacementResult;
+    onRetake?: () => void;
 }
 
 const LEVEL_LABEL: Record<PlacementResult["level"], string> = {
@@ -33,7 +34,7 @@ const LEVEL_BLURB: Record<PlacementResult["level"], string> = {
  *
  * 비고: 마이페이지에서도 동일 결과를 다시 볼 수 있다 (PlacementSummaryCard 분리 가능).
  */
-export function PlacementResultPanel({ result }: PlacementResultProps) {
+export function PlacementResultPanel({ result, onRetake }: PlacementResultProps) {
     const { level, weakSignatures, recommendedStartCategory } = result;
 
     return (
@@ -114,7 +115,7 @@ export function PlacementResultPanel({ result }: PlacementResultProps) {
                         </CardDescription>
                     </div>
                 </CardHeader>
-                <CardContent className="flex flex-col gap-3 sm:flex-row">
+                <CardContent className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                     <Button
                         asChild
                         size="lg"
@@ -136,6 +137,17 @@ export function PlacementResultPanel({ result }: PlacementResultProps) {
                             <ArrowRight className="ml-1.5 h-4 w-4" />
                         </Link>
                     </Button>
+                    {onRetake && (
+                        <Button
+                            size="lg"
+                            variant="outline"
+                            onClick={onRetake}
+                            className="h-12 rounded-full border-[var(--color-border)] bg-white px-6 text-[var(--color-text-secondary)]"
+                        >
+                            <RotateCcw className="mr-1.5 h-4 w-4" />
+                            다시 진단 받기
+                        </Button>
+                    )}
                 </CardContent>
             </Card>
         </div>

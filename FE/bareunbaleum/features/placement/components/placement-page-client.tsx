@@ -103,6 +103,8 @@ export default function PlacementPageClient() {
 
     // G-Fix: URL params 읽기 — 새로고침 시 step 복구
     const urlStepParam = searchParams.get("step");
+    // 재진단 트리거: ?retake=1 이면 placementCompleted=true 여도 result 점프 스킵 → intro
+    const urlRetakeParam = searchParams.get("retake");
     const initialHydrated = useRef(false);
 
     const totalSteps = PLACEMENT_SENTENCES.length;
@@ -125,7 +127,8 @@ export default function PlacementPageClient() {
                 if (
                     status.placementCompleted &&
                     status.level &&
-                    status.recommendedStartCategory
+                    status.recommendedStartCategory &&
+                    urlRetakeParam !== "1"
                 ) {
                     // 이미 완료 — 결과 즉시 표시, localStorage 잔여 상태 제거
                     clearProgress();
@@ -137,6 +140,23 @@ export default function PlacementPageClient() {
                     });
                     setPageState("result");
                 } else {
+                    // 재진단: 이전 결과 / step 잔여 모두 초기화하고 intro 부터 시작
+                    if (urlRetakeParam === "1") {
+                        clearProgress();
+                        setAttempts([]);
+                        setStepIndex(0);
+                        setResult(null);
+                        // URL 에서 retake / step 파라미터 정리
+                        const params = new URLSearchParams(searchParams.toString());
+                        params.delete("retake");
+                        params.delete("step");
+                        router.replace(
+                            `${pathname}${params.toString() ? `?${params.toString()}` : ""}`,
+                            { scroll: false },
+                        );
+                        setPageState("intro");
+                        return;
+                    }
                     // G-Fix: localStorage에 저장된 진행 상태가 있으면 복구
                     const saved = loadProgress();
                     if (saved && saved.stepIndex < PLACEMENT_SENTENCES.length) {
@@ -367,6 +387,18 @@ export default function PlacementPageClient() {
         setPageState("step");
     };
 
+    // 재진단: 결과 화면에서 다시 진단 시작 — handleStart 와 동일하지만 result 상태도 초기화
+    const handleRetake = () => {
+        clearProgress();
+        setAttempts([]);
+        setStepIndex(0);
+        setHasEvaluationError(false);
+        setEvaluationError("");
+        setSubmitError("");
+        setResult(null);
+        setPageState("intro");
+    };
+
     const handleSkip = () => {
         router.push("/speech");
     };
@@ -463,7 +495,9 @@ export default function PlacementPageClient() {
                     </div>
                 )}
 
-                {pageState === "result" && result && <PlacementResultPanel result={result} />}
+                {pageState === "result" && result && (
+                    <PlacementResultPanel result={result} onRetake={handleRetake} />
+                )}
             </main>
         </div>
     );
