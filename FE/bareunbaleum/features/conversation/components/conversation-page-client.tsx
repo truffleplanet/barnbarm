@@ -516,9 +516,17 @@ export default function ConversationPageClient() {
                                     <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${levelTone[contextGrade]}`}>맥락 {contextGrade}</span>
                                 </div>
 
+                                {/*
+                                  * LLM이 산출하는 raw score는 동일 입력에도 ±10~15 변동이 흔하다.
+                                  * 학습자에게 큰 글씨로 점수를 노출하면 "어제 79 → 오늘 71" 같은
+                                  * 표면 노이즈가 실력 후퇴처럼 보여 신뢰가 깎인다. BE 가 score 에서
+                                  * deterministic 매핑한 ``contextGrade`` 를 1차 신호로, 점수는
+                                  * 참고치로 작게 노출 (LLM/prompt 무수정 — UI 레벨 완화).
+                                  */}
                                 <div className="rounded-[20px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-4">
-                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 점수</p>
-                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{analysisResult.contextEvaluation.score}점</p>
+                                    <p className="text-sm font-medium text-[var(--color-text-secondary)]">맥락 평가</p>
+                                    <p className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">{contextGrade}</p>
+                                    <p className="mt-1 text-xs text-[var(--color-text-secondary)]">참고 점수 {analysisResult.contextEvaluation.score}점</p>
                                 </div>
 
                                 <div className="rounded-[24px] border-l-4 border-[var(--color-warning)] bg-[var(--color-warning)]/10 px-6 py-6">

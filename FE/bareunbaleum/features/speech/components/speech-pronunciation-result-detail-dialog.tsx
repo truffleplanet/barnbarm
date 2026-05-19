@@ -17,7 +17,7 @@ import { getPlacementStatus } from "@/features/placement/api/placement-api";
 import type { PlacementWeakSignature } from "@/features/placement/types/placement";
 import { isAuthRequiredError } from "@/lib/api/client";
 import type { NormalizedApiError } from "@/lib/api/types";
-import { showErrorToast, showSuccessToast } from "@/lib/toast";
+import { showErrorToast, showSuccessToast, showWarningToast } from "@/lib/toast";
 import { reportWarning } from "@/lib/reporter";
 import { useTTS } from "@/lib/tts/provider";
 import { cn } from "@/lib/utils";
@@ -525,6 +525,15 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
     }, [drills, placementWeakSigs]);
 
     const handleDrillWordClick = (word: string) => {
+        // 1음절 단어는 phoneme 수가 적어 utterance_guard(< 3 phonemes)에 폐기될
+        // 가능성이 높음. 라우팅 차단 + 더 긴 문장 안내로 빈 결과를 피한다.
+        if (word.trim().length <= 1) {
+            showWarningToast(
+                "한 글자 단어는 정확한 분석이 어려워요.",
+                "추천 문장으로 더 긴 발화를 연습해 보세요.",
+            );
+            return;
+        }
         onOpenChange(false);
         router.push(`/speech?q=${encodeURIComponent(word)}`);
     };
