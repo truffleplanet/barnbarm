@@ -3,17 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LineChart, LogOut, Menu, User } from "lucide-react";
+import { LogOut, Menu, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { showSuccessToast, showWarningToast } from "@/lib/toast";
@@ -30,42 +22,13 @@ import {
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/components/ui/use-mobile";
 
-/**
- * P3.15 — placement skip cooldown.
- * "나중에" 클릭 시 localStorage 에 타임스탬프를 기록하고 7일간 dialog 를 숨긴다.
- */
-const PLACEMENT_SKIP_KEY = "placement_skipped_at";
-const PLACEMENT_SKIP_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-
-function shouldShowPlacementDialog(placementCompleted: boolean, pathname: string): boolean {
-    if (placementCompleted) return false;
-    // /onboarding 경로에 있을 때는 dialog 억제 (이미 거기 있으니까)
-    if (pathname.startsWith("/onboarding")) return false;
-    try {
-        const raw = localStorage.getItem(PLACEMENT_SKIP_KEY);
-        if (!raw) return true;
-        const ts = Number(raw);
-        if (!Number.isFinite(ts)) return true;
-        return Date.now() - ts > PLACEMENT_SKIP_TTL_MS;
-    } catch {
-        return true;
-    }
-}
-
-function recordPlacementSkip(): void {
-    try {
-        localStorage.setItem(PLACEMENT_SKIP_KEY, String(Date.now()));
-    } catch {
-        // localStorage 접근 불가 시 무시 — dialog가 다음 로드에 다시 나타남
-    }
-}
 
 const navItems = [
     { href: "/speech", label: "발음 검색" },
     { href: "/types", label: "발음 유형" },
     { href: "/conversation", label: "실전 회화" },
     // P3.15 — placement test 진입 링크. 자동 redirect 전 폴백 진입점 역할.
-    { href: "/onboarding/placement", label: "맞춤 진단" },
+    { href: "/mypage", label: "학습 분석" },
 ];
 
 /**
@@ -129,8 +92,6 @@ export function Header() {
     const [isLoginOpen, setIsLoginOpen] = useState(false);
     const [nickname, setNickname] = useState<string | null>(null);
     const [attendanceStreak, setAttendanceStreak] = useState<number | null>(null);
-    // P3.15 — placement onboarding dialog
-    const [isPlacementDialogOpen, setIsPlacementDialogOpen] = useState(false);
 
     useEffect(() => {
         if (!isMobile && isMobileMenuOpen) {
@@ -193,18 +154,12 @@ export function Header() {
                 resetProfileCache();
                 setNickname(null);
                 setAttendanceStreak(null);
-                setIsPlacementDialogOpen(false);
                 return;
             }
 
             const next = await loadProfile(accessToken);
             setNickname(next?.nickname ?? null);
             setAttendanceStreak(next?.attendanceStreak ?? null);
-
-            // P3.15 — placement guard: 진단 미완료 사용자에게 dialog 표시
-            if (next && shouldShowPlacementDialog(next.placementCompleted, pathname)) {
-                setIsPlacementDialogOpen(true);
-            }
         };
 
         void syncProfile();
@@ -221,19 +176,7 @@ export function Header() {
             window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
             window.removeEventListener("storage", handleAuthChange);
         };
-    // pathname 변경 시에도 guard 재평가 (route 이동 후 /onboarding 탈출 시 skip cooldown 확인)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pathname]);
-
-    const handlePlacementStart = () => {
-        setIsPlacementDialogOpen(false);
-        router.push("/onboarding/placement");
-    };
-
-    const handlePlacementSkip = () => {
-        recordPlacementSkip();
-        setIsPlacementDialogOpen(false);
-    };
 
     const handleLoginOpenChange = (open: boolean) => {
         setIsLoginOpen(open);
@@ -315,29 +258,14 @@ export function Header() {
 
                                 {nickname ? (
                                     <div className="mt-4 flex flex-col gap-2 px-3">
-                                        <SheetClose asChild>
-                                            <Link
-                                                href="/speech/bookmarks"
-                                                title="오답노트"
-                                                className="block rounded-lg text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
-                                            >
-                                                {nickname}님
-                                            </Link>
-                                        </SheetClose>
+                                        <span className="block rounded-lg text-sm font-medium text-[var(--color-primary-300)]">
+                                            {nickname}님
+                                        </span>
                                         {attendanceStreak !== null && attendanceStreak > 0 && (
                                             <div>
                                                 <StreakChip streak={attendanceStreak} />
                                             </div>
                                         )}
-                                        <SheetClose asChild>
-                                            <Link
-                                                href="/mypage"
-                                                className="inline-flex items-center gap-2 rounded-lg text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
-                                            >
-                                                <LineChart className="h-4 w-4" />
-                                                학습 분석 보기
-                                            </Link>
-                                        </SheetClose>
                                     </div>
                                 ) : null}
 
@@ -404,24 +332,9 @@ export function Header() {
                             {attendanceStreak !== null && attendanceStreak > 0 && (
                                 <StreakChip streak={attendanceStreak} />
                             )}
-                            <Link
-                                href="/speech/bookmarks"
-                                title="오답노트"
-                                className="max-w-32 truncate rounded-lg px-2 py-1 text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
-                            >
+                            <span className="max-w-32 truncate px-2 py-1 text-sm font-medium text-[var(--color-primary-300)]">
                                 {nickname}님
-                            </Link>
-                            <Button
-                                asChild
-                                variant="ghost"
-                                size="icon-sm"
-                                className="text-[var(--color-primary-100)] hover:bg-[var(--color-brown-500)] hover:text-[var(--color-primary-300)]"
-                                aria-label="학습 분석"
-                            >
-                                <Link href="/mypage">
-                                    <LineChart className="h-4 w-4" />
-                                </Link>
-                            </Button>
+                            </span>
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -448,33 +361,6 @@ export function Header() {
 
             <LoginDialog open={isLoginOpen} onOpenChange={handleLoginOpenChange} />
 
-            {/* P3.15 — placement onboarding dialog (로그인 사용자 중 진단 미완료 + skip cooldown 만료) */}
-            <Dialog open={isPlacementDialogOpen} onOpenChange={(open) => { if (!open) handlePlacementSkip(); }}>
-                <DialogContent className="max-w-sm border-[var(--color-border)] bg-[var(--color-brown-500)] text-[var(--color-primary-100)]">
-                    <DialogHeader>
-                        <DialogTitle className="text-[var(--color-primary-100)]">맞춤 발음 진단 받기</DialogTitle>
-                        <DialogDescription className="text-[var(--color-text-secondary)]">
-                            5~7문장을 읽으면 현재 발음 레벨과 약점을 바로 알 수 있어요.
-                            진단 결과에 맞는 회화 연습을 추천해 드려요.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="flex-col gap-2 sm:flex-col">
-                        <Button
-                            onClick={handlePlacementStart}
-                            className="w-full bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-300)]"
-                        >
-                            지금 진단 받기
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            onClick={handlePlacementSkip}
-                            className="w-full text-[var(--color-text-secondary)] hover:bg-[var(--color-brown-400)] hover:text-[var(--color-primary-100)]"
-                        >
-                            나중에 할게요 (7일 후 다시 알림)
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </header>
     );
 }
