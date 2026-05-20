@@ -9,7 +9,6 @@ import {
     ArrowRight,
     BookmarkCheck,
     CalendarDays,
-    Mic,
     Sparkles,
     TrendingUp,
 } from "lucide-react";
@@ -221,8 +220,7 @@ function LoadingState() {
                 <Spinner className="size-4 text-[var(--color-brown-400)]" />
                 학습 분석을 불러오는 중이에요.
             </div>
-            <div className="grid gap-4 md:grid-cols-3">
-                <Skeleton className="h-24 rounded-2xl bg-[var(--color-primary-200)]" />
+            <div className="grid gap-4 md:grid-cols-2">
                 <Skeleton className="h-24 rounded-2xl bg-[var(--color-primary-200)]" />
                 <Skeleton className="h-24 rounded-2xl bg-[var(--color-primary-200)]" />
             </div>
@@ -365,14 +363,7 @@ function NewUserHero() {
 
 function MetricsRow({ analytics }: { analytics: UserAnalyticsResult }) {
     return (
-        <div className="grid gap-4 md:grid-cols-3">
-            <MetricCard
-                icon={<Mic className="h-5 w-5" />}
-                label="총 발음 시도"
-                value={analytics.totalPractices.toLocaleString("ko-KR")}
-                unit="회"
-                accent="bg-[var(--color-primary-100)] text-[var(--color-brown-500)]"
-            />
+        <div className="grid gap-4 md:grid-cols-2">
             <MetricCard
                 icon={<BookmarkCheck className="h-5 w-5" />}
                 label="오답노트 저장"
@@ -384,7 +375,7 @@ function MetricsRow({ analytics }: { analytics: UserAnalyticsResult }) {
             <MetricCard
                 icon={<CalendarDays className="h-5 w-5" />}
                 label="출석 연속일"
-                value={analytics.attendanceStreak.toLocaleString("ko-KR")}
+                value={Math.max(1, analytics.attendanceStreak).toLocaleString("ko-KR")}
                 unit="일"
                 accent="bg-[var(--color-success)]/15 text-[var(--color-brown-500)]"
             />
