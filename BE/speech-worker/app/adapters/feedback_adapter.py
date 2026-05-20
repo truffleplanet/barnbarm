@@ -181,6 +181,21 @@ def _canonical_phoneme_to_word(pronunciation: str) -> list[int]:
     return out
 
 
+def _coerce_alignment(alignment: object) -> list[AlignOp]:
+    """Return ``alignment`` as a clean ``list[AlignOp]``.
+
+    Defensive: callers may pass ``None`` (legacy), or — in unit tests that
+    mock ``diagnose_utterance`` — a ``MagicMock`` whose ``.alignment`` is not a
+    real list. We keep only genuine :class:`AlignOp` items so the phoneme
+    helpers never iterate or ``len()`` a mock (which silently yields nonsense
+    and once caused a ZeroDivisionError). In production this is a no-op: the
+    pipeline always hands us a real list.
+    """
+    if not isinstance(alignment, (list, tuple)):
+        return []
+    return [op for op in alignment if isinstance(op, AlignOp)]
+
+
 def _recognized_per_word_from_alignment(
     *,
     alignment: list[AlignOp],
@@ -197,18 +212,43 @@ def _recognized_per_word_from_alignment(
     Instead we reuse the canonical↔realized phoneme alignment that
     ``diagnose_utterance`` already computed (jiwer Levenshtein). Each
     realized phoneme is attributed to the word of the canonical phoneme it
-    aligned to; inserted phonemes (no canonical anchor) carry forward to the
-    word of the preceding phoneme. The per-word phoneme groups are then
-    re-synthesised to Hangul with ``ksampa_to_hangul`` — the same function
-    that built ``recognized_text`` — so each word shows only the slice of the
-    learner's pronunciation that lines up with it.
+    aligned to; the per-word phoneme groups are then re-synthesised to Hangul
+    with ``ksampa_to_hangul`` — the same function that built
+    ``recognized_text`` — so each word shows only the slice of the learner's
+    pronunciation that lines up with it.
+
+    Carry-forward semantics for phonemes with no canonical anchor (jiwer
+    ``insert`` ops) and for the leading run before the first anchor — this is
+    the part the AA implementation got wrong when the *first* word was dropped:
+
+    * **Inserts after an anchor** carry forward to the word of the *previous*
+      canonical anchor (``last_word``).
+    * **A leading run with no prior anchor** (the utterance opens with inserts,
+      or the recognizer's first phonemes precede the first surviving canonical
+      match) looks *ahead* to the word of the next canonical anchor instead of
+      defaulting to word 0. Defaulting to 0 was the bug: when the learner
+      dropped the first word, leading material was wrongly piled onto it.
+    * **The anchor word is forced monotonic non-decreasing.** jiwer alignment
+      is monotonic in ``canon_idx``, so a *backward* word jump can only come
+      from a coincidental phoneme match into an already-passed (dropped) word;
+      clamping forward keeps a dropped word empty rather than letting a later
+      word's phonemes leak back into it.
 
     Returns ``None`` when projection is not possible (no alignment, empty
     pronunciation, or no realized phonemes survive), letting the caller fall
     back to the whitespace/proportional path. Acoustic confidence and the
     phoneme diagnosis itself are untouched — this only governs *display*
     attribution of the reconstructed Hangul.
+
+    Known limitation (carried over from the AA word-split fix): when a dropped
+    word's canonical phonemes happen to *equal/substitute*-align onto a
+    following word's realized phonemes (a coincidental segmental overlap, e.g.
+    a dropped first word whose successor shares an onset), jiwer attributes
+    those realized phonemes to the dropped word's canonical span and no
+    projection rule can move them without re-aligning. See
+    [AI/docs/word-align-robust-2026-05-20.md] §한계.
     """
+    alignment = _coerce_alignment(alignment)
     if n_words <= 0 or not alignment or not pronunciation:
         return None
     from bareun_g2p import ksampa_to_hangul
@@ -216,19 +256,41 @@ def _recognized_per_word_from_alignment(
     phon_to_word = _canonical_phoneme_to_word(pronunciation)
     if not phon_to_word:
         return None
+    n_phon = len(phon_to_word)
+
+    # For each op, the word of the nearest canonical anchor at-or-after it.
+    # Used so a leading insert run attaches to the first *real* word rather
+    # than defaulting to word 0 (the dropped-first-word bug).
+    next_anchor_word: list[int | None] = [None] * len(alignment)
+    upcoming: int | None = None
+    for i in range(len(alignment) - 1, -1, -1):
+        op = alignment[i]
+        if op.canon_idx is not None and 0 <= op.canon_idx < n_phon:
+            upcoming = phon_to_word[op.canon_idx]
+        next_anchor_word[i] = upcoming
 
     per_word_phonemes: list[list[str]] = [[] for _ in range(n_words)]
-    last_word = 0
+    last_word: int | None = None
     any_realized = False
-    for op in alignment:
-        # Resolve the word this op anchors to via its canonical phoneme.
-        if op.canon_idx is not None and 0 <= op.canon_idx < len(phon_to_word):
-            last_word = phon_to_word[op.canon_idx]
+    for i, op in enumerate(alignment):
+        # Resolve and advance the anchor via this op's canonical phoneme.
+        if op.canon_idx is not None and 0 <= op.canon_idx < n_phon:
+            w = phon_to_word[op.canon_idx]
+            # Monotonic clamp — never move the anchor backward into a word we
+            # already passed (a backward jump is a coincidental match, not a
+            # real return to an earlier word).
+            last_word = w if last_word is None else max(last_word, w)
         # Deletions have no realized phoneme — they only advance the anchor.
         if op.realized is None:
             continue
-        # Inserts (canon_idx is None) inherit the carried-forward word.
-        word_idx = last_word
+        # Choose the word for this realized phoneme: previous anchor if we
+        # have one, else look ahead to the next anchor, else word 0.
+        if last_word is not None:
+            word_idx = last_word
+        elif next_anchor_word[i] is not None:
+            word_idx = next_anchor_word[i]  # type: ignore[assignment]
+        else:
+            word_idx = 0
         if 0 <= word_idx < n_words:
             per_word_phonemes[word_idx].append(op.realized)
             any_realized = True

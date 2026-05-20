@@ -18,7 +18,7 @@ import pytest
 from bareun_common.schemas import DrillPair, FeedbackResult, HighlightSpan, PhonemeTimestamp, RuleTrace
 from bareun_common.taxonomy import L1, L1Signature, PhonologicalProcess
 from bareun_feedback import attach_l1_signatures, build_feedback
-from bareun_g2p import hangul_to_ksampa, to_g2p_result
+from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
 from bareun_scoring import diagnose_utterance
 
 from app.adapters.feedback_adapter import to_drill_pairs, to_word_results
@@ -43,6 +43,23 @@ def _diagnose_with_realized(text: str, realized: list[str]):
         rule_traces=g2p_out.rule_traces,
     )
     return g2p_out, diag
+
+
+@pytest.fixture(
+    params=[
+        # 학습자가 "휴가"를 빼고 또박또박 발음 (어절 경계 살아있는 재구성).
+        "때 어디에 여행 가고 시퍼요",
+        # 동일하지만 ASR 가 공백 없이 한 덩어리로 재구성한 경우.
+        "때어디에여행가고시퍼요",
+    ],
+    ids=["spaced", "no_space"],
+)
+def track_bb_first_word(request):
+    """ISSUE 1 케이스: "휴가 때 어디에 여행 가고 싶어요"에서 첫 단어 "휴가"를 뺀
+    발화. (input_text, realized_phonemes) 반환."""
+    text = "휴가 때 어디에 여행 가고 싶어요"
+    realized = hangul_to_ksampa(request.param)
+    return text, realized
 
 
 def test_single_word_correct_pronunciation():
@@ -388,6 +405,82 @@ def test_word_split_alignment_with_dropped_syllable():
     assert user[0] == "달"
     assert user[1] == ""  # 탈락한 단어는 빈 문자열
     assert user[2] == "별"
+
+
+def test_word_split_first_word_dropped_keeps_alignment(track_bb_first_word):
+    """ISSUE 1: 첫 단어를 통째로 빼고 발음해도 정렬이 밀리지 않는다.
+
+    "휴가 때 어디에 여행 가고 싶어요"에서 학습자가 "휴가"를 빼고 "때 어디에 여행
+    가고 싶어요"를 발음. 버그(트랙 AA QA): "여행"이 "휴가" 위치에 매치되고 나머지
+    단어 순서가 밀려 여행 피드백이 사라짐.
+
+    fix: 누락된 첫 단어는 빈 문자열로 남고, 나머지 단어는 자기 음소 구간만 받는다.
+    leading carry-forward 가 word 0 로 기본값을 두지 않고 다음 앵커를 보며,
+    앵커 단어는 단조 증가로 클램프되어 뒤 단어의 음소가 앞으로 새지 않는다.
+    """
+    text, realized = track_bb_first_word
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    assert len(results) == 6
+    user = [r.userPronunciation for r in results]
+    # 누락된 첫 단어는 비어 있어야 한다.
+    assert user[0] == ""
+    # "여행"(word 3)은 자기 자리에 남고, 절대 word 0("휴가")에 흡수되지 않는다.
+    assert "여행" not in user[0]
+    assert user[3] == "여행"
+    # 뒤 단어들도 자기 구간을 정확히 유지.
+    assert user[1] == "때"
+    assert user[4] == "가고"
+    # 음절 손실/발명 없음.
+    assert sum(len(u) for u in user) == len(ksampa_to_hangul(realized))
+
+
+def test_word_split_leading_fragment_does_not_shift_words():
+    """첫 단어 앞에 군더더기(필러/노이즈) 음소가 붙어도 뒤 단어가 밀리지 않는다.
+
+    "음 때 어디에 …"처럼 leading filler 음소가 word 0 에 붙더라도, 나머지 단어는
+    자기 자리를 지켜야 한다 (carry-forward look-ahead + 단조 클램프).
+    """
+    text = "휴가 때 어디에 여행 가고 싶어요"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = hangul_to_ksampa("음 때 어디에 여행 가고 시퍼요")
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    user = [r.userPronunciation for r in results]
+    # 핵심: 뒤 단어들이 제자리.
+    assert user[3] == "여행"
+    assert user[4] == "가고"
 
 
 def test_word_split_alignment_with_inserted_phoneme():
