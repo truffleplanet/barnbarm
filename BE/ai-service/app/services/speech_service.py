@@ -566,7 +566,11 @@ async def augment_word_results(
         combined = list(ctx.ruleFeedback)
         combined.extend(grouped_llm.get(i, []))
         if not combined:
-            combined = _fallback_feedback(ctx)
+            # 정발음(isCorrect=True)은 피드백이 비어 있는 게 정상이다. fallback은
+            # '오류가 있는데도' 룰/LLM이 메시지를 못 채운 경우의 최후 수단이므로
+            # 틀린 단어에만 부착한다. (정발음에 "조금 더 또렷이…"가 붙던 버그 수정)
+            if not ctx.isCorrect:
+                combined = _fallback_feedback(ctx)
         combined = _dedupe_feedback(combined)
         # Tally per-feedback source for the summary log.
         for fb in combined:
