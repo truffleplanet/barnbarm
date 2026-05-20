@@ -59,7 +59,10 @@ const DEFAULT_HEADERS: Record<string, string> = {
     Accept: "application/json",
 };
 
-const DEFAULT_TIMEOUT_MS = 10000;
+// 발음/회화 분석 호출이 G2P + ASR + GOP + 매처 + 메시지 생성을 거쳐 평균 5~15s.
+// 10s 였을 때 placement 4 번째 분석 등에서 "요청 시간이 초과되었습니다" 가 학습자에게 노출됨.
+// 30s 로 늘려 일반적 분석 응답 안에 들어오게 함. 빠른 API (getMyInfo 등) 는 성공 시 timeout 미도달 → 사용자 체감 변화 없음.
+const DEFAULT_TIMEOUT_MS = 30000;
 
 function isFormData(value: unknown): value is FormData {
     return typeof FormData !== "undefined" && value instanceof FormData;
