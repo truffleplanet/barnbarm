@@ -62,13 +62,6 @@ services:
       resources:
         limits:
           memory: 2048M
-    healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-
   # Promtail (Monitoring VM 자체 로그 수집)
   promtail:
     image: grafana/promtail:latest

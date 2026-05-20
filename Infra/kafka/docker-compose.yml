@@ -141,7 +141,7 @@ services:
     container_name: kafdrop
     restart: unless-stopped
     ports:
-      - "9000:9000"
+      - "80:9000"
     environment:
       KAFKA_BROKERCONNECT: "kafka:29092"
       JVM_OPTS: "-Xms128M -Xmx256M"
