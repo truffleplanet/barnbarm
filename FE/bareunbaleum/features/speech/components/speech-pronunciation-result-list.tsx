@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { TriangleAlert, AlertCircle, Lightbulb, RefreshCw, SkipForward } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -68,7 +68,6 @@ function NoticeBadge({ notice }: { notice: ReadingPerformanceNotice }) {
 
 export function PronunciationResultList({ results, drills, className, onRetry, onSkip, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultListProps) {
     const [selectedItem, setSelectedItem] = useState<PronunciationResultItem | null>(null);
-    const hasIncorrect = useMemo(() => results.some((item) => !item.isCorrect), [results]);
     const isEmpty = results.length === 0;
 
     // 결과가 0건인 경우: "연습 필요" / 아이콘 안내 대신 중립 메시지와 재녹음 CTA 표시
@@ -115,7 +114,7 @@ export function PronunciationResultList({ results, drills, className, onRetry, o
         <>
             <div className={cn("flex flex-1 flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5", className)}>
                 <div className="space-y-6">
-                    <div className="flex items-start justify-between gap-3">
+                    <div>
                         {/* 음절 단위 버튼 목록 */}
                         <div className="font-pretendard flex flex-wrap gap-1 text-2xl font-bold leading-10">
                             {results.map((item, index) => (
@@ -142,17 +141,6 @@ export function PronunciationResultList({ results, drills, className, onRetry, o
                                 </span>
                             ))}
                         </div>
-
-                        {/* 전체 결과 요약 배지 — 결과가 있을 때만 표시 */}
-                        {hasIncorrect ? (
-                            <span className="mt-1 shrink-0 rounded-full bg-[var(--color-error)]/10 px-2.5 py-1 text-xs font-medium text-[var(--color-error)]">
-                                연습 필요
-                            </span>
-                        ) : (
-                            <span className="mt-1 shrink-0 rounded-full bg-[var(--color-success)]/10 px-2.5 py-1 text-xs font-medium text-[var(--color-success)]">
-                                정확해요
-                            </span>
-                        )}
                     </div>
 
                     {/* notice 안내 텍스트 — 결과가 있고 notice 있는 단어가 있을 때만 표시 */}
