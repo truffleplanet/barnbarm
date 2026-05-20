@@ -211,11 +211,13 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
     # 가장 결정적: 종성 자음 + 모음 epenthesis (책 → tÉʰÉkɯ).
     # diagnosis 입력에서 INSERTION + realized=모음 + 직전 canonical=coda 이어야.
     # 우리는 op 단독으로 직전 coda를 보지 않으므로 단순화: INSERTION + 모음.
+    # uu(ㅜ): 일본어 어말 첨가 모음 'う'의 대표 실현형. xx/oo와 함께 가장 빈번해
+    # 추가 (예: "반갑습니다" → "반갑스무니다", "컵" → "커푸").
     L1Pattern(
         signature=L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE,
         l1=L1.JA,
         form=ErrorForm.INSERTION,
-        realized_in=frozenset({"xx", "oo"}),
+        realized_in=frozenset({"xx", "oo", "uu"}),
         specificity=5,
     ),
 

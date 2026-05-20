@@ -119,6 +119,13 @@ def test_ja_vowel_epenthesis():
     assert match_l1_signature(err, L1.JA) == L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE
 
 
+def test_ja_vowel_epenthesis_uu():
+    """겁 → 거부. 종성 뒤 'ㅜ'(uu) 첨가 — 일본어 어말 모음 'う'의 대표 실현형."""
+    diag = _diagnose(["k0", "vv", "p0"], ["k0", "vv", "p0", "uu"], "겁")
+    err = diag.errors[0]
+    assert match_l1_signature(err, L1.JA) == L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE
+
+
 def test_ja_sibilant_tense_confusion():
     """비싸요 → 비사요. ㅆ → ㅅ."""
     diag = _diagnose(
