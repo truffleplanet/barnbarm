@@ -18,7 +18,7 @@ import pytest
 from bareun_common.schemas import DrillPair, FeedbackResult, HighlightSpan, PhonemeTimestamp, RuleTrace
 from bareun_common.taxonomy import L1, L1Signature, PhonologicalProcess
 from bareun_feedback import attach_l1_signatures, build_feedback
-from bareun_g2p import hangul_to_ksampa, to_g2p_result
+from bareun_g2p import hangul_to_ksampa, ksampa_to_hangul, to_g2p_result
 from bareun_scoring import diagnose_utterance
 
 from app.adapters.feedback_adapter import to_drill_pairs, to_word_results
@@ -43,6 +43,23 @@ def _diagnose_with_realized(text: str, realized: list[str]):
         rule_traces=g2p_out.rule_traces,
     )
     return g2p_out, diag
+
+
+@pytest.fixture(
+    params=[
+        # 학습자가 "휴가"를 빼고 또박또박 발음 (어절 경계 살아있는 재구성).
+        "때 어디에 여행 가고 시퍼요",
+        # 동일하지만 ASR 가 공백 없이 한 덩어리로 재구성한 경우.
+        "때어디에여행가고시퍼요",
+    ],
+    ids=["spaced", "no_space"],
+)
+def track_bb_first_word(request):
+    """ISSUE 1 케이스: "휴가 때 어디에 여행 가고 싶어요"에서 첫 단어 "휴가"를 뺀
+    발화. (input_text, realized_phonemes) 반환."""
+    text = "휴가 때 어디에 여행 가고 싶어요"
+    realized = hangul_to_ksampa(request.param)
+    return text, realized
 
 
 def test_single_word_correct_pronunciation():
@@ -390,6 +407,82 @@ def test_word_split_alignment_with_dropped_syllable():
     assert user[2] == "별"
 
 
+def test_word_split_first_word_dropped_keeps_alignment(track_bb_first_word):
+    """ISSUE 1: 첫 단어를 통째로 빼고 발음해도 정렬이 밀리지 않는다.
+
+    "휴가 때 어디에 여행 가고 싶어요"에서 학습자가 "휴가"를 빼고 "때 어디에 여행
+    가고 싶어요"를 발음. 버그(트랙 AA QA): "여행"이 "휴가" 위치에 매치되고 나머지
+    단어 순서가 밀려 여행 피드백이 사라짐.
+
+    fix: 누락된 첫 단어는 빈 문자열로 남고, 나머지 단어는 자기 음소 구간만 받는다.
+    leading carry-forward 가 word 0 로 기본값을 두지 않고 다음 앵커를 보며,
+    앵커 단어는 단조 증가로 클램프되어 뒤 단어의 음소가 앞으로 새지 않는다.
+    """
+    text, realized = track_bb_first_word
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    assert len(results) == 6
+    user = [r.userPronunciation for r in results]
+    # 누락된 첫 단어는 비어 있어야 한다.
+    assert user[0] == ""
+    # "여행"(word 3)은 자기 자리에 남고, 절대 word 0("휴가")에 흡수되지 않는다.
+    assert "여행" not in user[0]
+    assert user[3] == "여행"
+    # 뒤 단어들도 자기 구간을 정확히 유지.
+    assert user[1] == "때"
+    assert user[4] == "가고"
+    # 음절 손실/발명 없음.
+    assert sum(len(u) for u in user) == len(ksampa_to_hangul(realized))
+
+
+def test_word_split_leading_fragment_does_not_shift_words():
+    """첫 단어 앞에 군더더기(필러/노이즈) 음소가 붙어도 뒤 단어가 밀리지 않는다.
+
+    "음 때 어디에 …"처럼 leading filler 음소가 word 0 에 붙더라도, 나머지 단어는
+    자기 자리를 지켜야 한다 (carry-forward look-ahead + 단조 클램프).
+    """
+    text = "휴가 때 어디에 여행 가고 싶어요"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = hangul_to_ksampa("음 때 어디에 여행 가고 시퍼요")
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    user = [r.userPronunciation for r in results]
+    # 핵심: 뒤 단어들이 제자리.
+    assert user[3] == "여행"
+    assert user[4] == "가고"
+
+
 def test_word_split_alignment_with_inserted_phoneme():
     """삽입 음소(canonical 앵커 없음)는 직전 단어로 carry-forward 된다."""
     text = "달 별"
@@ -541,6 +634,91 @@ def test_correct_pronunciation_all_words_pass(text):
     assert all(r.feedback == [] for r in results)
     # phonemeResults=None for all-correct.
     assert all(r.phonemeResults is None for r in results)
+
+
+# ---------------------------------------------------------------------------
+# ISSUE 2: isCorrect is decided at the PHONEME level, not by comparing the
+# ksampa_to_hangul reconstruction against the canonical Hangul. The round-trip
+# is lossy/ambiguous (nucleus ee/ye/we reconstruct to a different but valid
+# syllable: 노타→노타 ok, but 계세요→걔새요, 세계→새걔, 뭐예요→뭐얘요), so a
+# char-level Hangul comparison flagged perfect pronunciations as wrong.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["노타", "계세요", "세계 여행", "뭐예요", "어디에 가요", "할게요"],
+    ids=["nota", "gyeseyo", "segye", "mwoyeyo", "eodie", "halgeyo"],
+)
+def test_issue2_perfect_phonemes_correct_despite_recon_ambiguity(text):
+    """음소가 완벽히 일치하면 한글 역변환이 모호하게 달라져도 isCorrect=True.
+
+    realized == canonical (정확 발음). recognized_text 는 ksampa_to_hangul 로
+    재구성하므로 ee/ye/we 모음에서 표준과 다른 한글이 나올 수 있으나, isCorrect 는
+    음소 정렬로 판정하므로 영향받지 않는다 (트랙 AA 보고서 §6 의 역변환 모호성).
+    """
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = list(canonical)  # 완벽 발음
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    assert len(diag.errors) == 0
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    # 모든 word 가 정확 — 한글 재구성이 모호해도(예: 계세요→걔새요) 음소는 맞다.
+    assert all(r.isCorrect for r in results), [
+        (r.original, r.userPronunciation, r.isCorrect) for r in results
+    ]
+    assert all(r.notice is None for r in results)
+    assert all(r.feedback == [] for r in results)
+
+
+def test_issue2_phoneme_mismatch_without_feedback_flips_iscorrect():
+    """음소 정렬에 mismatch op 가 있으면 feedback 메시지가 없어도 isCorrect=False.
+
+    surface_policy 등으로 진단 메시지가 억제되더라도(diagnosed=[]), 해당 단어의
+    canonical 음소에 substitute/delete op 가 걸리면 그 단어는 틀린 것으로 표시.
+    한글 비교가 아니라 음소 정렬 기반이라는 점이 핵심.
+    """
+    text = "달 물"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    # 둘째 단어 "물"의 종성 ㄹ 탈락 (delete op) — 첫 단어는 정확.
+    realized = ["t0", "aa", "ll", "mm", "uu"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    # 메시지를 일부러 비워 feedback_items=[] 를 만든다(게이트/정책 억제 모사).
+    fb = build_feedback(errors=[], input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=[],  # 진단 메시지 없음
+        feedback=fb,
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
+    )
+    assert len(results) == 2
+    # 첫 단어는 음소 일치 → 정확.
+    assert results[0].isCorrect is True
+    # 둘째 단어는 음소 정렬에 delete op → feedback 이 없어도 틀림.
+    assert results[1].isCorrect is False
 
 
 # ---------------------------------------------------------------------------
@@ -813,32 +991,50 @@ def test_h2_recognized_text_propagation_does_not_break_skipped_path():
 
 # ─────────────────────────────────────────────────────────────────────────────
 # False-positive safety floor — QA 2026-05-20:
-# canonical text "좋아하는 음식이 뭐예요" 에 대해 학습자가 "조까하느늠시기뭐얘요"
-# 류의 큰 mismatch 를 발화했는데 ASR (beam+LM) 가 canonical 쪽으로 흡수해
-# errors=[] 가 되어 "정확해요" 로 통과해버린 케이스.
+# ASR (beam+LM) 가 학습자의 큰 mismatch 를 canonical 쪽으로 흡수해 diagnosed
+# errors=[] 가 되어 "정확해요" 로 통과해버리는 케이스를 막는 마지막 방어선.
+#
+# Issue-2 fix (2026-05-20): floor 는 더 이상 ksampa_to_hangul 재구성
+# (recognized_text) 을 char 단위로 비교하지 않는다 — 그 지표는 ee/ye/we 모음의
+# 역변환 모호성(계세요→걔새요)에 속아 정확 발음을 오탐했다. 이제 canonical↔realized
+# **음소 정렬**의 mismatch 비율을 본다.
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def test_false_positive_floor_fires_on_large_recognized_mismatch():
-    """canonical 과 동일한 realized 시퀀스(=errors=[]) 인데 recognized_text 가
-    크게 다른 경우 — safety floor 가 첫 word 에 notice 부착 + isCorrect=False."""
-    g2p, diag = _diagnose_with_realized(
-        "좋아하는 음식이 뭐예요",
-        # realized 가 canonical 과 동일 → errors=[] → 모든 word isCorrect=True
-        hangul_to_ksampa(to_g2p_result("좋아하는 음식이 뭐예요").pronunciation),
+def _alignment_for(text: str, realized: list[str]):
+    """음소 정렬만 필요할 때 (g2p, alignment) 반환 — diagnosed 는 호출부가 결정."""
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
     )
-    assert len(diag.errors) == 0
-    fb = build_feedback(errors=[], input_text="좋아하는 음식이 뭐예요")
+    return g2p, diag
+
+
+def test_false_positive_floor_fires_on_large_phoneme_mismatch():
+    """diagnosed=[] (게이트가 전부 억제) 인데 음소 정렬은 큰 mismatch —
+    safety floor 가 첫 word 를 isCorrect=False 로 뒤집고 notice 부착."""
+    text = "좋아하는 음식이 뭐예요"
+    # 학습자가 전혀 다른 문장을 읽음 → 음소 정렬 mismatch 비율 높음.
+    realized = hangul_to_ksampa("바람 분다 어제 갔어")
+    g2p, diag = _alignment_for(text, realized)
+    # 정렬에는 mismatch 가 가득하지만, 게이트가 진단을 모두 억제한 상황을 모사:
+    # diagnosed=[] 로 호출 → 음소 비교상 모든 word 가 correct 로 시작.
+    fb = build_feedback(errors=[], input_text=text)
     results = to_word_results(
-        input_text="좋아하는 음식이 뭐예요",
+        input_text=text,
         g2p=g2p,
         diagnosed=[],
         feedback=fb,
-        # 사용자 QA 의 학습자 발화 — canonical 과 char-edit-rate ~35%
-        recognized_text="조까하느늠시기뭐얘요",
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
     )
     assert len(results) >= 1
-    # safety floor 발동 — 첫 word 가 false 로 뒤집히고 notice 부착
+    # safety floor 발동 — 첫 word 가 false 로 뒤집히고 notice 부착.
     assert results[0].isCorrect is False
     assert results[0].notice is not None
     assert results[0].notice.type in {"reading_performance", "audio_off_script"}
@@ -846,44 +1042,51 @@ def test_false_positive_floor_fires_on_large_recognized_mismatch():
     assert results[0].feedback[0].type == "발음 재시도"
 
 
-def test_false_positive_floor_skips_when_recognized_matches_canonical():
-    """recognized_text 가 canonical 과 거의 같으면 floor 가 트리거되지 않고
-    원래의 isCorrect=True 가 유지된다 (정상 발음 false-positive 방지)."""
-    g2p, diag = _diagnose_with_realized(
-        "안녕하세요",
-        hangul_to_ksampa(to_g2p_result("안녕하세요").pronunciation),
-    )
+def test_false_positive_floor_skips_on_perfect_phonemes_despite_ambiguous_recon():
+    """ISSUE 2 핵심: 음소가 완벽히 일치하면(=정렬 mismatch 0) recognized_text 의
+    한글 역변환이 모호하게 달라져도(계세요→걔새요) floor 가 트리거되지 않고
+    isCorrect=True 가 유지된다."""
+    # ee/ye 모음으로 인해 round-trip 한글이 달라지는 대표 케이스.
+    text = "세계 여행"
+    canonical = hangul_to_ksampa(to_g2p_result(text).pronunciation)
+    realized = list(canonical)  # 완벽 발음: realized == canonical
+    g2p, diag = _alignment_for(text, realized)
     assert len(diag.errors) == 0
-    fb = build_feedback(errors=[], input_text="안녕하세요")
+    recon = ksampa_to_hangul(realized)
+    assert recon != text.replace(" ", "")  # 역변환이 실제로 다르다 (걔/새 등)
+    fb = build_feedback(errors=[], input_text=text)
     results = to_word_results(
-        input_text="안녕하세요",
+        input_text=text,
         g2p=g2p,
-        diagnosed=[],
+        diagnosed=diag.errors,
         feedback=fb,
-        recognized_text="안녕하세요",  # 동일 — floor 통과 안 됨
+        recognized_text=recon,
+        alignment=diag.alignment,
     )
-    assert len(results) == 1
-    assert results[0].isCorrect is True
-    assert results[0].notice is None
-    assert results[0].feedback == []
+    assert len(results) == 2
+    # 역변환 한글이 달라도 음소가 맞으므로 모두 정확.
+    assert all(r.isCorrect for r in results)
+    assert all(r.notice is None for r in results)
+    assert all(r.feedback == [] for r in results)
 
 
 def test_false_positive_floor_disabled_by_env(monkeypatch):
     """BAREUN_FP_FLOOR_ENABLED=0 → safety floor 비활성, legacy behavior."""
     monkeypatch.setenv("BAREUN_FP_FLOOR_ENABLED", "0")
-    g2p, diag = _diagnose_with_realized(
-        "좋아하는 음식이 뭐예요",
-        hangul_to_ksampa(to_g2p_result("좋아하는 음식이 뭐예요").pronunciation),
-    )
-    assert len(diag.errors) == 0
-    fb = build_feedback(errors=[], input_text="좋아하는 음식이 뭐예요")
+    text = "좋아하는 음식이 뭐예요"
+    realized = hangul_to_ksampa("바람 분다 어제 갔어")
+    g2p, diag = _alignment_for(text, realized)
+    fb = build_feedback(errors=[], input_text=text)
     results = to_word_results(
-        input_text="좋아하는 음식이 뭐예요",
+        input_text=text,
         g2p=g2p,
         diagnosed=[],
         feedback=fb,
-        recognized_text="조까하느늠시기뭐얘요",
+        recognized_text=ksampa_to_hangul(realized),
+        alignment=diag.alignment,
     )
-    # 비활성 시 floor 발동 없이 모든 word isCorrect=True 유지
-    assert all(w.isCorrect for w in results)
+    # env 토글은 *utterance-level floor* (notice 부착) 만 끈다. per-word phoneme
+    # mismatch 에 의한 isCorrect 판정은 항상 적용되므로, 음소가 크게 다르면 word 는
+    # 여전히 isCorrect=False 일 수 있다. 여기서 검증하는 것은 floor 가 비활성이라
+    # **notice 가 부착되지 않는다**는 점.
     assert all(w.notice is None for w in results)

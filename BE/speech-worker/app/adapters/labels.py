@@ -145,6 +145,15 @@ AUDIO_OFF_SCRIPT_CONTENT = "녹음 내용이 원문과 크게 달라요. 원문�
 OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD: float = 0.70
 OFF_SCRIPT_LENGTH_RATIO_MIN: float = 0.50
 
+# Phoneme-level off-script threshold (Issue-2 fix).  Applied to the canonical↔
+# realized phoneme-alignment mismatch rate (substitute+delete+insert over
+# aligned canonical positions) instead of the K-SAMPA→한글 char edit rate. A
+# phoneme mismatch rate above this means the learner read something largely
+# different from the target.  Set equal to the char-level off-script threshold
+# so the red-card behaviour is unchanged in spirit; the *metric* is now
+# phonemic so reconstruction ambiguity (계세요→걔새요) can never trip it.
+OFF_SCRIPT_PHONEME_MISMATCH_THRESHOLD: float = 0.70
+
 
 # ---------- False-positive safety floor (non-skipped path) ----------
 #
@@ -152,18 +161,24 @@ OFF_SCRIPT_LENGTH_RATIO_MIN: float = 0.50
 # canonical and the diagnoser returns errors=[] — wordResults all flip to
 # isCorrect=True and FE shows "정확해요" for a blatantly wrong reading.
 # When every word in the non-skipped path is marked correct, the adapter
-# re-runs the char-level diff (same metric as _classify_skipped_notice but
-# with a tighter floor) and forces a reading_performance / audio_off_script
-# notice + isCorrect=False on word 0 if the mismatch is large enough.
+# checks the canonical↔realized phoneme-alignment mismatch rate and forces a
+# reading_performance / audio_off_script notice + isCorrect=False on word 0 if
+# the mismatch is large enough.
 #
-# Defaults are intentionally looser than the off-script thresholds so the
-# floor only fires on clearly suspicious utterances and lets routine ASR
-# noise pass.  Tunable via env:
-#   BAREUN_FP_FLOOR_ENABLED=0           -> disable (legacy behaviour)
-#   BAREUN_FP_EDIT_RATE_FLOOR=<float>   -> default 0.40
-#   BAREUN_FP_LENGTH_RATIO_FLOOR=<float> -> default 0.85
-FALSE_POSITIVE_EDIT_RATE_FLOOR: float = 0.40
-FALSE_POSITIVE_LENGTH_RATIO_FLOOR: float = 0.85
+# Issue-2 fix (2026-05-20): the floor used to diff the K-SAMPA→한글
+# reconstruction (recognized_text) against input_text char-by-char. That
+# metric was fooled by ``ksampa_to_hangul`` round-trip ambiguity (e.g. nucleus
+# ee/ye/we reconstruct to a different but valid syllable: 계세요→걔새요), so
+# perfectly-pronounced utterances tripped the floor and were marked wrong. The
+# floor now operates on the phoneme alignment — the same unit the diagnosis
+# aligns — so reconstruction noise can never trigger it.
+#
+# The floor is deliberately looser than the off-script threshold so it only
+# fires on clearly suspicious utterances and lets routine ASR noise pass.
+# Tunable via env:
+#   BAREUN_FP_FLOOR_ENABLED=0               -> disable (legacy behaviour)
+#   BAREUN_FP_PHONEME_MISMATCH_FLOOR=<float> -> default 0.50
+FALSE_POSITIVE_PHONEME_MISMATCH_FLOOR: float = 0.50
 
 
 def resolve_type_label(tags) -> str:
