@@ -17,7 +17,7 @@ from bareun_g2p.frontend import (
     to_g2p_result_cached,
 )
 from bareun_g2p.k_sampa import hangul_to_ksampa
-from bareun_g2p.k_sampa_inverse import ksampa_to_hangul, ksampa_to_hangul_candidates
+from bareun_g2p.k_sampa_inverse import ksampa_to_hangul, ksampa_to_hangul_candidates, ksampa_to_jamo
 
 __all__ = [
     "g2p_cache_info",
@@ -26,6 +26,7 @@ __all__ = [
     "hangul_to_ksampa",
     "ksampa_to_hangul",
     "ksampa_to_hangul_candidates",
+    "ksampa_to_jamo",
     "pronunciation_to_jamo",
     "reset_g2p_result_cache",
     "reset_g2pk_cache",

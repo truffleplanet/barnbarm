@@ -498,4 +498,126 @@ def ksampa_to_hangul_candidates(
     return candidates
 
 
-__all__ = ["ksampa_to_hangul", "ksampa_to_hangul_candidates"]
+# ---------------------------------------------------------------------------
+# K-SAMPA → 호환 자모 (compatibility jamo, U+3131…U+3163) 단일 토큰 변환
+# ---------------------------------------------------------------------------
+#
+# ``PhonemeResult.canonical`` / ``PhonemeResult.realized`` 표시용.
+# K-SAMPA 토큰 1개를 학습자가 읽을 수 있는 compat 자모 1글자로 변환한다.
+# 음절을 구성하지 않는 단독 자모이므로, 초성·중성·종성 구분 없이
+# 대표 compat 자모 1개로 결정 (표시 근사; 정보는 이미 단일 토큰으로 손실).
+#
+# 구현 전략:
+#   1. 연접 자모(U+1100 / U+1161 / U+11A8 범위) → compat 자모(U+3131…)
+#      변환을 unicodedata 이름 매칭으로 자동 생성 (_CONJOINING_TO_COMPAT).
+#   2. _ONSET_PREFERRED / _NUCLEUS_PREFERRED / _CODA_PREFERRED 테이블의
+#      대표 연접 자모를 거쳐 compat 자모로 매핑 (_KSAMPA_TO_JAMO).
+#      → 추가 하드코딩 없이 preferred 테이블과 단일 진실 공급원 유지.
+
+import unicodedata as _ud
+
+
+def _build_conjoining_to_compat() -> dict[str, str]:
+    """연접 자모(이름 기반) → compat 자모 역방향 맵."""
+    compat_by_name: dict[str, str] = {}
+    for cp in range(0x3131, 0x3164):
+        ch = chr(cp)
+        name = _ud.name(ch, None)
+        if name:
+            short = name.replace("HANGUL LETTER ", "")
+            compat_by_name[short] = ch
+
+    result: dict[str, str] = {}
+    # 초성 (CHOSEONG)
+    for cp in range(0x1100, 0x1113):
+        ch = chr(cp)
+        name = _ud.name(ch, None)
+        if name:
+            short = name.replace("HANGUL CHOSEONG ", "")
+            if short in compat_by_name:
+                result[ch] = compat_by_name[short]
+    # 중성 (JUNGSEONG)
+    for cp in range(0x1161, 0x1176):
+        ch = chr(cp)
+        name = _ud.name(ch, None)
+        if name:
+            short = name.replace("HANGUL JUNGSEONG ", "")
+            if short in compat_by_name:
+                result[ch] = compat_by_name[short]
+    # 종성 (JONGSEONG)
+    for cp in range(0x11A8, 0x11C3):
+        ch = chr(cp)
+        name = _ud.name(ch, None)
+        if name:
+            short = name.replace("HANGUL JONGSEONG ", "")
+            if short in compat_by_name:
+                result[ch] = compat_by_name[short]
+    return result
+
+
+_CONJOINING_TO_COMPAT: dict[str, str] = _build_conjoining_to_compat()
+
+
+def _build_ksampa_to_jamo() -> dict[str, str]:
+    """preferred 테이블 기반 K-SAMPA → compat 자모 맵."""
+    out: dict[str, str] = {}
+    # 자음 — onset preferred 우선 (display에서 위치 무관하게 단독 표기)
+    for ksampa, conjoining in _ONSET_PREFERRED.items():
+        compat = _CONJOINING_TO_COMPAT.get(conjoining)
+        if compat:
+            out[ksampa] = compat
+    # coda-only 토큰 (ng 등 onset에 없는 것)
+    for ksampa, conjoining in _CODA_PREFERRED.items():
+        if ksampa not in out:
+            compat = _CONJOINING_TO_COMPAT.get(conjoining)
+            if compat:
+                out[ksampa] = compat
+    # 모음 — nucleus preferred
+    for ksampa, conjoining in _NUCLEUS_PREFERRED.items():
+        if ksampa not in out:
+            compat = _CONJOINING_TO_COMPAT.get(conjoining)
+            if compat:
+                out[ksampa] = compat
+    return out
+
+
+_KSAMPA_TO_JAMO: dict[str, str] = _build_ksampa_to_jamo()
+
+
+def ksampa_to_jamo(token: str) -> str:
+    """K-SAMPA 토큰 1개를 호환 자모(compat jamo) 1글자로 변환.
+
+    학습자에게 표시할 ``PhonemeResult.canonical`` / ``.realized`` 값을
+    K-SAMPA 코드 대신 읽을 수 있는 한글 자모로 반환하기 위한 헬퍼.
+
+    Parameters
+    ----------
+    token:
+        K-SAMPA 토큰 (예: ``"c0"``, ``"oo"``, ``"mm"``).
+        빈 문자열 또는 미지 토큰은 원본 그대로 반환 (방어적 처리).
+
+    Returns
+    -------
+    str
+        대응하는 호환 자모 1글자 (예: ``"ㅈ"``, ``"ㅗ"``, ``"ㅁ"``).
+        미지 토큰이면 ``token`` 자체를 반환.
+
+    Examples
+    --------
+    >>> ksampa_to_jamo("c0")
+    'ㅈ'
+    >>> ksampa_to_jamo("oo")
+    'ㅗ'
+    >>> ksampa_to_jamo("mm")
+    'ㅁ'
+    >>> ksampa_to_jamo("wv")
+    'ㅝ'
+    >>> ksampa_to_jamo("UNKNOWN")
+    'UNKNOWN'
+    """
+    if not token:
+        return token
+    return _KSAMPA_TO_JAMO.get(token, token)
+
+
+__all__ = ["ksampa_to_hangul", "ksampa_to_hangul_candidates", "ksampa_to_jamo"]
