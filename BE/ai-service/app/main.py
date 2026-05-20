@@ -76,9 +76,10 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if not settings.google_api_key:
+    if not settings.gcp_project_id or not settings.gcp_sa_key_b64:
         raise RuntimeError(
-            "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
+            "GCP credentials missing. Set GCP_PROJECT_ID and GCP_SA_KEY_B64 "
+            "(base64 of the service account JSON) in the ai-service .env."
         )
     # Track Q (2026-05-19): Whisper STT 는 BE/whisper-worker (RunPod GPU Pod)
     # 가 Kafka 로 처리. ai-service 는 더 이상 worker URL 을 쓰지 않으므로
