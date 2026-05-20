@@ -2,7 +2,7 @@ import logging
 
 from google import genai
 from google.genai import types
-from google.genai.errors import ClientError
+from google.genai.errors import APIError, ClientError
 
 from app.config.settings import settings
 from app.common.exceptions import AppException
@@ -76,16 +76,16 @@ async def synthesize_tts(
     propagate.
 
     Empty-response handling: a 200 with no audio at the parsed location makes
-    us raise ``AI_TTS_EMPTY_RESPONSE`` (502). The exact upstream reason is not
-    captured by the SDK call, so we log ``finish_reason`` + part shapes (see
-    ``_describe_empty_tts``) to diagnose real occurrences. As a defensive
-    mitigation we retry up to ``max_attempts``: preview TTS models have
-    reported intermittent, non-deterministic empty/no-audio responses
-    (``finish_reason`` OTHER) — the clearest reports are for gemini-3.1 /
-    2.5-pro / long-form inputs, so this is plausible-but-unconfirmed for our
-    exact model — and when it does happen a retry usually succeeds.
-    ``_first_audio_part`` also scans every part in case the audio simply is
-    not ``parts[0]``. Raises 502 only if every attempt is empty.
+    us raise ``AI_TTS_EMPTY_RESPONSE`` (502). The official docs
+    (ai.google.dev/gemini-api/docs/speech-generation) state this model "may
+    occasionally return text tokens instead of audio tokens, causing the
+    server to fail the request ... requiring automated retry logic." That
+    surfaces two ways: HTTP 200 with a non-audio (text) part, or a 5xx server
+    error. We retry both up to ``max_attempts`` (429 quota and other 4xx are
+    not retried). ``_first_audio_part`` scans every part in case the audio is
+    not ``parts[0]``; ``_describe_empty_tts`` logs ``finish_reason`` + part
+    shapes so empty responses stay diagnosable. Raises 502 only if every
+    attempt yields no audio.
     """
     client = get_genai_client()
 
@@ -107,13 +107,24 @@ async def synthesize_tts(
                 contents=text,
                 config=config,
             )
-        except ClientError as e:
+        except APIError as e:
             if e.code == 429:
                 raise AppException(
                     code="AI_QUOTA_EXCEEDED",
                     message="AI 서비스 요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요.",
                     status_code=429,
                 ) from e
+            # 공식 문서: TTS 모델이 오디오 대신 텍스트를 낼 때 서버가 5xx 로
+            # 실패할 수 있으며 자동 재시도 권장. transient 5xx 는 재시도하고,
+            # 그 외 4xx 는 그대로 전파한다.
+            if e.code is not None and 500 <= e.code < 600 and attempt < max_attempts:
+                logger.warning(
+                    "Gemini TTS server error %s (attempt %d/%d), retrying",
+                    e.code,
+                    attempt,
+                    max_attempts,
+                )
+                continue
             raise
 
         inline = _first_audio_part(response)

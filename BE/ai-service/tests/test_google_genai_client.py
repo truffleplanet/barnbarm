@@ -120,3 +120,58 @@ def test_synthesize_tts_finds_audio_in_non_first_part(monkeypatch):
     assert data == b"\xAB\xCD"
     assert rate == 24000
     assert client.aio.models.calls == 1
+
+
+def test_synthesize_tts_retries_on_server_error(monkeypatch):
+    """Transient 5xx (the docs' 'text instead of audio → 500') is retried."""
+    from google.genai.errors import ServerError
+
+    class _ServerErrThenAudio:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def generate_content(self, **_kwargs):  # noqa: ANN003
+            self.calls += 1
+            if self.calls == 1:
+                raise ServerError(
+                    503,
+                    {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}},
+                )
+            return _audio_response()
+
+    models = _ServerErrThenAudio()
+    client = _FakeClient([])
+    client.aio = _FakeAio(models)
+    monkeypatch.setattr(gc, "get_genai_client", lambda: client)
+
+    data, _mime, rate = asyncio.run(gc.synthesize_tts(text="안녕하세요", voice_name="Puck"))
+
+    assert data == b"\x12\x34"
+    assert rate == 24000
+    assert models.calls == 2  # retried after the 503
+
+
+def test_synthesize_tts_does_not_retry_4xx(monkeypatch):
+    """A non-429 client error (4xx) propagates without retry."""
+    from google.genai.errors import ClientError
+
+    class _Raise400:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def generate_content(self, **_kwargs):  # noqa: ANN003
+            self.calls += 1
+            raise ClientError(
+                400,
+                {"error": {"code": 400, "message": "bad request", "status": "INVALID_ARGUMENT"}},
+            )
+
+    models = _Raise400()
+    client = _FakeClient([])
+    client.aio = _FakeAio(models)
+    monkeypatch.setattr(gc, "get_genai_client", lambda: client)
+
+    with pytest.raises(ClientError):
+        asyncio.run(gc.synthesize_tts(text="안녕하세요", voice_name="Puck"))
+
+    assert models.calls == 1  # not retried
