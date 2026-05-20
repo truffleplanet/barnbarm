@@ -65,7 +65,7 @@ export default function SpeechPageClient() {
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const [view, setView] = useState<ViewState>("search");
-    const autoSearchDoneRef = useRef(false);
+    const lastSearchedQRef = useRef<string | null>(null);
     const cancelledRef = useRef(false);
     const [currentText, setCurrentText] = useState("");
     const [pronunciationText, setPronunciationText] = useState("");
@@ -308,18 +308,22 @@ export default function SpeechPageClient() {
     useEffect(() => {
         const q = searchParams.get("q");
 
-        // G-Fix: URL에 q가 없어도 localStorage에 저장된 텍스트가 있으면 결과 뷰로 복구
-        if (!q && !autoSearchDoneRef.current) {
-            const savedText = loadSpeechText();
-            if (savedText) {
-                autoSearchDoneRef.current = true;
-                void handleSearch(savedText, true);
+        // q가 없으면 최초 진입에서만 localStorage 저장 텍스트로 결과 뷰 복구 (이미 검색한 적 있으면 skip)
+        if (!q) {
+            if (lastSearchedQRef.current === null) {
+                const savedText = loadSpeechText();
+                if (savedText) {
+                    lastSearchedQRef.current = savedText;
+                    void handleSearch(savedText, true);
+                }
             }
             return;
         }
 
-        if (!q || autoSearchDoneRef.current) return;
-        autoSearchDoneRef.current = true;
+        // 직전 검색어와 다를 때만 검색 — 결과 화면에서 추천(drill) 단어 클릭처럼 같은 라우트로
+        // q만 바뀌어도 새 검색이 트리거되도록 (이전 boolean 가드는 1회 검색 후 영구 차단됐음).
+        if (lastSearchedQRef.current === q) return;
+        lastSearchedQRef.current = q;
 
         const fromBookmarkRaw = searchParams.get("from_bookmark");
         const fromBookmarkId = fromBookmarkRaw ? Number(fromBookmarkRaw) : null;
@@ -361,7 +365,7 @@ export default function SpeechPageClient() {
         }
 
         resetRecorder();
-        autoSearchDoneRef.current = false;
+        lastSearchedQRef.current = null;
         setView("search");
         setCurrentText("");
         setPronunciationText("");
