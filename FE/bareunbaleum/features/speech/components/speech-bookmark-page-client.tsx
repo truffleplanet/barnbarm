@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, ChevronUp, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
@@ -137,6 +137,15 @@ function BookmarkCardSkeleton() {
 
 export default function SpeechBookmarkPageClient() {
     const router = useRouter();
+
+    const handleBack = useCallback(() => {
+        if (typeof window !== "undefined" && window.history.length > 1) {
+            router.back();
+        } else {
+            router.push("/mypage");
+        }
+    }, [router]);
+
     const [bookmarks, setBookmarks] = useState<SpeechBookmarkItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -244,6 +253,16 @@ export default function SpeechBookmarkPageClient() {
 
             <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
                 <section className="space-y-6">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleBack}
+                        className="-ml-2 h-9 w-fit rounded-2xl px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-primary-100)] hover:text-[var(--color-text-primary)]"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                        뒤로
+                    </Button>
                     <div className="space-y-2">
                         <h1 className="text-3xl font-bold text-[var(--color-text-primary)] sm:text-[2rem]">오답노트</h1>
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

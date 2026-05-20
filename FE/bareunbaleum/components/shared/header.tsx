@@ -32,6 +32,14 @@ const navItems = [
     { href: "/mypage", label: "학습 분석" },
 ];
 
+function isNavItemActive(href: string, pathname: string): boolean {
+    // 오답노트(/speech/bookmarks)는 '학습 분석' 섹션 소속 — '발음 검색'(/speech) 접두사로 강조되지 않도록 분리.
+    if (pathname === "/speech/bookmarks" || pathname.startsWith("/speech/bookmarks/")) {
+        return href === "/mypage";
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 /**
  * Small chip showing the user's consecutive learning streak. Hidden when
  * the BE response didn't include ``attendanceStreak`` (legacy or
@@ -66,7 +74,7 @@ function NavLinks({ pathname }: { pathname: string }) {
     return (
         <>
             {navItems.map((item) => {
-                const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const isActive = isNavItemActive(item.href, pathname);
                 return (
                     <Link
                         key={item.href}
@@ -273,7 +281,7 @@ export function Header() {
 
                                 <nav className="mt-4 flex flex-col gap-1">
                                     {navItems.map((item) => {
-                                        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                                        const isActive = isNavItemActive(item.href, pathname);
                                         return (
                                             <SheetClose asChild key={item.href}>
                                                 <Link
