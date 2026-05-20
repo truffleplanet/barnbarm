@@ -526,6 +526,20 @@ pipeline {
     }
 
     post {
+        always {
+            // 빌드/배포 완료 후 각 agent의 미사용 이미지 정리.
+            // parallel stage가 모두 끝난 뒤 실행되므로 race 없음.
+            // 실행 중인 컨테이너가 참조하는 이미지는 Docker가 자동 보호.
+            node('ec2-agent') {
+                sh 'docker image prune -af'
+            }
+            node('gcp-kafka-agent') {
+                sh 'docker image prune -f'
+            }
+            node('gcp-monitoring-agent') {
+                sh 'docker image prune -f'
+            }
+        }
         success {
             node('ec2-agent') {
                 updateGitlabCommitStatus name: 'jenkins', state: 'success'
