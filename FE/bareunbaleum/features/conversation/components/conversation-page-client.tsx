@@ -166,6 +166,9 @@ export default function ConversationPageClient() {
     useEffect(() => {
         return () => {
             cancelledRef.current = true;
+            // 다른 화면으로 이동(unmount)하면 저장 세션 정리 — 떠난 뒤 재진입 시 옛 세션이 복구되지 않도록.
+            // (speech-page-client 의 clearSpeechText 와 동일 패턴; 새로고침엔 cleanup 이 안 돌아 복구는 유지)
+            clearConversationSession();
         };
     }, []);
 
