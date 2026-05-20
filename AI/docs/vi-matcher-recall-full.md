@@ -1,6 +1,6 @@
 # VI 매처 Recall — Full Sweep (n=500)
 
-후속: [vi-matcher-recall-baseline.md](vi-matcher-recall-baseline.md)에 적힌 n=20 smoke baseline의 통계적 한계를 넘기 위해, AIHub L2 v2 VI 코호트에서 stratified 500 utt sample로 매처 recall을 재측정한 결과이다. 분석 입력은 `AI/outputs/vi-matcher-recall-full/results_seed42_n500.jsonl` (수집 스크립트: `scripts/collect_vi_diagnoses.py`).
+AIHub L2 v2 VI 코호트에서 stratified 500 utt sample로 매처 recall을 측정한 결과이다. 분석 입력은 `AI/outputs/vi-matcher-recall-full/results_seed42_n500.jsonl` (수집 스크립트: `scripts/collect_vi_diagnoses.py`).
 
 ## 설정
 
@@ -193,7 +193,7 @@ n=500에서 통계적으로 신뢰할 수 있는 결과를 확보했다:
 
 ## 매처 보강 후 (2026-05-18)
 
-본 섹션은 위 분석 권고(`docs/vi-cohort-analysis.md`)를 코드에 반영한 결과를 기록한다.
+본 섹션은 위 분석 권고를 코드에 반영한 결과를 기록한다.
 
 ### 변경 사항
 

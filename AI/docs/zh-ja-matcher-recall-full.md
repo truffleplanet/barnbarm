@@ -1,7 +1,7 @@
 # ZH / JA L1 매처 Recall — Full Sweep (n=500)
 
 생성일: 2026-05-19  
-전작: [zh-ja-matcher-cycle3-result.md](zh-ja-matcher-cycle3-result.md) (cycle 3, n=100)  
+cycle 3 (n=100) 이후 n=500으로 확장한 최종 recall 측정.  
 수집 스크립트: `AI/scripts/collect_cnjp_diagnoses_n500.py`
 
 ---
