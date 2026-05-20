@@ -227,6 +227,20 @@ def test_augment_emits_fallback_when_rule_and_llm_both_silent():
     assert feedback[0].content
 
 
+def test_augment_no_fallback_for_correct_word():
+    """정발음(isCorrect=True)이고 룰·LLM 모두 비면 fallback을 붙이지 않는다.
+    정발음 단어에 '조금 더 또렷이…'가 강제 부착되던 버그의 회귀 방지."""
+    word = _make_word(
+        is_correct=True, user="어머니", rule_feedback=[], phoneme_results=[]
+    )
+    with patch.object(
+        speech_service, "generate_text", new=_mock_generate_text('{"items": []}')
+    ):
+        out = _run(speech_service.augment_word_results([word]))
+    assert out[0].isCorrect is True
+    assert out[0].feedback == [], "정발음에는 fallback이 붙으면 안 됨"
+
+
 def test_augment_emits_fallback_when_llm_returns_malformed_json():
     word = _make_word(
         rule_feedback=[],
