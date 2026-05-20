@@ -252,26 +252,31 @@ pipeline {
                                 # local cache 가 prune 돼도 Docker Hub 의 `buildcache` tag 에서
                                 # 다음 빌드가 layer 를 회수. `mode=max` 는 multi-stage 모든
                                 # 중간 layer 까지 push (final layer 만 보내는 mode=min 보다 hit
-                                # 비율이 훨씬 높다). `--load` 로 결과를 local daemon 에 적재해야
-                                # 아래 `docker push` 가 동작.
+                                # 비율이 훨씬 높다).
+                                #
+                                # `--push` 로 빌더에서 레지스트리로 layer 를 직접 올린다.
+                                # 과거 `--load` + `docker push` 는 docker-container 드라이버에서
+                                # 이미지 전체를 OCI 포맷으로 직렬화(`exporting to oci image
+                                # format`)해 데몬에 적재 → 다시 push 로 통째로 업로드해서, cache
+                                # hit (변경 없음) 라도 이미지 크기에 비례한 시간이 매 빌드 소요됐다.
+                                # RunPod 은 레지스트리에서 pull 하므로 local 적재본은 쓰이지 않아
+                                # 순수 낭비였다. `--push` 는 OCI export 단계를 없애고 레지스트리에
+                                # 이미 있는 layer 는 업로드를 건너뛴다. 빌드 자체를 retry 로 감싼다
+                                # (cache 덕분에 재시도도 빠름).
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker buildx build \
+                                n=0
+                                until docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     --cache-from=type=registry,ref=$IMAGE:buildcache \
                                     --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
-                                    --load \
+                                    --push \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/speech-worker/Dockerfile \
-                                    .
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE_TAG" && break
-                                    echo "[speech] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
-                                    sleep 5
-                                done
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE:latest" && break
-                                    echo "[speech] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    . ; do
+                                    n=$((n + 1))
+                                    [ "$n" -ge 3 ] && { echo "[speech] buildx --push 3회 실패"; exit 1; }
+                                    echo "[speech] buildx --push attempt $n failed, retry in 5s"
                                     sleep 5
                                 done
                                 docker logout
@@ -365,25 +370,24 @@ pipeline {
                                 # 이 그대로 전달돼 동작.
                                 # Track R: docker buildx + registry cache (mode=max) — Whisper
                                 # FP16 (~1.6GB) HF download layer 가 다음 빌드에서 hit.
+                                # `--push`: 빌더에서 레지스트리로 직접 올려 OCI local export
+                                # (`exporting to oci image format`) 단계를 제거. 자세한 근거는
+                                # speech-worker stage 주석 참고.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker buildx build \
+                                n=0
+                                until docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     --build-arg WHISPER_MODEL_ID="$WHISPER_MODEL_ID" \
                                     --cache-from=type=registry,ref=$IMAGE:buildcache \
                                     --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
-                                    --load \
+                                    --push \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/whisper-worker/Dockerfile \
-                                    .
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE_TAG" && break
-                                    echo "[whisper] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
-                                    sleep 5
-                                done
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE:latest" && break
-                                    echo "[whisper] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    . ; do
+                                    n=$((n + 1))
+                                    [ "$n" -ge 3 ] && { echo "[whisper] buildx --push 3회 실패"; exit 1; }
+                                    echo "[whisper] buildx --push attempt $n failed, retry in 5s"
                                     sleep 5
                                 done
                                 docker logout
@@ -481,26 +485,25 @@ pipeline {
                                 # vLLM 전환 후 사용되지 않으므로 제거.
                                 # Track R: docker buildx + registry cache (mode=max) — Gemma
                                 # safetensors (~8GB) HF download layer 가 다음 빌드에서 hit.
+                                # `--push`: 8GB 이미지를 매 빌드 OCI 로 직렬화하던
+                                # (`exporting to oci image format`) `--load` 경로 제거 — 가장
+                                # 큰 시간 단축. 자세한 근거는 speech-worker stage 주석 참고.
                                 echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
-                                docker buildx build \
+                                n=0
+                                until docker buildx build \
                                     --build-arg HF_TOKEN="$HF_TOKEN" \
                                     --build-arg HF_GEMMA_REPO_ID="$EFFECTIVE_REPO_ID" \
                                     --build-arg HF_REVISION="${HF_REVISION:-main}" \
                                     --cache-from=type=registry,ref=$IMAGE:buildcache \
                                     --cache-to=type=registry,ref=$IMAGE:buildcache,mode=max \
-                                    --load \
+                                    --push \
                                     -t "$IMAGE_TAG" \
                                     -t "$IMAGE:latest" \
                                     -f BE/conversation-worker/Dockerfile \
-                                    .
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE_TAG" && break
-                                    echo "[conversation] push $IMAGE_TAG attempt $attempt failed, retry in 5s"
-                                    sleep 5
-                                done
-                                for attempt in 1 2 3; do
-                                    docker push "$IMAGE:latest" && break
-                                    echo "[conversation] push $IMAGE:latest attempt $attempt failed, retry in 5s"
+                                    . ; do
+                                    n=$((n + 1))
+                                    [ "$n" -ge 3 ] && { echo "[conversation] buildx --push 3회 실패"; exit 1; }
+                                    echo "[conversation] buildx --push attempt $n failed, retry in 5s"
                                     sleep 5
                                 done
                                 docker logout
