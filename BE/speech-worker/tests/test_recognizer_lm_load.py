@@ -146,7 +146,9 @@ class TestPipelineDecoderSelection:
     with/without an LM and different decoder_mode settings.
     """
 
-    def _run_pipeline_with_mocks(self, *, lm_loaded: bool, decoder_mode: str):
+    def _run_pipeline_with_mocks(
+        self, *, lm_loaded: bool, decoder_mode: str, onset_blank_penalty: float = 0.0
+    ):
         """Return the TranscribeOptions instance passed to transcribe_full."""
         import importlib
         import app.core.pipeline as pipeline_mod
@@ -218,6 +220,8 @@ class TestPipelineDecoderSelection:
             mock_fb.return_value = FeedbackResult(messages=[], highlights=[], drills=[])
 
             mock_settings.decoder_mode = decoder_mode
+            mock_settings.onset_blank_penalty = onset_blank_penalty
+            mock_settings.onset_blank_window = 8
             mock_settings.surface_policy = "l1_plus_process"
             mock_settings.default_l1 = None
             mock_settings.min_posterior = None
@@ -249,3 +253,36 @@ class TestPipelineDecoderSelection:
         """decoder_mode='greedy' → greedy regardless of LM presence."""
         opts = self._run_pipeline_with_mocks(lm_loaded=True, decoder_mode="greedy")
         assert opts is None, "Expected options=None (greedy) when decoder_mode='greedy'"
+
+    def test_greedy_with_onset_penalty_passes_options(self):
+        """No LM + onset_blank_penalty>0 → greedy TranscribeOptions carrying the
+        leading-onset blank penalty (the LM-free 가카→아카 fix)."""
+        from bareun_asr import TranscribeOptions
+
+        opts = self._run_pipeline_with_mocks(
+            lm_loaded=False, decoder_mode="auto", onset_blank_penalty=1.0
+        )
+        assert isinstance(opts, TranscribeOptions)
+        assert opts.decoder == "greedy"
+        assert opts.onset_blank_penalty == pytest.approx(1.0)
+
+    def test_onset_penalty_ignored_under_beam_lm(self):
+        """When the LM is loaded (beam+lm path), the onset penalty is not
+        applied — beam+lm already handles the onset regime."""
+        from bareun_asr import TranscribeOptions
+
+        opts = self._run_pipeline_with_mocks(
+            lm_loaded=True, decoder_mode="auto", onset_blank_penalty=1.0
+        )
+        assert isinstance(opts, TranscribeOptions)
+        assert opts.decoder == "beam+lm"
+        # onset_blank_penalty stays at its default (0.0) on the beam+lm options.
+        assert opts.onset_blank_penalty == pytest.approx(0.0)
+
+    def test_zero_onset_penalty_still_greedy_none(self):
+        """onset_blank_penalty=0.0 (default) preserves the options=None greedy
+        path — no behavioral change for non-adopters."""
+        opts = self._run_pipeline_with_mocks(
+            lm_loaded=False, decoder_mode="auto", onset_blank_penalty=0.0
+        )
+        assert opts is None

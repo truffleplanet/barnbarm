@@ -68,3 +68,25 @@ class TestSurfacePolicyEnvOverride:
 
         with pytest.raises((pydantic.ValidationError, ValueError)):
             Settings()
+
+
+class TestOnsetBlankPenalty:
+    """ONSET_BLANK_PENALTY env knob — the LM-free onset-deletion fix toggle."""
+
+    def test_default_is_zero(self):
+        """Default 0.0 = vanilla greedy, no behavioral change for non-adopters."""
+        from app.config.settings import Settings
+
+        s = Settings()
+        assert s.onset_blank_penalty == 0.0
+        assert s.onset_blank_window == 8
+
+    def test_env_override(self, monkeypatch):
+        """ONSET_BLANK_PENALTY / ONSET_BLANK_WINDOW are env-overridable."""
+        monkeypatch.setenv("ONSET_BLANK_PENALTY", "1.0")
+        monkeypatch.setenv("ONSET_BLANK_WINDOW", "6")
+        from app.config.settings import Settings
+
+        s = Settings()
+        assert s.onset_blank_penalty == pytest.approx(1.0)
+        assert s.onset_blank_window == 6
