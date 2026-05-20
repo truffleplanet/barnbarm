@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Spinner } from "@/components/ui/spinner";
@@ -105,7 +106,6 @@ export default function PlacementPageClient() {
     const urlStepParam = searchParams.get("step");
     // 재진단 트리거: ?retake=1 이면 placementCompleted=true 여도 result 점프 스킵 → intro
     const urlRetakeParam = searchParams.get("retake");
-    const initialHydrated = useRef(false);
 
     const totalSteps = PLACEMENT_SENTENCES.length;
     const currentSentence = PLACEMENT_SENTENCES[stepIndex];
@@ -446,6 +446,18 @@ export default function PlacementPageClient() {
 
                 {pageState === "step" && currentSentence && (
                     <div className="space-y-4">
+                        <div className="flex">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleSkip}
+                                className="-ml-2 h-9 rounded-2xl px-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-primary-100)] hover:text-[var(--color-text-primary)]"
+                            >
+                                <ArrowLeft className="h-4 w-4" />
+                                나중에 하기
+                            </Button>
+                        </div>
                         {/* F-Fix: submit 에러 배너 — 마지막 단계 BE 제출 실패 시 */}
                         {submitError && (
                             <div className="mx-auto max-w-2xl rounded-2xl border border-[var(--color-error)]/30 bg-[rgba(220,80,40,0.06)] px-4 py-4">
