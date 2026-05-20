@@ -19,6 +19,7 @@ export function SearchInput({ onSubmit, placeholder = "정확한 발음을 확�
         e.preventDefault();
         if (value.trim()) {
             onSubmit(value.trim());
+            setValue("");
         }
     };
 

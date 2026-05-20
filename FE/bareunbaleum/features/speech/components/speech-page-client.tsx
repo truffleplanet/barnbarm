@@ -66,6 +66,7 @@ export default function SpeechPageClient() {
     const searchParams = useSearchParams();
     const [view, setView] = useState<ViewState>("search");
     const autoSearchDoneRef = useRef(false);
+    const cancelledRef = useRef(false);
     const [currentText, setCurrentText] = useState("");
     const [pronunciationText, setPronunciationText] = useState("");
     // 드래그 부분 선택 진입 전 원본 텍스트 — back 시 복원에 사용
@@ -112,6 +113,7 @@ export default function SpeechPageClient() {
     useEffect(() => {
         return () => {
             clearSpeechText();
+            cancelledRef.current = true;
         };
     }, []);
 
@@ -359,6 +361,7 @@ export default function SpeechPageClient() {
         }
 
         resetRecorder();
+        autoSearchDoneRef.current = false;
         setView("search");
         setCurrentText("");
         setPronunciationText("");
@@ -485,6 +488,8 @@ export default function SpeechPageClient() {
                     setEvaluationStatusText(getEvaluationStatusText(status));
                 },
             });
+
+            if (cancelledRef.current) return;
 
             setEvaluationStatusText("분석이 완료되었습니다.");
             setIsShowingEvaluationComplete(true);
