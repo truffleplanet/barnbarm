@@ -1,8 +1,11 @@
+import base64
+import json
 import logging
 
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError, ClientError
+from google.oauth2 import service_account
 
 from app.config.settings import settings
 from app.common.exceptions import AppException
@@ -11,15 +14,40 @@ logger = logging.getLogger(__name__)
 
 _client: genai.Client | None = None
 
+# Vertex AI(Agent Platform) 와 Cloud TTS 공통 인증 scope.
+_SA_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+
+
+def _load_sa_credentials() -> service_account.Credentials:
+    """GCP_SA_KEY_B64(서비스 계정 JSON 의 base64) 에서 자격을 로드한다.
+
+    AI Studio API 키를 폐기하고 서비스 계정 1개로 Gemini Flash + Gemini-TTS 를
+    모두 인증한다. JSON 을 디스크에 떨구지 않고 base64 env 에서 직접 읽어
+    현재 .env-as-secret(file credential) 배포 패턴과 맞물린다.
+    """
+    if not settings.gcp_sa_key_b64:
+        raise RuntimeError(
+            "GCP_SA_KEY_B64 is not configured. 서비스 계정 JSON 을 base64(-w0) 로 "
+            "인코딩해 ai-service .env 의 GCP_SA_KEY_B64 에 주입하세요."
+        )
+    info = json.loads(base64.b64decode(settings.gcp_sa_key_b64))
+    return service_account.Credentials.from_service_account_info(info, scopes=_SA_SCOPES)
+
 
 def get_genai_client() -> genai.Client:
     global _client
     if _client is None:
-        if not settings.google_api_key:
+        if not settings.gcp_project_id:
             raise RuntimeError(
-                "GOOGLE_API_KEY is not configured. Add it to BE/.env and restart the service."
+                "GCP_PROJECT_ID is not configured. Add it to the ai-service .env."
             )
-        _client = genai.Client(api_key=settings.google_api_key)
+        # vertexai=True → Vertex AI(Agent Platform) 백엔드. API 키 대신 SA 인증.
+        _client = genai.Client(
+            vertexai=True,
+            project=settings.gcp_project_id,
+            location=settings.gcp_location,
+            credentials=_load_sa_credentials(),
+        )
     return _client
 
 
@@ -59,7 +87,7 @@ async def generate_text(
 async def synthesize_tts(
     text: str,
     voice_name: str,
-    model: str = "gemini-2.5-flash-preview-tts",
+    model: str = "gemini-2.5-flash-tts",
     *,
     max_attempts: int = 3,
 ) -> tuple[bytes, str, int]:

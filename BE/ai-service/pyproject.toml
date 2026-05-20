@@ -13,6 +13,7 @@ dependencies = [
     "uvicorn==0.30.5",
     "prometheus-fastapi-instrumentator==7.1.0",
     "google-genai>=1.0.0",
+    "google-auth>=2.0.0",
     "g2pk2>=0.0.1",
     "python-mecab-ko>=1.0.14",
     "aiokafka==0.12.0",

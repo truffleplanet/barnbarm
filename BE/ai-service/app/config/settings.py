@@ -40,8 +40,13 @@ class Settings(BaseSettings):
     dev_redis_port: int = Field(default=6379, validation_alias="DEV_REDIS_PORT")
     dev_redis_password: str | None = Field(default=None, validation_alias="DEV_REDIS_PASSWORD")
 
-    # Gemini
-    google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
+    # GCP — Gemini Flash + Gemini-TTS 를 Vertex AI(Agent Platform) 로 통합.
+    # AI Studio API 키 폐기. 서비스 계정 JSON 을 base64 한 줄로 인코딩해
+    # GCP_SA_KEY_B64 에 주입(현재 .env-as-secret 배포 패턴과 일치).
+    # Gemini-TTS 는 아시아 리전 미지원이라 location 기본값은 "global".
+    gcp_project_id: str | None = Field(default=None, validation_alias="GCP_PROJECT_ID")
+    gcp_location: str = Field(default="global", validation_alias="GCP_LOCATION")
+    gcp_sa_key_b64: str | None = Field(default=None, validation_alias="GCP_SA_KEY_B64")
 
     # Whisper STT — Track Q (2026-05-19): HTTP/WS → **Kafka** transport 영구
     # 전환. ``WHISPER_WORKER_URL`` / ``WHISPER_WORKER_RETRIES`` 는 더 이상
