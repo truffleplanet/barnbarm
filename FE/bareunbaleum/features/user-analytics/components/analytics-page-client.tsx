@@ -379,6 +379,7 @@ function MetricsRow({ analytics }: { analytics: UserAnalyticsResult }) {
                 value={analytics.totalBookmarks.toLocaleString("ko-KR")}
                 unit="개"
                 accent="bg-[var(--color-warning)]/15 text-[var(--color-brown-500)]"
+                href="/speech/bookmarks"
             />
             <MetricCard
                 icon={<CalendarDays className="h-5 w-5" />}
@@ -397,27 +398,54 @@ function MetricCard({
     value,
     unit,
     accent,
+    href,
 }: {
     icon: React.ReactNode;
     label: string;
     value: string;
     unit: string;
     accent: string;
+    href?: string;
 }) {
-    return (
-        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_10px_24px_rgba(91,58,41,0.05)]">
+    const baseClass =
+        "rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_10px_24px_rgba(91,58,41,0.05)]";
+
+    const body = (
+        <>
             <div className="flex items-center justify-between gap-3">
                 <span className={cn("flex h-9 w-9 items-center justify-center rounded-full", accent)}>
                     {icon}
                 </span>
-                <span className="text-xs font-medium text-[var(--color-text-secondary)]">{label}</span>
+                <span className="flex items-center gap-1 text-xs font-medium text-[var(--color-text-secondary)]">
+                    {label}
+                    {href ? <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                </span>
             </div>
             <div className="mt-4 flex items-baseline gap-1">
                 <p className="text-3xl font-bold text-[var(--color-text-primary)]">{value}</p>
                 <span className="text-sm text-[var(--color-text-secondary)]">{unit}</span>
             </div>
-        </div>
+        </>
     );
+
+    // href가 주어지면 카드 전체를 링크로 — 통계 숫자에서 실제 오답노트 리스트로
+    // 바로 이동시키는 진입점. hover/focus 어포던스로 클릭 가능함을 알린다.
+    if (href) {
+        return (
+            <Link
+                href={href}
+                aria-label={`${label} 보러가기`}
+                className={cn(
+                    baseClass,
+                    "block transition-colors hover:border-[var(--color-brown-200)] hover:bg-[var(--color-primary-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]",
+                )}
+            >
+                {body}
+            </Link>
+        );
+    }
+
+    return <div className={baseClass}>{body}</div>;
 }
 
 // ── 약점 음운 변화 TOP 5 — 가로 BarChart ────────────────────────────────────────
