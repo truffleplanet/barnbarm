@@ -161,6 +161,13 @@ export default function ConversationPageClient() {
     const [turnIndex, setTurnIndex] = useState(0);
 
     const hydrationDoneRef = useRef(false);
+    const cancelledRef = useRef(false);
+
+    useEffect(() => {
+        return () => {
+            cancelledRef.current = true;
+        };
+    }, []);
 
     const {
         hasRecorded,
@@ -233,6 +240,7 @@ export default function ConversationPageClient() {
         setEvaluationStatusText("회화 분석이 완료됐어요.");
         setIsShowingEvaluationComplete(true);
         await new Promise((resolve) => window.setTimeout(resolve, FEEDBACK_TRANSITION_DELAY_MS));
+        if (cancelledRef.current) return;
 
         handleConfirmRecording();
         setAnalysisResult(result);
@@ -379,16 +387,19 @@ export default function ConversationPageClient() {
                 recordedFileLabel,
                 nextQuestionForRequest ?? undefined,
             );
+            if (cancelledRef.current) return;
             setEvaluationStatusText("회화 분석 결과를 불러오고 있어요.");
 
             const finalResult = await pollConversationAnalysis(requestResponse.jobId, {
                 onProgress: (status) => {
-                    setEvaluationStatusText(getEvaluationStatusText(status));
+                    if (!cancelledRef.current) setEvaluationStatusText(getEvaluationStatusText(status));
                 },
             });
+            if (cancelledRef.current) return;
 
             await applyAnalysisResult(finalResult, currentPrompt);
         } catch (error) {
+            if (cancelledRef.current) return;
             if (isAuthRequiredError(error)) {
                 setEvaluationError("");
                 setIsShowingEvaluationComplete(false);
@@ -398,7 +409,7 @@ export default function ConversationPageClient() {
             setEvaluationError(message);
             setIsShowingEvaluationComplete(false);
         } finally {
-            setIsEvaluating(false);
+            if (!cancelledRef.current) setIsEvaluating(false);
         }
     };
 
