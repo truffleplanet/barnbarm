@@ -321,6 +321,9 @@ export default function ConversationPageClient() {
 
     const handleMoveToNextQuestion = async () => {
         if (!selectedScenario || !analysisResult?.nextQuestion) return;
+        // 자동 진행 타이머와 수동 '다음 질문' 버튼이 거의 동시에 호출해도
+        // createNextConversation 이 중복 발사되지 않도록 in-flight 가드.
+        if (isFetchingScenario) return;
 
         setIsFetchingScenario(true);
         try {
@@ -602,11 +605,11 @@ export default function ConversationPageClient() {
                         )}
 
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Button variant="outline" onClick={handleBackToGroup} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
+                            <Button variant="outline" onClick={handleBackToGroup} disabled={isFetchingScenario} className="border-[var(--color-brown-200)] text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]">
                                 처음으로
                             </Button>
 
-                            <Button onClick={handleRetry} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
+                            <Button onClick={handleRetry} disabled={isFetchingScenario} className="bg-[var(--color-primary-400)] text-[var(--color-brown-500)] hover:bg-[var(--color-primary-500)]">
                                 다시 연습하기
                             </Button>
                         </div>
