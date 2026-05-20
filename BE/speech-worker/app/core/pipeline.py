@@ -461,11 +461,20 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
         and rec.lm is not None
     )
     _decoder_name = "beam+lm" if _use_beam_lm else "greedy"
-    _asr_options = (
-        TranscribeOptions(decoder="beam+lm", lm_alpha=0.3)
-        if _use_beam_lm
-        else None
-    )
+    if _use_beam_lm:
+        _asr_options = TranscribeOptions(decoder="beam+lm", lm_alpha=0.3)
+    elif settings.onset_blank_penalty > 0.0:
+        # Greedy path with the leading-onset blank-penalty fix enabled.
+        # (Pass through even though it's "greedy" so the onset deletion fix
+        # is wired without forcing the heavier beam+lm path.)
+        _asr_options = TranscribeOptions(
+            decoder="greedy",
+            onset_blank_penalty=settings.onset_blank_penalty,
+            onset_blank_window=settings.onset_blank_window,
+        )
+        _decoder_name = "greedy+onset_penalty"
+    else:
+        _asr_options = None
     t_asr_start = time.perf_counter()
     try:
         # ASR is CPU/GPU-bound; push off the loop so concurrent Kafka messages

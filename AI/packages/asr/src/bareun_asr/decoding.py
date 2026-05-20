@@ -65,6 +65,60 @@ def ctc_greedy_decode_with_frames(
     return out
 
 
+def greedy_argmax_with_onset_blank_penalty(
+    logits: Any,
+    blank_id: int,
+    *,
+    penalty: float = 0.0,
+    onset_window: int = 8,
+) -> Any:
+    """Per-frame argmax over ``logits`` after a *leading-onset* blank penalty.
+
+    Standard greedy CTC takes ``argmax`` over each frame. When a learner
+    produces a short, low-VOT onset stop (Korean ㄱ/ㅋ/ㄲ etc.) the consonant's
+    posterior can be a close runner-up to the CTC blank token; blank then wins
+    the argmax and the collapse step erases the consonant entirely — the
+    "가카"→"아카" leading-onset deletion. Subtracting a small ``penalty`` from
+    the blank logit lets such a runner-up phoneme win.
+
+    Empirically (``scripts/sweep_blank_penalty.py``) a *global* blank penalty
+    over-emits everywhere and inflates insertions / PER. Restricting the
+    penalty to the **utterance-initial region** — every frame up to the first
+    non-blank argmax emission plus ``onset_window`` frames — recovers leading
+    onsets at ~10x lower insertion cost than the global variant, because the
+    bulk of spurious insertions a global penalty creates land mid- and
+    end-utterance, not at the very start.
+
+    ``penalty=0.0`` (default) reproduces vanilla greedy argmax bit-for-bit
+    (the early-return path), so callers that don't opt in are unaffected.
+
+    Returns a 1-D array of per-frame argmax token ids (shape ``(T,)``),
+    suitable for :func:`ctc_greedy_decode` / :func:`ctc_greedy_decode_with_frames`.
+    """
+    import numpy as np
+
+    arr = np.asarray(logits)
+    if arr.ndim != 2:
+        raise ValueError(f"expected (T, V) logits, got shape {arr.shape}")
+    if penalty == 0.0:
+        return arr.argmax(axis=-1)
+
+    base_pred = arr.argmax(axis=-1)
+    # First frame whose argmax is a real (non-blank) emission. Everything up
+    # to here + onset_window is the leading-onset region we penalize.
+    first_emit = int(arr.shape[0])
+    for t in range(arr.shape[0]):
+        if int(base_pred[t]) != blank_id:
+            first_emit = t
+            break
+    hi = min(int(arr.shape[0]), first_emit + max(0, int(onset_window)))
+    if hi <= 0:
+        return base_pred
+    penalized = arr.copy()
+    penalized[:hi, blank_id] -= penalty
+    return penalized.argmax(axis=-1)
+
+
 def ids_to_phoneme_str(
     ids: Iterable[int],
     id2tok: dict[int, str],
