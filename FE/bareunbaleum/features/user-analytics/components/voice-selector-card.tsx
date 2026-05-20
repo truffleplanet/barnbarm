@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Volume2 } from "lucide-react";
 
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -17,12 +18,28 @@ export function VoiceSelectorCard() {
   const { voiceId, setVoiceId, voiceOptions } = useVoice();
   const tts = useTTS();
 
+  // 미리듣기 = "이 음색 선택 + 재생". setVoiceId 는 비동기 반영이라 같은
+  // tick 에서 tts.speak 를 호출하면 직전(이전) 음색으로 재생되는 stale-closure
+  // 버그가 있었다. voiceId 가 실제로 갱신된 뒤(effect) 재생한다.
+  const [pendingPreview, setPendingPreview] = useState(false);
+
   const handlePreview = (option: VoiceOption) => {
-    // Select voice first, then preview. The engine will reload on next speak
-    // if the voice changed (handled in useSupertonicTTS).
+    if (option.id === voiceId) {
+      // 이미 선택된 음색 — 전파 대기 없이 즉시 재생.
+      void tts.speak(PREVIEW_TEXT);
+      return;
+    }
     setVoiceId(option.id);
-    void tts.speak(PREVIEW_TEXT);
+    setPendingPreview(true);
   };
+
+  useEffect(() => {
+    if (!pendingPreview) return;
+    setPendingPreview(false);
+    // 이 시점의 tts.speak 는 갱신된 voiceId 를 클로저로 캡처한다.
+    void tts.speak(PREVIEW_TEXT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceId, pendingPreview]);
 
   return (
     <section
@@ -90,7 +107,7 @@ export function VoiceSelectorCard() {
                     e.preventDefault();
                     handlePreview(option);
                   }}
-                  disabled={tts.isLoading}
+                  disabled={tts.isLoading || tts.isSpeaking}
                   className={cn(
                     "mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
                     isSelected

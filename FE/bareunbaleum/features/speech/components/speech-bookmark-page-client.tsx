@@ -346,6 +346,7 @@ export default function SpeechBookmarkPageClient() {
                                                         type="button"
                                                         variant="ghost"
                                                         onClick={() => setDeleteTargetId(bookmark.id)}
+                                                        disabled={deletingId !== null}
                                                         className="h-9 rounded-2xl px-3 text-[var(--color-text-secondary)] hover:bg-[#fff0f0] hover:text-[var(--color-error)]"
                                                     >
                                                         <Trash2 className="h-4 w-4" />
