@@ -37,8 +37,6 @@ services:
       - kafka_data:/var/lib/kafka/data
 
   kafka-init:
-
-
     image: apache/kafka:4.2.0
     container_name: kafka-init
     depends_on:
@@ -135,6 +133,22 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+  kafdrop:
+    image: obsidiandynamics/kafdrop:latest
+    container_name: kafdrop
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      KAFKA_BROKERCONNECT: "kafka:29092"
+      JVM_OPTS: "-Xms128M -Xmx256M"
+    depends_on:
+      - kafka
+    deploy:
+      resources:
+        limits:
+          memory: 384M
 
 volumes:
   kafka_data:
