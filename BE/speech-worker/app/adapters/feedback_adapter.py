@@ -46,10 +46,10 @@ from bareun_scoring.diagnosis import DiagnosedError
 
 from app.adapters.labels import (
     AUDIO_OFF_SCRIPT_CONTENT,
-    FALSE_POSITIVE_EDIT_RATE_FLOOR,
-    FALSE_POSITIVE_LENGTH_RATIO_FLOOR,
+    FALSE_POSITIVE_PHONEME_MISMATCH_FLOOR,
     OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD,
     OFF_SCRIPT_LENGTH_RATIO_MIN,
+    OFF_SCRIPT_PHONEME_MISMATCH_THRESHOLD,
     READING_PERF_DEFAULT_CONTENT,
     resolve_type_label,
 )
@@ -194,6 +194,79 @@ def _coerce_alignment(alignment: object) -> list[AlignOp]:
     if not isinstance(alignment, (list, tuple)):
         return []
     return [op for op in alignment if isinstance(op, AlignOp)]
+
+
+def _word_phoneme_mismatch(
+    alignment: list[AlignOp],
+    pronunciation: str,
+    n_words: int,
+) -> list[bool]:
+    """Per-word boolean: does any *mismatch* alignment op touch the word?
+
+    Operates on the raw canonical↔realized phoneme alignment (jiwer
+    Levenshtein) rather than on the K-SAMPA→한글 reconstruction. A word is
+    flagged when a ``substitute`` or ``delete`` op anchors to one of its
+    canonical phonemes, or an ``insert`` op (no canonical anchor) carries into
+    it under the same carry-forward convention as the recognized-text
+    projection.
+
+    This is the phoneme-level signal behind ``isCorrect`` (Issue 2 fix). It
+    deliberately ignores the Hangul reconstruction because ``ksampa_to_hangul``
+    is lossy/ambiguous (e.g. nucleus ``ee``/``ye``/``we`` reconstruct to a
+    different but valid syllable: 계세요 → 걔새요), so a char-level Hangul
+    comparison flagged perfectly-pronounced words as wrong. Phonemes are the
+    unit the diagnosis actually aligned, so comparing them is both correct and
+    free of reconstruction noise.
+
+    ``equal`` ops (and an empty alignment) leave every word ``False``.
+    """
+    result = [False] * n_words
+    alignment = _coerce_alignment(alignment)
+    if n_words <= 0 or not alignment or not pronunciation:
+        return result
+    phon_to_word = _canonical_phoneme_to_word(pronunciation)
+    if not phon_to_word:
+        return result
+    n_phon = len(phon_to_word)
+    last_word: int | None = None
+    for op in alignment:
+        if op.canon_idx is not None and 0 <= op.canon_idx < n_phon:
+            w = phon_to_word[op.canon_idx]
+            last_word = w if last_word is None else max(last_word, w)
+            if op.op in ("substitute", "delete") and 0 <= w < n_words:
+                result[w] = True
+        elif op.op == "insert":
+            # Inserted phoneme has no canonical anchor; attribute to the word
+            # of the preceding anchor (carry-forward), else the first word.
+            wi = last_word if last_word is not None else 0
+            if 0 <= wi < n_words:
+                result[wi] = True
+    return result
+
+
+def _phoneme_mismatch_rate(alignment: list[AlignOp]) -> float:
+    """Fraction of alignment ops that are mismatches (substitute/delete/insert).
+
+    Normalised by the number of *aligned canonical positions* (equal +
+    substitute + delete) so a flurry of inserts can push the rate above 1.0
+    only when realised material vastly exceeds canonical — exactly the
+    "learner read something else entirely" signal the safety floor wants.
+
+    Returns ``0.0`` for an empty alignment (nothing to judge).
+    """
+    alignment = _coerce_alignment(alignment)
+    if not alignment:
+        return 0.0
+    mismatch = sum(
+        1 for op in alignment if op.op in ("substitute", "delete", "insert")
+    )
+    canon_positions = sum(
+        1 for op in alignment if op.op in ("equal", "substitute", "delete")
+    )
+    denom = canon_positions if canon_positions > 0 else len(alignment)
+    if denom <= 0:
+        return 0.0
+    return mismatch / denom
 
 
 def _recognized_per_word_from_alignment(
@@ -464,71 +537,59 @@ def _classify_skipped_notice(
 
 def _detect_false_positive_mismatch(
     *,
-    recognized_text: str,
-    input_text: str,
+    alignment: list[AlignOp] | None,
 ) -> ReadingPerformanceNotice | None:
-    """Return a notice when recognized_text diverges meaningfully from
-    input_text even though the diagnoser surfaced no errors.
+    """Return a notice when the *phoneme* alignment shows a large mismatch
+    even though the diagnoser surfaced no errors.
 
     Guards against the ASR (wav2vec2 + beam+LM) absorbing a large user
     mismatch into canonical and silently returning isCorrect=True for a
-    blatantly wrong reading.  Stricter than ``_classify_skipped_notice``
-    by design — uses the FALSE_POSITIVE_* floors so routine ASR noise
-    passes and only clearly suspicious utterances trigger.
+    blatantly wrong reading.  When every word in the non-skipped path is
+    marked correct yet the raw canonical↔realized phoneme alignment is mostly
+    mismatches, force a notice + isCorrect=False on word 0.
 
-    Two independent signals (either fires):
-      1. char_edit_rate > FALSE_POSITIVE_EDIT_RATE_FLOOR (default 0.40)
-      2. realized_len / canonical_len < FALSE_POSITIVE_LENGTH_RATIO_FLOOR (default 0.85)
+    Issue-2 fix (2026-05-20): the previous implementation diffed the
+    ``ksampa_to_hangul`` reconstruction against ``input_text`` char-by-char.
+    That char metric was fooled by reconstruction ambiguity (계세요→걔새요),
+    flagging perfect pronunciations. The floor now reads the phoneme alignment
+    — the same unit the diagnosis aligns — so reconstruction noise can never
+    trip it.
 
     Returns:
-      * ``audio_off_script`` when the mismatch already exceeds the
-        off-script thresholds — same wire type the FE uses for the
-        "녹음 내용이 원문과 크게 달라요" red card.
-      * ``reading_performance`` for the in-between range — milder amber
-        card that still surfaces a "다시 녹음하기" CTA.
-      * ``None`` when there's no meaningful mismatch (happy path).
+      * ``audio_off_script`` when the phoneme mismatch rate exceeds the
+        off-script threshold (default 0.70) — same wire type the FE uses for
+        the "녹음 내용이 원문과 크게 달라요" red card.
+      * ``reading_performance`` for the in-between range (floor..off-script) —
+        milder amber card that still surfaces a "다시 녹음하기" CTA.
+      * ``None`` when the mismatch is below the floor (happy path), or when
+        there is no alignment to judge.
 
     Disabled when ``BAREUN_FP_FLOOR_ENABLED=0`` to recover legacy behavior.
     """
     if os.environ.get("BAREUN_FP_FLOOR_ENABLED", "1") == "0":
         return None
-    if not recognized_text:
-        # No ASR reconstruction — let utterance_guard own this case.
-        return None
-
-    canonical_chars = "".join(input_text.split())
-    realized_chars = "".join(recognized_text.split())
-    n_canonical = len(canonical_chars)
-    if n_canonical == 0:
+    if not alignment:
+        # No phoneme alignment (e.g. skipped diagnosis) — utterance_guard /
+        # the skipped-reason path owns that case.
         return None
 
     try:
-        edit_floor = float(
+        mismatch_floor = float(
             os.environ.get(
-                "BAREUN_FP_EDIT_RATE_FLOOR", FALSE_POSITIVE_EDIT_RATE_FLOOR
-            )
-        )
-        length_floor = float(
-            os.environ.get(
-                "BAREUN_FP_LENGTH_RATIO_FLOOR", FALSE_POSITIVE_LENGTH_RATIO_FLOOR
+                "BAREUN_FP_PHONEME_MISMATCH_FLOOR",
+                FALSE_POSITIVE_PHONEME_MISMATCH_FLOOR,
             )
         )
     except ValueError:
-        # malformed env — fall back to defaults
-        edit_floor = FALSE_POSITIVE_EDIT_RATE_FLOOR
-        length_floor = FALSE_POSITIVE_LENGTH_RATIO_FLOOR
+        # malformed env — fall back to default
+        mismatch_floor = FALSE_POSITIVE_PHONEME_MISMATCH_FLOOR
 
-    edits = _levenshtein_chars(canonical_chars, realized_chars)
-    edit_rate = edits / n_canonical
-    len_ratio = len(realized_chars) / n_canonical
-    if edit_rate <= edit_floor and len_ratio >= length_floor:
+    rate = _phoneme_mismatch_rate(alignment)
+    if rate <= mismatch_floor:
         return None
 
     # Strong off-script signal → red card; otherwise milder amber card.
-    if (
-        edit_rate > OFF_SCRIPT_CHAR_EDIT_RATE_THRESHOLD
-        or len_ratio < OFF_SCRIPT_LENGTH_RATIO_MIN
-    ):
+    if rate > OFF_SCRIPT_PHONEME_MISMATCH_THRESHOLD:
         return ReadingPerformanceNotice(
             type="audio_off_script",
             message=AUDIO_OFF_SCRIPT_CONTENT,
@@ -725,6 +786,18 @@ def to_word_results(
 
     syllable_offsets = _word_syllable_offsets(input_text)
 
+    # Issue-2 fix: a word is correct only when it has no surfaced feedback AND
+    # the raw phoneme alignment shows no mismatch op in its span. This decides
+    # ``isCorrect`` at the phoneme level — the unit the diagnosis aligned —
+    # instead of comparing the lossy/ambiguous ``ksampa_to_hangul``
+    # reconstruction against the canonical Hangul (which flagged perfect
+    # pronunciations like 계세요→걔새요 as wrong). When no alignment is
+    # available (skipped/legacy callers) the list is all-False, so the
+    # decision degrades to the original feedback-only rule.
+    word_mismatch = _word_phoneme_mismatch(
+        alignment or [], g2p.pronunciation, len(word_tokens)
+    )
+
     results = []
     for i, (tok, std, user) in enumerate(
         zip(word_tokens, standard_per_word, recognized_per_word)
@@ -733,7 +806,8 @@ def to_word_results(
             WordFeedback(type=resolve_type_label(err.tags), content=msg.text)
             for err, msg in errors_per_word[i]
         ]
-        is_correct = len(feedback_items) == 0
+        has_phoneme_mismatch = word_mismatch[i] if i < len(word_mismatch) else False
+        is_correct = len(feedback_items) == 0 and not has_phoneme_mismatch
         word_offset = (
             syllable_offsets[i] if i < len(syllable_offsets) else 0
         )
@@ -754,15 +828,17 @@ def to_word_results(
             )
         )
 
-    # Safety floor — ASR/LM may absorb a large mismatch and leave errors=[],
-    # flipping every word to isCorrect=True. Re-check char-level mismatch
-    # and force notice + isCorrect=False on word 0 when the recognized text
-    # diverges from the canonical beyond the false-positive floor.
-    if results and all(w.isCorrect for w in results):
-        fp_notice = _detect_false_positive_mismatch(
-            recognized_text=recognized_text,
-            input_text=input_text,
-        )
+    # Safety floor — ASR/LM may absorb a large mismatch and leave the
+    # diagnoser with no surfaced feedback, so the learner gets words flipped
+    # to isCorrect=False (by the per-word phoneme check above) but with no
+    # explanation of *why*. When the utterance-level phoneme alignment is
+    # mostly mismatches AND no per-word feedback fired, attach the off-script /
+    # reading-performance notice + a "발음 재시도" message to word 0 so the FE
+    # red/amber card has content. Phoneme-based (Issue-2 fix) so the
+    # ksampa_to_hangul reconstruction ambiguity can never trip it.
+    no_feedback_surfaced = all(not w.feedback for w in results)
+    if results and no_feedback_surfaced:
+        fp_notice = _detect_false_positive_mismatch(alignment=alignment)
         if fp_notice is not None:
             logger.info(
                 "false-positive floor fired: type=%s n_words=%d",
