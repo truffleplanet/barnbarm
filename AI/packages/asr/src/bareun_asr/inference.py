@@ -49,6 +49,7 @@ from bareun_asr.decoding import (
     SPECIAL_TOKENS,
     ctc_greedy_decode_with_frames,
     emission_posteriors,
+    greedy_argmax_with_onset_blank_penalty,
 )
 from bareun_asr.lm import PhonemeNgramLM
 
@@ -87,6 +88,18 @@ class TranscribeOptions:
     top_k: int = 6
     lm_alpha: float = 0.3
     lm_beta: float = 0.0
+    # Leading-onset blank penalty (greedy decoder only). Subtracts this value
+    # from the CTC blank logit over the utterance-initial region so a short,
+    # low-VOT onset stop (ㄱ/ㅋ/ㄲ etc.) that lost the argmax to blank can be
+    # recovered — fixes the "가카"→"아카" leading-onset deletion. 0.0 (default)
+    # = vanilla greedy, unchanged. ~1.0 recovers ~35% of leading-onset
+    # deletions at ~+0.01pp PER (see scripts/sweep_blank_penalty.py). Ignored
+    # when decoder="beam+lm" (the LM already handles this regime).
+    onset_blank_penalty: float = 0.0
+    # Number of frames after the first non-blank emission that the onset
+    # penalty still applies to. Bounds the penalized region to the leading
+    # onset; mid-utterance frames are untouched.
+    onset_blank_window: int = 8
     # Where to dump the (T, V) logits as a numpy file. None → skip; the
     # ASRResult.logits_path will be empty. Scoring downstream needs them
     # so callers in that path should set this.
@@ -385,8 +398,16 @@ class PhonemeRecognizer:
                 },
             )
         else:
-            # Default: greedy CTC argmax (original behaviour, unchanged).
-            pred_ids = logits_np.argmax(axis=-1)
+            # Default: greedy CTC argmax. ``onset_blank_penalty=0.0`` (the
+            # default) reproduces the original argmax bit-for-bit; a positive
+            # value applies a leading-onset blank penalty to recover dropped
+            # onset stops (가카→아카 fix). See decoding.py for the rationale.
+            pred_ids = greedy_argmax_with_onset_blank_penalty(
+                logits_np,
+                self.blank_id,
+                penalty=opts.onset_blank_penalty,
+                onset_window=opts.onset_blank_window,
+            )
             ((token_ids, frames),) = ctc_greedy_decode_with_frames(
                 [pred_ids], blank_id=self.blank_id
             )

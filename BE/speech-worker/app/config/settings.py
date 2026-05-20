@@ -75,6 +75,22 @@ class Settings(BaseSettings):
     decoder_mode: Literal["greedy", "auto"] = Field(
         default="auto", alias="DECODER_MODE"
     )
+    # Leading-onset blank penalty for the greedy decoder (LM-free onset-deletion
+    # fix). Subtracts this value from the CTC blank logit over the utterance-
+    # initial region so a short low-VOT onset stop (ㄱ/ㅋ/ㄲ etc.) that lost the
+    # argmax to blank is recovered — the "가카"→"아카" leading-ㄱ deletion. Only
+    # applies when the greedy decoder runs (decoder_mode="greedy", or "auto"
+    # with no LM loaded); ignored under beam+lm. Default 0.0 = vanilla greedy,
+    # bit-for-bit unchanged. Recommended ~1.0 (recovers ~35% of leading-onset
+    # deletions at ~+0.01pp PER on val; see AI/docs/asr-onset-deletion-2026-05-20.md
+    # and AI/packages/asr/scripts/sweep_blank_penalty.py).
+    # Env: ONSET_BLANK_PENALTY=1.0
+    onset_blank_penalty: float = Field(
+        default=0.0, alias="ONSET_BLANK_PENALTY"
+    )
+    # Frames after the first non-blank emission that the onset penalty still
+    # covers. Bounds the penalized window to the leading onset. Env: ONSET_BLANK_WINDOW.
+    onset_blank_window: int = Field(default=8, alias="ONSET_BLANK_WINDOW")
 
     # ---- Pipeline defaults ----
     # Feedback surface policy. Controls which diagnosed phoneme errors become
