@@ -52,6 +52,14 @@ CODA_OBSTRUENTS: Final[frozenset[str]] = frozenset({"k0", "t0", "p0"})
 # speakers whose L1 lacks the unrounded mid-back vowel contrast.
 BACK_VOWELS_MERGED: Final[frozenset[str]] = frozenset({"vv", "xx", "oo", "aa"})
 
+# Epenthetic vowels Japanese learners insert to repair Korean closed syllables
+# into open ones. ``xx``(ㅡ) after most codas, ``uu``(ㅜ) for the う reflex,
+# ``oo``(ㅗ) after ㄷ/ㅌ-class codas, and ``ii``(ㅣ) after sibilant codas
+# (シ/チ → 이 epenthesis, e.g. 맛 → 마시). Used both for the pure INSERTION
+# shape (coda retained + extra vowel) and for the C→V SUBSTITUTION shape that
+# jiwer collapses a dropped-coda+epenthesis pair into (ja-epenthesis-uu 후속).
+JA_EPENTHETIC_VOWELS: Final[frozenset[str]] = frozenset({"xx", "oo", "uu", "ii"})
+
 
 # ---------- Pattern definition ----------
 
@@ -213,11 +221,57 @@ PATTERNS: Final[tuple[L1Pattern, ...]] = (
     # 우리는 op 단독으로 직전 coda를 보지 않으므로 단순화: INSERTION + 모음.
     # uu(ㅜ): 일본어 어말 첨가 모음 'う'의 대표 실현형. xx/oo와 함께 가장 빈번해
     # 추가 (예: "반갑습니다" → "반갑스무니다", "컵" → "커푸").
+    # ii(ㅣ): シ/チ 계열 첨가 모음 (맛 → 마시). ja-epenthesis-uu 후속에서 추가.
     L1Pattern(
         signature=L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE,
         l1=L1.JA,
         form=ErrorForm.INSERTION,
-        realized_in=frozenset({"xx", "oo", "uu"}),
+        realized_in=JA_EPENTHETIC_VOWELS,
+        specificity=5,
+    ),
+    # 종성 비음 + epenthesis 가 SUBSTITUTION 으로 접힌 형태 (안녕 → 안녀으: 종성
+    # ㅇ(ng)이 모음 ㅡ(xx)로 정렬됨). jiwer 최소편집거리가 [..,ng] → [..,xx] 를
+    # 종성→모음 치환 한 칸으로 만들기 때문에 위 INSERTION 패턴이 못 잡는다.
+    # 비음 받침의 탈락+모음첨가는 폐쇄음과 음운 현상이 달라(JA_CODA_OBSTRUENT_LOSS
+    # 가 아니라) 모음 첨가 시그니처로 본다 — 받침을 못 닫고 모음으로 열어버린
+    # 동일한 모라 복구 동작이라 메시지("받침에서 멈춰라")가 그대로 들어맞는다.
+    # JA_CODA_NASAL_TO_N/TO_M/FRONTING(realized∈비음)과는 realized 집합이
+    # 분리(비음 vs 모음)되어 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE,
+        l1=L1.JA,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=NASALS,
+        realized_in=JA_EPENTHETIC_VOWELS,
+        position_in=frozenset({"coda"}),
+        specificity=5,
+    ),
+
+    # Coda obstruent loss: 종성 [k0/t0/p0]이 탈락하거나 모음으로 대체됨.
+    # ZH_CODA_OBSTRUENT_LOSS의 JA 평행 시그니처 (ja-epenthesis-uu 후속). 일본어
+    # 학습자는 받침 폐쇄음을 산출하지 못해 (1) 완전히 탈락시키거나(OMISSION),
+    # (2) 첨가 모음으로 열어버려 jiwer가 종성→모음 SUBSTITUTION 으로 접는다
+    # (밥 → 바브: p0→xx). 두 형태 모두 커버.
+    # specificity=5: JA_VOWEL_EPENTHESIS(INSERTION, 5)와 동급이지만 canon/form이
+    # 달라 동시 매칭 없음. onset 평음 시그니처(JA_HEAVY_ASPIRATION 등)는 realized가
+    # 자음이라(모음 아님) 충돌 없음.
+    L1Pattern(
+        signature=L1Signature.JA_CODA_OBSTRUENT_LOSS,
+        l1=L1.JA,
+        form=ErrorForm.OMISSION,
+        canon_in=CODA_OBSTRUENTS,
+        position_in=frozenset({"coda"}),
+        realized_is_none=True,
+        specificity=5,
+    ),
+    L1Pattern(
+        # 종성 폐쇄음이 첨가 모음으로 대체된 형태 (밥 → 바브: p0→xx).
+        signature=L1Signature.JA_CODA_OBSTRUENT_LOSS,
+        l1=L1.JA,
+        form=ErrorForm.SUBSTITUTION,
+        canon_in=CODA_OBSTRUENTS,
+        position_in=frozenset({"coda"}),
+        realized_in=JA_EPENTHETIC_VOWELS,
         specificity=5,
     ),
 

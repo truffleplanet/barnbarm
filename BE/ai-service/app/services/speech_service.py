@@ -58,9 +58,14 @@ def _classify_llm_parse_failure(raw: str, items: list[dict[str, Any]]) -> str:
     """
     if not raw or not raw.strip():
         return "empty"
-    stripped = raw.strip()
-    if stripped.startswith("```"):
-        stripped = stripped.split("```", 2)[-1].lstrip("json").strip()
+    # Reuse the SAME fence-stripper as ``_parse_llm_json`` so the classifier can
+    # never diverge from the parser. The old inline ``split("```", 2)[-1]`` took
+    # the text AFTER the closing fence — which is empty for a complete
+    # ```json … ``` block — so a perfectly valid fenced response was misreported
+    # as "empty" and its already-parsed ``items`` were discarded by the caller's
+    # ``parse_status == "ok"`` gate. gemini-2.5-flash fences its JSON often, so
+    # this silently zeroed out LLM feedback (sources.llm=0) on most utterances.
+    stripped = _strip_code_fence(raw)
     if not stripped:
         return "empty"
     if "{" not in stripped and "[" not in stripped:
@@ -166,16 +171,28 @@ _KSAMPA_TO_JAMO_DISPLAY: dict[str, str] = {
 # 한글은 Python ``\w`` 에 포함돼 영문↔한글 사이엔 ``\b`` 가 서지 않는다(예:
 # "받침 nn을"). 그래서 단어경계 대신 "앞뒤가 ASCII 영숫자가 아님"으로 토큰을
 # 격리해 한글에 바로 붙은 코드도 잡는다. 긴 토큰 우선 정렬은 불필요(모두 2자).
+#
+# ``(?:…)+`` 로 *연쇄* 토큰을 한 번에 잡는다: LLM이 음소를 하나씩 띄우지 않고
+# 발음열을 통째로 뱉으면(예: "aannyvng", "k0t0") 단독 토큰 정규식은 내부 토큰이
+# 양옆 ASCII에 막혀 매칭에 실패해 통째로 새던 갭을 막는다. 모든 토큰이 정확히
+# 2자라 매칭된 런은 항상 짝수 길이 → 2자씩 끊으면 각 조각이 유효 토큰.
 _KSAMPA_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9])(" + "|".join(_KSAMPA_TO_JAMO_DISPLAY) + r")(?![A-Za-z0-9])"
+    r"(?<![A-Za-z0-9])((?:" + "|".join(_KSAMPA_TO_JAMO_DISPLAY) + r")+)(?![A-Za-z0-9])"
 )
 
 
 def _sanitize_ksampa(text: str) -> str:
-    """LLM이 노출한 단독 K-SAMPA 토큰을 한글 자모로 치환(출력 후처리 안전망)."""
+    """LLM이 노출한 K-SAMPA 토큰(단독·연쇄 모두)을 한글 자모로 치환(출력 후처리 안전망)."""
     if not text:
         return text
-    return _KSAMPA_TOKEN_RE.sub(lambda m: _KSAMPA_TO_JAMO_DISPLAY[m.group(1)], text)
+
+    def _replace_run(m: re.Match[str]) -> str:
+        run = m.group(1)
+        return "".join(
+            _KSAMPA_TO_JAMO_DISPLAY[run[i : i + 2]] for i in range(0, len(run), 2)
+        )
+
+    return _KSAMPA_TOKEN_RE.sub(_replace_run, text)
 
 
 def _to_jamo_token(tok: str | None) -> str | None:

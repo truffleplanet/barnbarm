@@ -305,6 +305,12 @@ L1_MESSAGES: Final[dict[L1Signature, str]] = {
     L1Signature.JA_CODA_NASAL_TO_M:
         "{syllable}의 종성 [{canonical}]이 [ㅁ]처럼 입술을 다물어 발음됐어요. "
         "입술은 다물지 말고 — ㄴ은 혀끝을 윗니 뒤에, ㅇ은 혀뿌리를 입천장 뒤쪽에 댄 채로 코로 소리를 내 보세요.",
+    # ja-epenthesis-uu 후속: JA 종성 폐쇄음 탈락/모음 대체. 받침을 못 닫고
+    # 모음으로 열어버리는 개음절 복구가 핵심 — ZH_CODA_OBSTRUENT_LOSS와 동일 톤.
+    L1Signature.JA_CODA_OBSTRUENT_LOSS:
+        "{syllable}의 받침 [{canonical}]이 잘 들리지 않거나 뒤에 모음이 따라 나왔어요. "
+        "받침은 소리를 내는 게 아니라 입 모양을 만들고 멈추는 거예요 — "
+        "ㄱ받침은 혓뿌리를 입천장 안쪽에, ㄷ받침은 혀끝을 윗니 뒤에, ㅂ받침은 두 입술을 붙여 그대로 멈춰 보세요.",
 }
 
 
@@ -595,6 +601,9 @@ DRILL_BANK: Final[dict[L1Signature | PhonologicalProcess, list[str]]] = {
     L1Signature.ZH_VOWEL_EU_OMISSION: ["그림·기림", "음식·임식", "으른·이른", "스스로·시시로"],
     L1Signature.ZH_VOWEL_FRONT_MERGER: ["구두·기두", "수업·시업", "우리·이리"],
     L1Signature.JA_CODA_NASAL_TO_M: ["산·삼", "한·함", "강·감", "전·점"],
+    # ja-epenthesis-uu 후속: JA 종성 폐쇄음 탈락/첨가 (밥→바브 처럼 받침을 못
+    # 닫고 모음으로 여는 형태). 받침에서 입을 닫고 멈추는 연습용 단어.
+    L1Signature.JA_CODA_OBSTRUENT_LOSS: ["밥·바브", "책·채그", "컵·커브", "한국·한구"],
     # Phonological processes (when no L1 signature fired).
     PhonologicalProcess.NASALIZATION: ["국물", "받는다", "악마", "십만"],
     PhonologicalProcess.LATERALIZATION: ["신라", "칼날", "권력"],

@@ -78,6 +78,8 @@ L1_SIGNATURE_LABELS: dict[L1Signature, str] = {
     L1Signature.ZH_VOWEL_EU_OMISSION: "ㅡ 탈락",
     L1Signature.ZH_VOWEL_FRONT_MERGER: "ㅡ·ㅜ·ㅣ 구분",
     L1Signature.JA_CODA_NASAL_TO_M: "종성 비음",
+    # ja-epenthesis-uu 후속 — JA 종성 폐쇄음 탈락/모음 첨가
+    L1Signature.JA_CODA_OBSTRUENT_LOSS: "종성 폐쇄음",
 }
 
 

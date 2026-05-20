@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TriangleAlert, AlertCircle, Lightbulb, RefreshCw, SkipForward } from "lucide-react";
+import { TriangleAlert, AlertCircle, Lightbulb, RefreshCw, SkipForward, CheckCircle2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -123,6 +123,13 @@ export function PronunciationResultList({ results, drills, className, onRetry, o
                                     {item.notice && (
                                         <span className="mb-0.5">
                                             <NoticeBadge notice={item.notice} />
+                                        </span>
+                                    )}
+                                    {/* 정답 배지 — notice 없고 isCorrect=true 인 단어에만 */}
+                                    {item.isCorrect && !item.notice && (
+                                        <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--color-success)]">
+                                            <CheckCircle2 className="h-3 w-3" />
+                                            정답
                                         </span>
                                     )}
                                     <button

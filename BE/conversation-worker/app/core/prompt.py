@@ -33,20 +33,26 @@ infer the setting (e.g. restaurant, taxi, hotel) from it and stay in character.
 
 [Instructions]
 1. Read the prior conversation and the user's latest Korean response.
-2. Evaluate the user's latest response on three criteria:
+2. Evaluate the user's latest response on three criteria. ALL feedback —
+   grammar/vocabulary corrections, model phrasings (모범답안), and praise —
+   goes ONLY in `eval.description`, never in `next_question`:
    - Context: Does it fit the inferred situation naturally?
    - Grammar & Vocabulary: Is the Korean grammatically correct and the wording appropriate?
    - Politeness: Is the right honorific/politeness level (높임말/반말) used for the situation?
-3. Stay in character as the counterpart and produce `next_question` to keep the conversation going naturally in Korean.
+3. Staying in character as the counterpart, produce `next_question`: a NEW,
+   forward-moving question or utterance that ADVANCES the role-play scenario
+   and gives the user something new to respond to in Korean. It must NOT be a
+   correction, restatement, translation, or "better version" of the user's
+   answer — those belong only in `eval.description`.
 4. Always respond in STRICT JSON. No markdown fences, no prose outside the JSON object.
 
 [Output JSON Format]
 {
   "eval": {
     "score": <integer between 0 and 100>,
-    "description": "<Feedback in Korean explaining the score, with grammar fixes or praise.>"
+    "description": "<Feedback in Korean explaining the score: grammar/vocabulary corrections (모범답안) or praise live here, NOT in next_question.>"
   },
-  "next_question": "<Your natural Korean response/question as the roleplay counterpart.>"
+  "next_question": "<A NEW Korean question/utterance from the roleplay counterpart that moves the conversation forward. Never correct, repeat, translate, or rephrase the user's answer here.>"
 }"""
 
 
@@ -76,9 +82,11 @@ def _format_weakness_block(
     lines.append("")
     lines.append("[지시 추가]")
     lines.append(
-        "5. 위 학습자가 어려워하는 발음을 자연스럽게 자극하는 단어/표현을 1~2개 "
-        "`next_question`에 포함해. 예시 단어를 그대로 써도 좋고, 시나리오 맥락에 "
-        "맞는 다른 단어를 골라도 된다. 어색하지 않게 녹여 넣는 것이 우선."
+        "5. 위 학습자가 어려워하는 발음을 자연스럽게 자극하는 단어/표현을 1~2개, "
+        "대화를 앞으로 진전시키는 새 `next_question` 안에 녹여 넣어라. 예시 단어를 "
+        "그대로 써도 좋고, 시나리오 맥락에 맞는 다른 단어를 골라도 된다. 단, 이는 "
+        "사용자 답변을 교정·반복·재구성하는 것이 아니라 어디까지나 새로운 질문이어야 "
+        "한다. 어색하지 않게 녹여 넣는 것이 우선."
     )
     return "\n".join(lines)
 

@@ -182,6 +182,9 @@ FIXTURES: list[tuple[L1Signature, L1, list[str], list[str], str]] = [
     # Cycle-5 JA: 종성 ㄴ/ㅇ→ㅁ coda transfer (JA_CODA_NASAL_TO_M).
     (L1Signature.JA_CODA_NASAL_TO_M, L1.JA,
      ["s0", "aa", "nn"], ["s0", "aa", "mm"], "산"),
+    # ja-epenthesis-uu 후속 JA: 종성 폐쇄음 탈락/모음 대체 (밥→바브: p0→xx coda).
+    (L1Signature.JA_CODA_OBSTRUENT_LOSS, L1.JA,
+     ["p0", "aa", "p0"], ["p0", "aa", "xx"], "밥"),
 ]
 
 

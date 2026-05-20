@@ -9,6 +9,7 @@ from app.common.exceptions import AppException
 from app.common.logging import bind_session_id, clear_session_id, get_logger
 from app.common.responses import ApiResponse, SuccessResponse
 from app.config.settings import settings
+from app.kafka.consumer import CURRENT_SCHEMA_VERSION
 from app.kafka.producer import publish
 from app.models.conversation import ConversationAnalyzeResult, NextQuestionRequest, NextQuestionResult
 from app.services.conversation_service import (
@@ -155,6 +156,9 @@ async def analyze_conversation(
         )
         speech_payload: dict = {
             "jobId": job_id,
+            # Align with speech_router: explicit schemaVersion so the consumer
+            # can classify phoneme-level response fields without auto-promotion.
+            "schemaVersion": CURRENT_SCHEMA_VERSION,
             "inputText": user_text,
             "audio": base64.b64encode(processed_audio).decode("utf-8"),
         }
