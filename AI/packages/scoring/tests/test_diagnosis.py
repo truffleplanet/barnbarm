@@ -16,7 +16,7 @@ from bareun_common.taxonomy import (
     UtteranceType,
     VowelSubdomain,
 )
-from bareun_scoring.diagnosis import diagnose_utterance
+from bareun_scoring.diagnosis import _is_nonapplication_op, diagnose_utterance
 
 
 def _ts(seq: list[str]) -> list[PhonemeTimestamp]:
@@ -145,6 +145,122 @@ def test_rule_nonapplication_nasalization_overrides_segmental_tag():
     assert e.tags.error_form == ErrorForm.SUBSTITUTION
     assert e.tags.error_domain == ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION
     assert e.tags.phonological_process == PhonologicalProcess.NASALIZATION
+
+
+def test_count_changing_rule_substitution_is_segmental_not_nonapplication():
+    """좋아하는 → 뭐아하는: ㅎ탈락(삭제형)을 치환 오류에 오태깅하면 안 된다.
+
+    g2p("좋아하는") 표면형은 [조아하는], canonical K-SAMPA =
+    [c0 oo aa hh aa nn xx nn] (좋의 받침 ㅎ은 *이미* 탈락; 남은 hh는 3음절 '하'의
+    초성 ㅎ). RuleTrace 는 H_DELETION 이 0번 글자(좋)에 적용됐다고 알려주고,
+    그 char_span 은 살아남은 c0(0)·oo(1) 위에 투영된다.
+
+    학습자가 [뭐아하는] = [mm wv aa hh aa nn xx nn] 을 산출하면 c0→mm, oo→wv
+    두 개의 진짜 치환 오류가 잡힌다. 삭제형 규칙(ㅎ탈락)의 미적용은 *삭제된
+    음소를 학습자가 유지*하는 것(realized 쪽 INSERTION)으로만 나타날 수 있으므로,
+    살아남은 이웃 음소의 치환은 ㅎ탈락과 무관한 평범한 분절음 치환이어야 한다.
+    """
+    canon = ["c0", "oo", "aa", "hh", "aa", "nn", "xx", "nn"]  # 조아하는
+    real = ["mm", "wv", "aa", "hh", "aa", "nn", "xx", "nn"]  # 뭐아하는
+    rule_traces = [
+        RuleTrace(
+            rule_id=PhonologicalProcess.H_DELETION.value,
+            name="ㅎ 탈락",
+            before="좋아하는",
+            after="조아하는",
+            char_span=(0, 1),  # 좋 → 조 (받침 ㅎ 탈락)
+        )
+    ]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="조아하는",
+        rule_traces=rule_traces,
+    )
+    subs = [e for e in diag.errors if e.tags.error_form == ErrorForm.SUBSTITUTION]
+    assert len(subs) == 2
+    by_canon = {e.op.canon: e for e in subs}
+    assert set(by_canon) == {"c0", "oo"}
+
+    # Neither error may be tagged as ㅎ탈락 non-application.
+    for e in subs:
+        assert e.tags.error_domain != ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION
+        assert e.tags.phonological_process != PhonologicalProcess.H_DELETION
+        assert e.tags.phonological_process is None
+
+    # c0→mm is a consonant substitution; oo→wv is a vowel substitution.
+    assert by_canon["c0"].tags.error_domain == ErrorDomain.SEGMENTAL_CONSONANT
+    assert by_canon["oo"].tags.error_domain == ErrorDomain.SEGMENTAL_VOWEL
+
+
+def test_count_changing_cluster_simplification_substitution_is_segmental():
+    """자음군 단순화(삭제형)도 살아남은 음소 치환을 NONAPPLICATION 으로 보지 않는다.
+
+    값[갑] — 겹받침 ㅂㅅ 중 ㅅ 탈락 후 canonical = [k0 aa pp].
+    학습자가 초성을 [t0]로 잘못 내면(닶 비슷) t0 치환은 자음군 단순화와 무관한
+    분절음 치환이어야 한다.
+    """
+    canon = ["k0", "aa", "pp"]  # 갑
+    real = ["t0", "aa", "pp"]  # 닶-류 초성 치환
+    rule_traces = [
+        RuleTrace(
+            rule_id=PhonologicalProcess.CLUSTER_SIMPLIFICATION.value,
+            name="자음군 단순화",
+            before="값",
+            after="갑",
+            char_span=(0, 1),
+        )
+    ]
+    diag = diagnose_utterance(
+        canonical_phonemes=canon,
+        realized_phonemes=real,
+        realized_timestamps=_ts(real),
+        canonical_pronunciation="갑",
+        rule_traces=rule_traces,
+    )
+    subs = [e for e in diag.errors if e.tags.error_form == ErrorForm.SUBSTITUTION]
+    assert len(subs) == 1
+    assert subs[0].tags.error_domain == ErrorDomain.SEGMENTAL_CONSONANT
+    assert subs[0].tags.phonological_process is None
+
+
+def test_is_nonapplication_op_classifies_process_classes():
+    """count-changing vs count-preserving 규칙 분류 단위 검증.
+
+    - count-preserving (비음화/유음화/구개음화/경음화/연음/평파열음화):
+      어떤 op (치환/누락) 든 미적용으로 인정.
+    - count-changing 삭제형 (ㅎ탈락/자음군 단순화/격음화): INSERTION 만 미적용.
+    - count-changing 첨가형 (ㄴ첨가): OMISSION(delete) 만 미적용.
+    """
+    proc_enum = PhonologicalProcess
+    # count-preserving — all op kinds remain eligible
+    for proc in (
+        proc_enum.NASALIZATION,
+        proc_enum.LATERALIZATION,
+        proc_enum.PALATALIZATION,
+        proc_enum.CODA_NEUTRALIZATION,
+        proc_enum.RESYLLABIFICATION,
+        proc_enum.TENSIFICATION_OBSTRUENT,
+    ):
+        assert _is_nonapplication_op(proc, "substitute") is True
+        assert _is_nonapplication_op(proc, "delete") is True
+        assert _is_nonapplication_op(proc, "insert") is True
+
+    # count-changing, deletion-type — only the kept phoneme (insert) qualifies
+    for proc in (
+        proc_enum.H_DELETION,
+        proc_enum.CLUSTER_SIMPLIFICATION,
+        proc_enum.ASPIRATION,
+    ):
+        assert _is_nonapplication_op(proc, "substitute") is False
+        assert _is_nonapplication_op(proc, "delete") is False
+        assert _is_nonapplication_op(proc, "insert") is True
+
+    # count-changing, insertion-type — only the dropped phoneme (delete) qualifies
+    assert _is_nonapplication_op(proc_enum.N_INSERTION, "substitute") is False
+    assert _is_nonapplication_op(proc_enum.N_INSERTION, "insert") is False
+    assert _is_nonapplication_op(proc_enum.N_INSERTION, "delete") is True
 
 
 def test_syllable_index_attached_to_each_error():
