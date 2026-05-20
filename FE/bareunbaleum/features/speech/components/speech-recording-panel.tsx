@@ -223,21 +223,25 @@ export function SpeechRecordingPanel({
 
             {recordingState === "review" ? (
                 <div className="mt-8 flex flex-col items-center gap-3 w-full max-w-sm">
-                    <p className="text-sm text-[var(--color-text-secondary)]">녹음이 괜찮다면 발음 분석을 시작해보세요.</p>
+                    {!isEvaluating && (
+                        <p className="text-sm text-[var(--color-text-secondary)]">녹음이 괜찮다면 발음 분석을 시작해보세요.</p>
+                    )}
                     {/* 발음 분석 파이프라인 진행 상황 시각화 */}
                     <AnalysisProgress
                         isActive={isEvaluating}
                         statusText={evaluationStatusText || undefined}
                         className="w-full"
                     />
-                    <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                        <Button onClick={onConfirmRecording} disabled={isEvaluating} className="bg-[var(--color-success)] text-white hover:bg-[color-mix(in_srgb,var(--color-success)_92%,black)]">
-                            {isEvaluating ? "분석 중..." : "확인"}
-                        </Button>
-                        <Button variant="outline" onClick={onRetryRecording} disabled={isEvaluating} className="border-[var(--color-border)] bg-[#fffdf5]">
-                            다시 녹음하기
-                        </Button>
-                    </div>
+                    {!isEvaluating && (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+                            <Button onClick={onConfirmRecording} className="bg-[var(--color-success)] text-white hover:bg-[color-mix(in_srgb,var(--color-success)_92%,black)]">
+                                확인
+                            </Button>
+                            <Button variant="outline" onClick={onRetryRecording} className="border-[var(--color-border)] bg-[#fffdf5]">
+                                다시 녹음하기
+                            </Button>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <p className="mt-8 text-sm text-[var(--color-text-secondary)]">
