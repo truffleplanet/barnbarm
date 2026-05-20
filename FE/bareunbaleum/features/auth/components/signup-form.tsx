@@ -43,21 +43,11 @@ const signupSchema = z
 
 type SignUpFormValues = z.infer<typeof signupSchema>;
 
-async function requestSignUp(values: SignUpFormValues) {
-    await signUp({
-        email: values.email,
-        nickname: values.name,
-        password: values.password,
-        nationalCode: values.nationality,
-    });
-
-    return true;
-}
-
 export function SignUpForm() {
     const router = useRouter();
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [signupError, setSignupError] = useState<string | null>(null);
 
     const form = useForm<SignUpFormValues>({
         resolver: zodResolver(signupSchema),
@@ -73,9 +63,18 @@ export function SignUpForm() {
     });
 
     const onSubmit = async (values: SignUpFormValues) => {
-        const success = await requestSignUp(values);
-        if (success) {
+        setSignupError(null);
+        try {
+            await signUp({
+                email: values.email,
+                nickname: values.name,
+                password: values.password,
+                nationalCode: values.nationality,
+            });
             router.push("/?login=1");
+        } catch (error) {
+            const message = (error as { message?: string })?.message;
+            setSignupError(message && message.length > 0 ? message : "회원가입에 실패했어요. 입력 정보를 다시 확인해 주세요.");
         }
     };
 
@@ -242,6 +241,12 @@ export function SignUpForm() {
                             </FormItem>
                         )}
                     />
+
+                    {signupError ? (
+                        <p role="alert" aria-live="polite" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                            {signupError}
+                        </p>
+                    ) : null}
 
                     <Button type="submit" className="mt-4 h-11 w-full text-base" disabled={isSubmitting}>
                         {isSubmitting ? "가입 진행 중..." : "회원가입"}

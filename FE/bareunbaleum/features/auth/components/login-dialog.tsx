@@ -9,7 +9,6 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -21,7 +20,6 @@ import { showSuccessToast } from "@/lib/toast";
 const loginSchema = z.object({
     email: z.string().email("올바른 이메일을 입력해주세요."),
     password: z.string().min(1, "비밀번호를 입력해주세요."),
-    rememberMe: z.boolean().default(false),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -41,7 +39,6 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
         defaultValues: {
             email: "",
             password: "",
-            rememberMe: false,
         },
     });
 
@@ -59,7 +56,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
             showSuccessToast("로그인되었습니다.");
 
             onOpenChange(false);
-            router.push("/");
+            router.refresh();
         } catch {
             setLoginError("이메일 또는 비밀번호를 확인해주세요.");
         }
