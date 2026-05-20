@@ -11,84 +11,61 @@ import {
 } from "react";
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Voice catalogue.  Two backends:
-//   - "supertonic" — bundled ONNX engine running in the browser. Id matches a
-//                    voice_styles/{id}.json file shipped by pnpm tts:download.
-//   - "gemini"     — server-side Gemini API native TTS. Id is one of the
-//                    prebuilt voice ids (must be in tts_service.ALLOWED_VOICE_IDS
-//                    in BE/ai-service).
-// Add new entries here when additional voice_styles/*.json are shipped (supertonic)
-// or when a new Gemini voice is whitelisted on the backend.
+// Voice catalogue. All voices are served by the server-side Gemini API native
+// TTS. `id` is the prebuilt Gemini voice name and MUST stay whitelisted in
+// tts_service.ALLOWED_VOICE_IDS (BE/ai-service) — it is the wire value, never
+// shown to users. `label`/`description` are the user-facing brand names.
+// Add a new entry here when a new Gemini voice is whitelisted on the backend.
 // ──────────────────────────────────────────────────────────────────────────────
 
-export type VoiceBackend = "supertonic" | "gemini";
+export type VoiceBackend = "gemini";
 
 export interface VoiceOption {
-  /** Id sent to the active backend. Supertonic: voice_styles/{id}.json stem.
-   *  Gemini: prebuilt voice name (e.g. "Kore", "Puck"). */
+  /** Gemini prebuilt voice id sent to the backend (e.g. "Puck", "Kore").
+   *  Must be whitelisted in tts_service.ALLOWED_VOICE_IDS. Never shown in UI. */
   id: string;
-  /** Display label shown in selector UI */
+  /** User-facing brand name shown in the selector UI. */
   label: string;
-  /** Short description shown as subtitle */
+  /** Short description shown as subtitle. */
   description: string;
-  /** Gender tag for accessible label */
+  /** Gender tag for accessible label. */
   gender: "female" | "male";
-  /** Which engine to dispatch the speak() call to. */
+  /** Which engine to dispatch the speak() call to (Gemini only). */
   backend: VoiceBackend;
 }
 
 export const VOICE_OPTIONS: readonly VoiceOption[] = [
-  // Gemini API voices — server-side synthesis, no client download required.
-  // Default ships with these because Supertonic's bundled voices (F2/M1)
-  // produced low-quality output and the QA team requested a swap.
-  {
-    id: "Kore",
-    label: "여성 (Kore)",
-    description: "또렷하고 자연스러운 여성 음성 (Gemini)",
-    gender: "female",
-    backend: "gemini",
-  },
   {
     id: "Puck",
-    label: "남성 (Puck)",
-    description: "차분하고 또렷한 남성 음성 (Gemini)",
+    label: "바름",
+    description: "차분하고 또렷한 남성 목소리",
     gender: "male",
     backend: "gemini",
   },
   {
+    id: "Kore",
+    label: "소리",
+    description: "또렷하고 자연스러운 여성 목소리",
+    gender: "female",
+    backend: "gemini",
+  },
+  {
     id: "Aoede",
-    label: "여성 (Aoede)",
-    description: "밝고 부드러운 여성 음성 (Gemini)",
+    label: "다정",
+    description: "밝고 부드러운 여성 목소리",
     gender: "female",
     backend: "gemini",
   },
   {
     id: "Charon",
-    label: "남성 (Charon)",
-    description: "깊고 안정된 남성 음성 (Gemini)",
+    label: "한결",
+    description: "깊고 안정된 남성 목소리",
     gender: "male",
     backend: "gemini",
   },
-  // Supertonic — preserved as opt-in for users who already loaded the ONNX
-  // model. Kept selectable in the voice picker so a power user can still
-  // run TTS offline; not the default.
-  {
-    id: "F2",
-    label: "여성 (Supertonic F2)",
-    description: "브라우저 내 ONNX 합성 (오프라인)",
-    gender: "female",
-    backend: "supertonic",
-  },
-  {
-    id: "M1",
-    label: "남성 (Supertonic M1)",
-    description: "브라우저 내 ONNX 합성 (오프라인)",
-    gender: "male",
-    backend: "supertonic",
-  },
 ] as const;
 
-export const DEFAULT_VOICE_ID = "Kore";
+export const DEFAULT_VOICE_ID = "Puck";
 
 export function findVoiceOption(id: string): VoiceOption | undefined {
   return VOICE_OPTIONS.find((v) => v.id === id);
