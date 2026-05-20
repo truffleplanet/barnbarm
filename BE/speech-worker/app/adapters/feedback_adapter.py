@@ -41,6 +41,7 @@ import logging
 import os
 
 from bareun_common.schemas import FeedbackResult, G2PResult
+from bareun_g2p import ksampa_to_jamo
 from bareun_scoring.alignment import AlignOp
 from bareun_scoring.diagnosis import DiagnosedError
 
@@ -636,8 +637,8 @@ def _build_phoneme_results(
 
     out: list[PhonemeResult] = []
     for err in errors_in_word:
-        canonical = err.op.canon if err.op.canon is not None else ""
-        realized = err.op.realized  # None for omissions
+        canonical = ksampa_to_jamo(err.op.canon) if err.op.canon is not None else ""
+        realized = ksampa_to_jamo(err.op.realized) if err.op.realized is not None else None  # None for omissions
         # Errors with no canonical anchor (pure insertions) still get a row
         # so FE can render the spurious phoneme; canonical falls back to ""
         # so the schema (which requires a non-null string) stays valid.

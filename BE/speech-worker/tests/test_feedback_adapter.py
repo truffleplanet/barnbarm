@@ -1090,3 +1090,69 @@ def test_false_positive_floor_disabled_by_env(monkeypatch):
     # 여전히 isCorrect=False 일 수 있다. 여기서 검증하는 것은 floor 가 비활성이라
     # **notice 가 부착되지 않는다**는 점.
     assert all(w.notice is None for w in results)
+
+
+# ---------------------------------------------------------------------------
+# 음소 단위 비교: K-SAMPA 대신 한글 자모 표시 검증 (display fix, 트랙 DD)
+# ---------------------------------------------------------------------------
+
+
+KSAMPA_TOKENS = {
+    "c0", "oo", "k0", "t0", "p0", "s0", "mm", "nn", "ll",
+    "kk", "tt", "pp", "ss", "cc", "ch", "kh", "th", "ph",
+    "hh", "ng", "aa", "ya", "vv", "yv", "yo", "uu", "yu",
+    "xx", "ii", "ee", "ye", "wa", "we", "wv", "wi", "xi",
+}
+
+
+def test_phoneme_results_canonical_is_jamo_not_ksampa():
+    """phonemeResults.canonical 이 K-SAMPA 코드가 아니라 한글 자모여야 한다.
+
+    '달' 종성 ㄹ 탈락(OMISSION) → canonical='ll' 대신 'ㄹ'이 표시되어야 한다.
+    """
+    # '달' 정상 발음: t0 aa ll. 실현: t0 aa (ㄹ 탈락)
+    g2p, diag = _diagnose_with_realized("달", ["t0", "aa"])
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text="달", surface_policy="l1_only")
+    results = to_word_results(
+        input_text="달", g2p=g2p, diagnosed=enriched, feedback=fb
+    )
+    word = results[0]
+    assert word.phonemeResults is not None
+
+    # canonical 값이 한글 자모여야 한다 (K-SAMPA 코드가 아님).
+    for pr in word.phonemeResults:
+        canonical = pr.canonical
+        assert canonical not in KSAMPA_TOKENS, (
+            f"phonemeResults.canonical still contains K-SAMPA token: {canonical!r}"
+        )
+    # 구체적으로 'll'(ㄹ) → 'ㄹ' 이어야 함.
+    assert word.phonemeResults[0].canonical == "ㄹ"
+
+
+def test_phoneme_results_realized_is_jamo_when_substitution():
+    """SUBSTITUTION 오류에서 realized 필드도 한글 자모여야 한다.
+
+    '달' 목표에서 종성 대치(ll→c0) 실현 시나리오.
+    canonical='ll' → 'ㄹ', realized='c0' → 'ㅈ'.
+    """
+    text = "달"
+    # 정상 발음: t0 aa ll. 실현: t0 aa c0 (종성 대치 ll→c0)
+    realized = ["t0", "aa", "c0"]
+    g2p, diag = _diagnose_with_realized(text, realized)
+    enriched = attach_l1_signatures(diag.errors, L1.VI)
+    fb = build_feedback(errors=enriched, input_text=text, surface_policy="l1_only")
+    results = to_word_results(
+        input_text=text, g2p=g2p, diagnosed=enriched, feedback=fb
+    )
+    word = results[0]
+    assert word.phonemeResults is not None
+
+    for pr in word.phonemeResults:
+        assert pr.canonical not in KSAMPA_TOKENS, (
+            f"canonical still K-SAMPA: {pr.canonical!r}"
+        )
+        if pr.realized is not None:
+            assert pr.realized not in KSAMPA_TOKENS, (
+                f"realized still K-SAMPA: {pr.realized!r}"
+            )
