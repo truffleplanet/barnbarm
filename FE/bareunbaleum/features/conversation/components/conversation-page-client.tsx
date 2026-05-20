@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useEffect, useRef, useState } from "react";
-import { RotateCw } from "lucide-react";
+import { ArrowLeft, RotateCw } from "lucide-react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 
 import { Header } from "@/components/shared/header";
@@ -200,6 +200,11 @@ export default function ConversationPageClient() {
             if (pref === "true") setAutoAdvance(true);
         } catch { /* ignore */ }
 
+        // 세션 복구는 새로고침(reload) 진입에서만 — 상단 nav 등 일반 내비게이션은 그룹 선택 화면부터 시작.
+        const navEntries = typeof performance !== "undefined" ? performance.getEntriesByType("navigation") : [];
+        const isReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
+        if (!isReload) return;
+
         const saved = loadConversationSession();
         if (!saved) return;
 
@@ -329,6 +334,17 @@ export default function ConversationPageClient() {
         router.replace(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
     };
 
+    // 상단 nav '실전 회화' 재클릭 등으로 group 파라미터가 사라지면(이전엔 있었음) 그룹 선택 화면으로 초기화.
+    const prevGroupParamRef = useRef<string | null>(null);
+    useEffect(() => {
+        const groupParam = searchParams.get("group");
+        if (prevGroupParamRef.current && !groupParam && view !== "group") {
+            handleBackToGroup();
+        }
+        prevGroupParamRef.current = groupParam;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams, view]);
+
     const handleMoveToNextQuestion = async () => {
         if (!selectedScenario || !analysisResult?.nextQuestion) return;
         // 자동 진행 타이머와 수동 '다음 질문' 버튼이 거의 동시에 호출해도
@@ -448,6 +464,18 @@ export default function ConversationPageClient() {
 
                 {view === "practice" && selectedScenario && (
                     <section className="space-y-6 py-8">
+                        <div className="flex">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleBackToGroup}
+                                disabled={isFetchingScenario || isEvaluating}
+                                className="-ml-2 h-9 rounded-2xl px-2 text-[var(--color-brown-400)] hover:bg-[var(--color-brown-100)]"
+                            >
+                                <ArrowLeft className="h-4 w-4" />
+                                처음으로
+                            </Button>
+                        </div>
                         <div className="space-y-3 text-center">
                             <p className="text-sm font-medium text-[var(--color-brown-300)]">{categoryLabel(selectedScenario.groupId)}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
