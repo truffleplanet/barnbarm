@@ -110,14 +110,11 @@ export default function SpeechPageClient() {
     };
 
     useEffect(() => {
-        if (!isDragApplied) return;
+        return () => {
+            clearSpeechText();
+        };
+    }, []);
 
-        const timer = setTimeout(() => {
-            setIsDragApplied(false);
-        }, 1000);
-
-        return () => clearTimeout(timer);
-    }, [isDragApplied]);
 
     const resetEvaluationState = () => {
         setEvaluationError("");
@@ -542,6 +539,7 @@ export default function SpeechPageClient() {
                 {view === "result" && (
                     <SpeechResultView
                         currentText={currentText}
+                        originalText={originalText}
                         pronunciationText={pronunciationText}
                         dragSelectedText={dragSelectedText}
                         hasRecorded={hasRecorded}

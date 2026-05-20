@@ -11,6 +11,7 @@ import type { DrillPair, PronunciationResultItem, SpeechBookmarkItem } from "@/f
 
 interface SpeechResultViewProps {
     currentText: string;
+    originalText: string;
     pronunciationText: string;
     dragSelectedText: string;
     hasRecorded: boolean;
@@ -47,6 +48,7 @@ interface SpeechResultViewProps {
 
 export function SpeechResultView({
     currentText,
+    originalText,
     pronunciationText,
     dragSelectedText,
     hasRecorded,
@@ -120,6 +122,8 @@ export function SpeechResultView({
 
             <SpeechSelectionPanel
                 currentText={currentText}
+                originalText={originalText}
+                isDragApplied={isDragApplied}
                 dragSelectedText={dragSelectedText}
                 searchTextRef={searchTextRef}
                 onTextSelect={onTextSelect}
