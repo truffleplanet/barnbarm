@@ -156,13 +156,6 @@ export const RECOMMENDED_SENTENCES: RecommendedSentence[] = [
         targetL1: "VI",
     },
     {
-        text: "시간이 있을 때 보통 뭐 하세요?",
-        difficulty: "Beginner",
-        topikLevel: 2,
-        tags: ["common", "carrier-phrase", "coda-l"],
-        targetL1: "VI",
-    },
-    {
         text: "오늘 저녁에 뭐 먹을 거예요?",
         difficulty: "Beginner",
         topikLevel: 1,

@@ -225,9 +225,16 @@ export default function SpeechPageClient() {
             processedText = scriptResponse.result.processed;
         }
 
-        const analyzeResponse = await analyzeSpeech({
-            inputText: processedText,
+        const preloadGuideAudio = tts.preload(processedText).catch((error) => {
+            reportError(error, { context: "speech-page", operation: "guide-tts-preload" });
         });
+
+        const [analyzeResponse] = await Promise.all([
+            analyzeSpeech({
+                inputText: processedText,
+            }),
+            preloadGuideAudio,
+        ]);
         const normalized = normalizeAnalyzeResult(analyzeResponse.result, processedText);
 
         return {

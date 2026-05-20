@@ -28,6 +28,7 @@ interface TTSContextValue {
   // 부적합 — 원문 (item.original / sentence.text / refine 의 processedText
   // 등) 만 넘길 것.
   speak: (text: string, options?: TTSSpeakOptions) => Promise<void>;
+  preload: (text: string) => Promise<void>;
   stop: () => void;
   isLoading: boolean;
   isReady: boolean;
@@ -84,6 +85,15 @@ export function TTSProvider({ children }: { children: ReactNode }) {
     [gemini],
   );
 
+  const preload = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      if (!text) return;
+      await gemini.preload(text);
+    },
+    [gemini],
+  );
+
   const stop = useCallback(() => {
     gemini.stop();
     stopBrowser();
@@ -92,6 +102,7 @@ export function TTSProvider({ children }: { children: ReactNode }) {
   const value = useMemo<TTSContextValue>(
     () => ({
       speak,
+      preload,
       stop,
       isLoading: gemini.status === "loading",
       isReady: gemini.status === "ready",
@@ -103,7 +114,7 @@ export function TTSProvider({ children }: { children: ReactNode }) {
       // doesn't, so consumers check supportsRate to gate the slow-mode toggle.
       supportsRate: gemini.status === "ready",
     }),
-    [speak, stop, gemini.status, gemini.isSpeaking, gemini.progress, gemini.error],
+    [speak, preload, stop, gemini.status, gemini.isSpeaking, gemini.progress, gemini.error],
   );
 
   return <TTSContext.Provider value={value}>{children}</TTSContext.Provider>;

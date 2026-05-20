@@ -17,6 +17,7 @@ export interface UseGeminiTTS {
     /** Always 1 once a first synth completes (no progressive loading). */
     progress: number;
     error: Error | null;
+    preload: (text: string) => Promise<void>;
     isSpeaking: boolean;
     speak: (text: string, opts?: { rate?: number }) => Promise<void>;
     stop: () => void;
@@ -77,6 +78,47 @@ export function useGeminiTTS({ voiceId }: UseGeminiTTSOptions): UseGeminiTTS {
         return audioCtxRef.current;
     }, []);
 
+    const loadBuffer = useCallback(
+        async (text: string): Promise<AudioBuffer | null> => {
+            const trimmed = text.trim();
+            if (!trimmed) return null;
+
+            const ctx = ensureCtx();
+            if (!ctx) {
+                throw new Error("AudioContext unavailable in this environment.");
+            }
+
+            const cached = cacheRef.current.get(trimmed);
+            if (cached) return cached;
+
+            setStatus("loading");
+            setError(null);
+            try {
+                const result: TTSAudioResult = await requestGeminiTTS(trimmed, voiceId);
+                const bytes = base64ToBytes(result.audioBase64);
+                // decodeAudioData requires its own owned buffer.
+                const arrayBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+                const buffer = await ctx.decodeAudioData(arrayBuf);
+                cacheRef.current.set(trimmed, buffer);
+                setStatus("ready");
+                return buffer;
+            } catch (e) {
+                const err = e instanceof Error ? e : new Error(String(e));
+                setError(err);
+                setStatus("error");
+                throw err;
+            }
+        },
+        [ensureCtx, voiceId],
+    );
+
+    const preload = useCallback(
+        async (text: string) => {
+            await loadBuffer(text);
+        },
+        [loadBuffer],
+    );
+
     const speak = useCallback(
         async (text: string, opts?: { rate?: number }) => {
             const trimmed = text.trim();
@@ -87,25 +129,13 @@ export function useGeminiTTS({ voiceId }: UseGeminiTTSOptions): UseGeminiTTS {
             }
             stop();
 
-            const cacheKey = trimmed;
-            let buffer = cacheRef.current.get(cacheKey);
+            let buffer: AudioBuffer | null | undefined = cacheRef.current.get(trimmed);
             if (!buffer) {
-                setStatus("loading");
-                setError(null);
-                try {
-                    const result: TTSAudioResult = await requestGeminiTTS(trimmed, voiceId);
-                    const bytes = base64ToBytes(result.audioBase64);
-                    // decodeAudioData requires its own owned buffer.
-                    const arrayBuf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-                    buffer = await ctx.decodeAudioData(arrayBuf);
-                    cacheRef.current.set(cacheKey, buffer);
-                } catch (e) {
-                    const err = e instanceof Error ? e : new Error(String(e));
-                    setError(err);
-                    setStatus("error");
-                    throw err;
-                }
-                setStatus("ready");
+                buffer = await loadBuffer(trimmed);
+            }
+
+            if (!buffer) {
+                return;
             }
 
             const source = ctx.createBufferSource();
@@ -122,7 +152,7 @@ export function useGeminiTTS({ voiceId }: UseGeminiTTSOptions): UseGeminiTTS {
             setIsSpeaking(true);
             source.start();
         },
-        [ensureCtx, stop, voiceId],
+        [ensureCtx, loadBuffer, stop],
     );
 
     // Cleanup on unmount — stop any in-flight playback so audio doesn't leak.
@@ -144,6 +174,7 @@ export function useGeminiTTS({ voiceId }: UseGeminiTTSOptions): UseGeminiTTS {
         status,
         progress: 1,
         error,
+        preload,
         isSpeaking,
         speak,
         stop,
