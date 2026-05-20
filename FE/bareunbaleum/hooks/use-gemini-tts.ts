@@ -11,8 +11,8 @@ export interface UseGeminiTTSOptions {
 }
 
 export interface UseGeminiTTS {
-    /** Lifecycle marker — Gemini path has no warmup; useful for the provider
-     *  to mirror useSupertonicTTS's `status === "ready"` check. */
+    /** Lifecycle marker — Gemini path has no warmup. The provider surfaces this
+     *  as the public `isReady`/`isLoading` flags. */
     status: Status;
     /** Always 1 once a first synth completes (no progressive loading). */
     progress: number;
@@ -25,8 +25,7 @@ export interface UseGeminiTTS {
 /**
  * Browser-side TTS hook that fetches synthesized WAV audio from ai-service.
  *
- * Behaviour mirrors useSupertonicTTS so TTSProvider can swap between them
- * by inspecting the active VoiceOption.backend. Key differences:
+ * Consumed by TTSProvider as the sole TTS backend. Notable traits:
  *  - No model download — first call is a single round-trip.
  *  - playbackRate is honoured via AudioBufferSourceNode.playbackRate so the
  *    A/B-compare slow-mode toggle on the result dialog still works.

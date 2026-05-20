@@ -338,14 +338,13 @@ interface AudioCompareCardProps {
 
 /**
  * Two-button A/B compare card with a 0.7x slow-mode toggle. Standard reading
- * routes through ``useTTS`` (Supertonic when ready, speechSynthesis fallback);
+ * routes through ``useTTS`` (Gemini TTS, with a speechSynthesis fallback);
  * the learner recording plays via a hidden ``<audio>`` element so we can drive
  * ``playbackRate``. Only one source is audible at a time — starting either
  * stops the other.
  *
- * Slow mode (0.7x) is honored by both backends when supported; for the
- * speechSynthesis fallback ``supportsRate`` is false and the toggle is
- * disabled (Supertonic still loading or unavailable).
+ * Slow mode (0.7x) is honored when ``supportsRate`` is true (Gemini ready);
+ * on the speechSynthesis fallback it's false and the toggle is disabled.
  */
 function AudioCompareCard({ standardText, recordedAudioUrl }: AudioCompareCardProps) {
     const tts = useTTS();
@@ -428,7 +427,7 @@ function AudioCompareCard({ standardText, recordedAudioUrl }: AudioCompareCardPr
                     disabled={slowDisabled}
                     aria-pressed={isSlow}
                     aria-label="슬로우 재생 모드 토글"
-                    title={slowDisabled ? "Supertonic 로딩 중이거나 사용 불가" : isSlow ? "현재 0.7배속" : "현재 1.0배속"}
+                    title={slowDisabled ? "느린 재생을 사용할 수 없어요" : isSlow ? "현재 0.7배속" : "현재 1.0배속"}
                     className={cn(
                         "rounded-full border px-3 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)] disabled:cursor-not-allowed disabled:opacity-50",
                         isSlow

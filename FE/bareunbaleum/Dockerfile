@@ -11,9 +11,6 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ARG NEXT_PUBLIC_API_BASE_URL=https://api.barnbarm.kr
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
-# Supertonic-2 ONNX/voice assets are gitignored — fetch them from HF
-# into public/models/supertonic-2/ before build so they ship in the image.
-RUN pnpm tts:download
 RUN pnpm build
 
 FROM node:20-alpine AS runner
