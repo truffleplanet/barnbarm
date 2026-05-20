@@ -25,7 +25,6 @@ import asyncio
 import base64
 import functools
 import io
-import logging
 import time
 
 import numpy as np
@@ -134,10 +133,22 @@ def _phoneme_results_per_word(
 ) -> list[list[PhonemeResult]]:
     """Bucket diagnosed errors into per-word PhonemeResult lists.
 
-    Each entry exposes the canonical/realized K-SAMPA pair, the
-    syllableIndex, and the classification tags (errorForm / l1Signature)
-    that the LLM prompt needs.
+    Each entry exposes the canonical/realized **한글 자모** pair (for FE
+    "음소 단위 비교" display), the syllableIndex, and the classification tags
+    (errorForm / l1Signature) that the LLM prompt needs.
+
+    canonical/realized are converted to 한글 자모 via ``ksampa_to_jamo`` —
+    identical to ``feedback_adapter._build_phoneme_results``. This step
+    (WS3 ``_attach_diagnosis_to_word_results``) OVERWRITES the phonemeResults
+    that ``to_word_results`` already produced, so it must apply the same jamo
+    conversion or it silently re-introduces raw K-SAMPA (k0/ii/yv …) to the
+    learner — the phoneme-jamo-display fix (d5c1fef) only covered the adapter
+    builder, not this one. L1 matching ran on raw K-SAMPA upstream in
+    diagnosis, so converting here is display-only and changes no logic;
+    ai-service ``_diag_payload`` re-normalizes to jamo idempotently.
     """
+    from bareun_g2p import ksampa_to_jamo
+
     buckets: list[list[PhonemeResult]] = [[] for _ in range(n_words)]
     for err in errors:
         syl = err.canonical_syllable_index
@@ -148,8 +159,12 @@ def _phoneme_results_per_word(
             continue
         buckets[word_idx].append(
             PhonemeResult(
-                canonical=err.op.canon or "",
-                realized=err.op.realized,
+                canonical=ksampa_to_jamo(err.op.canon) if err.op.canon is not None else "",
+                realized=(
+                    ksampa_to_jamo(err.op.realized)
+                    if err.op.realized is not None
+                    else None
+                ),
                 isCorrect=False,
                 syllableIndex=syl,
                 errorForm=err.tags.error_form.value if err.tags.error_form else None,

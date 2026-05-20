@@ -161,6 +161,9 @@ def _install_pipeline_stubs(monkeypatch, *, ctc_spans):
             to_g2p_result_cached=lambda text: fake_g2p_result,
             hangul_to_ksampa=lambda s: ["k0", "aa"],
             ksampa_to_hangul=lambda toks, ts: "".join(toks),
+            # pipeline._phoneme_results_per_word now converts phonemeResults to
+            # 한글 자모; identity stub is enough (these tests don't assert display).
+            ksampa_to_jamo=lambda tok: tok,
         ),
     )
     monkeypatch.setitem(
