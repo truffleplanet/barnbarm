@@ -1,26 +1,6 @@
 name: monitoring
 
 services:
-  # PMM Server (Grafana 내장, PostgreSQL QAN)
-  pmm-server:
-    image: percona/pmm-server:latest
-    container_name: pmm-server
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - pmm-data:/srv
-    deploy:
-      resources:
-        limits:
-          memory: 3000M
-    healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 80 || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 120s
-
   # Prometheus (Node Exporter, cAdvisor 메트릭 수집)
   prometheus:
     image: prom/prometheus:latest
@@ -176,7 +156,6 @@ services:
       start_period: 10s
 
 volumes:
-  pmm-data:
   prometheus-data:
   loki-data:
   grafana-data:
