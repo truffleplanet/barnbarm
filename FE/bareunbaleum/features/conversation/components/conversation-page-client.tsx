@@ -20,6 +20,7 @@ import type { PronunciationResultItem } from "@/features/speech/types/pronunciat
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { isAuthRequiredError } from "@/lib/api/client";
 import { showErrorToast } from "@/lib/toast";
+import { useConversationCategoryLabel } from "@/lib/i18n/use-translation";
 
 type FeedbackLevel = "우수" | "좋음" | "중간" | "보완 필요" | "나쁨";
 type ViewState = "group" | "practice" | "result";
@@ -141,6 +142,7 @@ export default function ConversationPageClient() {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    const categoryLabel = useConversationCategoryLabel();
 
     const [view, setView] = useState<ViewState>("group");
     const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null);
@@ -424,7 +426,7 @@ export default function ConversationPageClient() {
                                     disabled={isFetchingScenario}
                                     className="group rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-left shadow-[0_10px_24px_rgba(91,58,41,0.04)] transition-all hover:-translate-y-1 hover:border-[var(--color-primary-400)] hover:bg-[var(--color-primary-100)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                    <div className="mb-4 inline-flex rounded-full bg-[var(--color-brown-100)] px-3 py-1 text-sm font-bold text-[var(--color-brown-400)]">{group.groupLabel}</div>
+                                    <div className="mb-4 inline-flex rounded-full bg-[var(--color-brown-100)] px-3 py-1 text-sm font-bold text-[var(--color-brown-400)]">{categoryLabel(group.groupId)}</div>
                                     <p className="mb-3 text-lg font-bold text-[var(--color-text-primary)]">{group.title}</p>
                                     <p className="text-sm leading-7 text-[var(--color-text-secondary)]">{group.description}</p>
                                 </button>
@@ -436,7 +438,7 @@ export default function ConversationPageClient() {
                 {view === "practice" && selectedScenario && (
                     <section className="space-y-6 py-8">
                         <div className="space-y-3 text-center">
-                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
+                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{categoryLabel(selectedScenario.groupId)}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                         </div>
 
@@ -483,7 +485,7 @@ export default function ConversationPageClient() {
                 {view === "result" && selectedScenario && analysisResult && (
                     <section className="space-y-6 py-8">
                         <div className="space-y-3 text-center">
-                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.groupLabel}</p>
+                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{categoryLabel(selectedScenario.groupId)}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                             {turnHistory.length > 0 && (
                                 <p className="text-xs text-[var(--color-text-secondary)]">
