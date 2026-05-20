@@ -103,13 +103,52 @@ def test_attach_adds_phoneme_results_per_word():
     word = enriched[0]
     assert word.phonemeResults is not None
     assert len(word.phonemeResults) == 2
-    assert word.phonemeResults[0].canonical == "vv"
+    # canonical/realized는 FE "음소 단위 비교" 표시용 한글 자모(raw K-SAMPA 아님).
+    # 과거 이 단언이 raw "vv"를 기대해 회귀(k0/ii/yv 노출)를 고정시켰다 — 자모로 교정.
+    assert word.phonemeResults[0].canonical == "ㅓ"  # vv → ㅓ
+    assert word.phonemeResults[0].realized == "ㅗ"  # oo → ㅗ
     assert word.phonemeResults[0].l1Signature == "ZH_VOWEL_EO_O_MERGER"
-    # Feedback also carries the classification.
+    # Feedback also carries the classification (자모로 정규화됨).
     assert word.feedback[0].l1Signature == "ZH_VOWEL_EO_O_MERGER"
     assert word.feedback[0].syllableIndex == 0
-    assert word.feedback[0].canonical == "vv"
+    assert word.feedback[0].canonical == "ㅓ"
     assert word.feedback[0].source == "rule"
+
+
+def test_attach_converts_phonemes_to_jamo_never_raw_ksampa():
+    """회귀(2026-05-21): WS3 _attach_diagnosis_to_word_results 가 phonemeResults 를
+    raw K-SAMPA(k0/ii/yv …)로 덮어써 FE '음소 단위 비교'에 영문 음소 코드가
+    노출되던 버그. canonical/realized 는 한글 자모여야 한다(phoneme-jamo-display
+    fix d5c1fef 를 이 두 번째 빌더에도 적용)."""
+    errors = [
+        _err(canon="k0", realized="t0", syllable=0, form=ErrorForm.SUBSTITUTION),
+        _err(canon="ii", realized="yv", syllable=1, form=ErrorForm.SUBSTITUTION),
+        _err(canon="p0", realized=None, syllable=2, form=ErrorForm.OMISSION),
+    ]
+    word_results = [
+        WordPronunciationResult(
+            original="가나다",
+            standardPronunciation="가나다",
+            userPronunciation="다댜",
+            isCorrect=False,
+            feedback=[WordFeedback(type="x", content="y")],
+        )
+    ]
+    out = _attach_diagnosis_to_word_results(
+        word_results=word_results,
+        input_text="가나다",
+        surfaced_errors=errors,
+    )
+    phs = out[0].phonemeResults
+    assert phs is not None and len(phs) == 3
+    assert phs[0].canonical == "ㄱ" and phs[0].realized == "ㄷ"  # k0/t0
+    assert phs[1].canonical == "ㅣ" and phs[1].realized == "ㅕ"  # ii/yv
+    assert phs[2].canonical == "ㅂ" and phs[2].realized is None  # p0 omission
+    # 어떤 항목도 raw K-SAMPA 토큰을 그대로 들고 있으면 안 된다.
+    raw_tokens = {"k0", "t0", "ii", "yv", "p0", "oo", "vv", "ng"}
+    for ph in phs:
+        assert ph.canonical not in raw_tokens
+        assert ph.realized not in raw_tokens
 
 
 def test_attach_skips_errors_with_no_syllable():
