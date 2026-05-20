@@ -36,7 +36,7 @@ export const messages = {
         "home.step.analyze": "Phân tích",
         "home.badge.trainer": "Luyện phát âm tiếng Hàn bằng AI",
         "home.badge.analysis": "Phân tích phát âm",
-        "home.badge.reviewNote": "Sổ tay ôn tập",
+        "home.badge.reviewNote": "Sổ lỗi sai",
     },
     zh: {
         "home.step.listen": "听",
@@ -47,12 +47,12 @@ export const messages = {
         "home.badge.reviewNote": "错题本",
     },
     ja: {
-        "home.step.listen": "聞く",
+        "home.step.listen": "リスニング",
         "home.step.record": "録音",
         "home.step.analyze": "分析",
         "home.badge.trainer": "AI 韓国語発音トレーナー",
         "home.badge.analysis": "発音分析",
-        "home.badge.reviewNote": "復習ノート",
+        "home.badge.reviewNote": "間違いノート",
     },
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -76,6 +76,6 @@ export const conversationCategoryLabels = {
     medical: { ko: "의료", vi: "Y tế", zh: "医疗", ja: "医療" },
     accommodation: { ko: "숙박", vi: "Lưu trú", zh: "住宿", ja: "宿泊" },
     banking: { ko: "은행", vi: "Ngân hàng", zh: "银行", ja: "銀行" },
-    work_and_school: { ko: "직장/학교", vi: "Công việc", zh: "工作/学校", ja: "仕事/学校" },
-    leisure: { ko: "여가", vi: "Giải trí", zh: "休闲", ja: "余暇" },
+    work_and_school: { ko: "직장/학교", vi: "Công việc/Trường học", zh: "工作/学校", ja: "仕事/学校" },
+    leisure: { ko: "여가", vi: "Giải trí", zh: "休闲", ja: "趣味" },
 } satisfies Record<string, Record<Locale, string>>;
