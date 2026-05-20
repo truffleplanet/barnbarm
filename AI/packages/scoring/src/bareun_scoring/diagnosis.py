@@ -35,7 +35,7 @@ import time
 import unicodedata
 from dataclasses import dataclass
 from os import getenv
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 if TYPE_CHECKING:
     import numpy as np
@@ -87,6 +87,66 @@ logger = get_logger(__name__)
 
 
 SyllablePosition = Literal["onset", "nucleus", "coda"]
+
+
+# --- phonological-process classes: count-changing vs count-preserving ---------
+#
+# A RuleTrace's char_span is projected (in `_phoneme_index_to_process`) onto the
+# *surviving* canonical phonemes of that syllable. Whether an alignment error at
+# such a position is genuine rule "non-application" depends on whether the rule
+# changes the phoneme COUNT:
+#
+#   * COUNT-PRESERVING rules (e.g. 비음화, 유음화, 경음화, 구개음화, 연음, 평파열음화)
+#     map one phoneme onto another. Non-application = the learner kept the
+#     pre-rule phoneme -> a SUBSTITUTION (or OMISSION) of the surviving canonical
+#     phoneme at that position legitimately reads as PHONOLOGICAL_RULE_NONAPPLICATION.
+#
+#   * COUNT-CHANGING rules add or remove phonemes, so the (non-)applied phoneme is
+#     NOT among the surviving canonical phonemes the span maps to:
+#       - DELETION-type (ㅎ탈락, 자음군 단순화, 격음화/ㅎ축약 2->1) REMOVE a phoneme.
+#         Non-application = the learner KEPT the removed phoneme -> it surfaces as
+#         an EXTRA realized phoneme, i.e. an INSERTION op. A SUBSTITUTION/OMISSION
+#         of a *surviving* neighbour is a plain segmental error, unrelated to the
+#         rule -- tagging it NONAPPLICATION (and emitting that rule's template) is
+#         the 좋아하는 -> 뭐아하는 misdiagnosis bug.
+#       - INSERTION-type (ㄴ첨가) ADDS a phoneme. Non-application = the learner
+#         dropped the inserted phoneme -> an OMISSION op of that inserted segment.
+#
+# So for count-changing processes only the count-restoring op kind stays eligible
+# for NONAPPLICATION; every other op falls through to normal segmental tagging
+# (and its phonological_process is cleared so feedback can't pick the rule template).
+_COUNT_CHANGING_PROCESSES: Final[frozenset[PhonologicalProcess]] = frozenset(
+    {
+        PhonologicalProcess.H_DELETION,
+        PhonologicalProcess.CLUSTER_SIMPLIFICATION,
+        PhonologicalProcess.ASPIRATION,  # ㅎ + 평음 -> 격음: 2 segments merge to 1
+        PhonologicalProcess.N_INSERTION,
+    }
+)
+
+# For DELETION-type count-changing rules, the kept (un-deleted) phoneme surfaces
+# as an extra realized segment -> "insert". For the lone INSERTION-type rule
+# (ㄴ첨가) the dropped phoneme surfaces as a missing canonical segment -> "delete".
+_NONAPPLICATION_OP_FOR_COUNT_CHANGING: Final[dict[PhonologicalProcess, str]] = {
+    PhonologicalProcess.H_DELETION: "insert",
+    PhonologicalProcess.CLUSTER_SIMPLIFICATION: "insert",
+    PhonologicalProcess.ASPIRATION: "insert",
+    PhonologicalProcess.N_INSERTION: "delete",
+}
+
+
+def _is_nonapplication_op(process: PhonologicalProcess, op_kind: str) -> bool:
+    """Whether an alignment op at a process-mapped position is genuine
+    rule non-application (vs. an unrelated segmental error).
+
+    Count-preserving rules: any substitution/omission of the surviving
+    canonical phoneme counts (the learner reverted toward the pre-rule form).
+    Count-changing rules: only the count-restoring op kind counts; see the
+    ``_COUNT_CHANGING_PROCESSES`` rationale above.
+    """
+    if process not in _COUNT_CHANGING_PROCESSES:
+        return True
+    return op_kind == _NONAPPLICATION_OP_FOR_COUNT_CHANGING[process]
 
 
 # --- false-positive control thresholds ----------------------------------------
@@ -1003,6 +1063,13 @@ def _diagnose_op(
         op, process, syllable_position
     )
 
+    # Clear the process tag for ops that aren't genuine non-application of a
+    # count-changing rule (substitution/omission of a surviving canonical
+    # phoneme). Otherwise feedback's template picker would still surface that
+    # rule's wording (e.g. "ㅎ 탈락") for what is a plain segmental error.
+    if process is not None and not _is_nonapplication_op(process, op.op):
+        process = None
+
     return DiagnosisTags(
         utterance_type=UtteranceType.VALID_ATTEMPT,
         reading_performance=None,
@@ -1096,10 +1163,17 @@ def _domain_of(
     the diagnosis toward `_NONAPPLICATION` — when G2P said a rule should
     have applied at this canonical position and the learner's surface
     didn't reflect it, that's the dominant story.
+
+    But that only holds when the alignment op is consistent with NOT applying
+    the rule (see ``_is_nonapplication_op``). For count-changing rules (ㅎ탈락,
+    자음군 단순화, 격음화, ㄴ첨가) a substitution/omission of a *surviving* canonical
+    phoneme is an ordinary segmental error, not non-application — falling
+    through to segmental tagging avoids the 좋아하는 -> 뭐아하는 "ㅎ 탈락" misdiagnosis.
     """
-    if process is not None:
+    if process is not None and _is_nonapplication_op(process, op.op):
         # The rule was *supposed* to apply here and the learner's output
-        # disagrees. Tag as nonapplication regardless of segmental shape.
+        # disagrees in a way consistent with the rule not firing. Tag as
+        # nonapplication regardless of segmental shape.
         return (ErrorDomain.PHONOLOGICAL_RULE_NONAPPLICATION, None, None, None, None)
 
     if op.op == "substitute":
