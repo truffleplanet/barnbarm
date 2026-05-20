@@ -75,12 +75,17 @@ async def synthesize_tts(
     speech_router can echo a learner-friendly message; other ClientErrors
     propagate.
 
-    Retry rationale: the preview TTS models (gemini-2.5-flash/pro-*-tts)
-    intermittently return **HTTP 200 with an empty candidate** (no audio
-    part, ``finish_reason`` usually ``OTHER``) — a known Google-side bug.
-    The documented workaround is to treat an empty/no-audio response as an
-    error and retry; it almost always succeeds on a subsequent attempt. We
-    retry up to ``max_attempts`` and only raise 502 if every attempt is empty.
+    Empty-response handling: a 200 with no audio at the parsed location makes
+    us raise ``AI_TTS_EMPTY_RESPONSE`` (502). The exact upstream reason is not
+    captured by the SDK call, so we log ``finish_reason`` + part shapes (see
+    ``_describe_empty_tts``) to diagnose real occurrences. As a defensive
+    mitigation we retry up to ``max_attempts``: preview TTS models have
+    reported intermittent, non-deterministic empty/no-audio responses
+    (``finish_reason`` OTHER) — the clearest reports are for gemini-3.1 /
+    2.5-pro / long-form inputs, so this is plausible-but-unconfirmed for our
+    exact model — and when it does happen a retry usually succeeds.
+    ``_first_audio_part`` also scans every part in case the audio simply is
+    not ``parts[0]``. Raises 502 only if every attempt is empty.
     """
     client = get_genai_client()
 
@@ -116,10 +121,9 @@ async def synthesize_tts(
             mime = inline.mime_type or "audio/L16;rate=24000"
             return inline.data, mime, _parse_pcm_rate(mime, default=24000)
 
-        # 알려진 Gemini TTS 버그: HTTP 200 이지만 candidate content 가 비어
-        # (finish_reason 이 보통 OTHER) 오디오 part 가 없다. 간헐적이라 즉시
-        # 재시도하면 대개 정상 오디오를 받는다. 진단을 위해 finish_reason /
-        # part 종류를 남긴다.
+        # 200 인데 오디오 part 가 없음(보통 finish_reason=OTHER). preview TTS
+        # 모델군에서 간헐 보고되는 비결정적 빈응답이라 즉시 재시도하면 대개
+        # 성공한다. 실제 원인 추적을 위해 finish_reason / part 종류를 남긴다.
         logger.warning(
             "Gemini TTS returned no audio (attempt %d/%d): %s",
             attempt,
