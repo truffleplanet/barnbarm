@@ -1,3 +1,5 @@
+import logging
+
 from google import genai
 from google.genai import types
 from google.genai.errors import ClientError
@@ -5,6 +7,7 @@ from google.genai.errors import ClientError
 from app.config.settings import settings
 from app.common.exceptions import AppException
 
+logger = logging.getLogger(__name__)
 
 _client: genai.Client | None = None
 
@@ -57,6 +60,8 @@ async def synthesize_tts(
     text: str,
     voice_name: str,
     model: str = "gemini-2.5-flash-preview-tts",
+    *,
+    max_attempts: int = 3,
 ) -> tuple[bytes, str, int]:
     """Synthesize speech via Gemini native TTS.
 
@@ -69,6 +74,13 @@ async def synthesize_tts(
     Raises ``AppException(AI_QUOTA_EXCEEDED, 429)`` on quota errors so the
     speech_router can echo a learner-friendly message; other ClientErrors
     propagate.
+
+    Retry rationale: the preview TTS models (gemini-2.5-flash/pro-*-tts)
+    intermittently return **HTTP 200 with an empty candidate** (no audio
+    part, ``finish_reason`` usually ``OTHER``) — a known Google-side bug.
+    The documented workaround is to treat an empty/no-audio response as an
+    error and retry; it almost always succeeds on a subsequent attempt. We
+    retry up to ``max_attempts`` and only raise 502 if every attempt is empty.
     """
     client = get_genai_client()
 
@@ -83,39 +95,89 @@ async def synthesize_tts(
         ),
     )
 
-    try:
-        response = await client.aio.models.generate_content(
-            model=model,
-            contents=text,
-            config=config,
-        )
-    except ClientError as e:
-        if e.code == 429:
-            raise AppException(
-                code="AI_QUOTA_EXCEEDED",
-                message="AI 서비스 요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요.",
-                status_code=429,
-            ) from e
-        raise
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = await client.aio.models.generate_content(
+                model=model,
+                contents=text,
+                config=config,
+            )
+        except ClientError as e:
+            if e.code == 429:
+                raise AppException(
+                    code="AI_QUOTA_EXCEEDED",
+                    message="AI 서비스 요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요.",
+                    status_code=429,
+                ) from e
+            raise
 
+        inline = _first_audio_part(response)
+        if inline is not None:
+            mime = inline.mime_type or "audio/L16;rate=24000"
+            return inline.data, mime, _parse_pcm_rate(mime, default=24000)
+
+        # 알려진 Gemini TTS 버그: HTTP 200 이지만 candidate content 가 비어
+        # (finish_reason 이 보통 OTHER) 오디오 part 가 없다. 간헐적이라 즉시
+        # 재시도하면 대개 정상 오디오를 받는다. 진단을 위해 finish_reason /
+        # part 종류를 남긴다.
+        logger.warning(
+            "Gemini TTS returned no audio (attempt %d/%d): %s",
+            attempt,
+            max_attempts,
+            _describe_empty_tts(response),
+        )
+
+    raise AppException(
+        code="AI_TTS_EMPTY_RESPONSE",
+        message="TTS 응답이 비어있어요. 잠시 후 다시 시도해 주세요.",
+        status_code=502,
+    )
+
+
+def _first_audio_part(response: types.GenerateContentResponse) -> types.Blob | None:
+    """First inline audio Blob across all parts (not only ``parts[0]``).
+
+    Gemini can prepend non-audio parts (e.g. a thought/text part); scanning
+    every part avoids a spurious empty-response when audio isn't first.
+    """
     candidates = response.candidates or []
-    if not candidates or not candidates[0].content or not candidates[0].content.parts:
-        raise AppException(
-            code="AI_TTS_EMPTY_RESPONSE",
-            message="TTS 응답이 비어있어요. 잠시 후 다시 시도해 주세요.",
-            status_code=502,
-        )
-    inline = candidates[0].content.parts[0].inline_data
-    if inline is None or inline.data is None:
-        raise AppException(
-            code="AI_TTS_EMPTY_RESPONSE",
-            message="TTS 응답이 비어있어요. 잠시 후 다시 시도해 주세요.",
-            status_code=502,
-        )
+    if not candidates:
+        return None
+    content = candidates[0].content
+    if content is None or not content.parts:
+        return None
+    for part in content.parts:
+        inline = part.inline_data
+        if inline is not None and inline.data is not None:
+            return inline
+    return None
 
-    mime = inline.mime_type or "audio/L16;rate=24000"
-    sample_rate = _parse_pcm_rate(mime, default=24000)
-    return inline.data, mime, sample_rate
+
+def _describe_empty_tts(response: types.GenerateContentResponse) -> dict[str, object]:
+    """Compact diagnostic snapshot for the 'HTTP 200 but no audio' case."""
+    candidates = response.candidates or []
+    candidate = candidates[0] if candidates else None
+    parts = (
+        candidate.content.parts
+        if candidate is not None and candidate.content is not None and candidate.content.parts
+        else []
+    )
+    kinds: list[str] = []
+    for part in parts:
+        if part.inline_data is not None:
+            kinds.append("inline_data")
+        elif part.text:
+            kinds.append("text")
+        elif getattr(part, "thought", None):
+            kinds.append("thought")
+        else:
+            kinds.append("other")
+    return {
+        "finish_reason": str(getattr(candidate, "finish_reason", None)),
+        "finish_message": getattr(candidate, "finish_message", None),
+        "n_candidates": len(candidates),
+        "part_kinds": kinds,
+    }
 
 
 def _parse_pcm_rate(mime: str, *, default: int) -> int:
