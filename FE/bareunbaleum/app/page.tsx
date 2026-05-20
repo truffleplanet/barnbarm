@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Sparkles, Stars, Waves } from "lucide-react";
+import { ArrowRight, BookMarked, Brain, Mic, PlayCircle, Sparkles, Stars, Waves, type LucideIcon } from "lucide-react";
 
 import { Header } from "@/components/shared/header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RECOMMENDED_SENTENCES } from "@/features/recommendation/data/sentences";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/use-translation";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 // 홈 CTA 섹션에 노출할 미리보기 문장 (2개). doc §4 TOP 30에서 화자 다양성
 // 가장 높은 carrier-phrase 1개 + 종성 ㄹ 자극 서술문 1개를 골라 다양성을 보였다.
@@ -17,21 +19,21 @@ const PREVIEW_SENTENCES = [
     RECOMMENDED_SENTENCES.find((s) => s.text === "내일은 비가 올 리가 없다."),
 ].filter((s): s is NonNullable<typeof s> => s !== undefined);
 
-const analysisFlow = [
+const analysisFlow: { labelKey: MessageKey; title: string; description: string; icon: LucideIcon }[] = [
     {
-        label: "Listen",
+        labelKey: "home.step.listen",
         title: "표준 발음을 듣고",
         description: "먼저 정확한 소리를 귀에 익혀요.",
         icon: PlayCircle,
     },
     {
-        label: "Record",
+        labelKey: "home.step.record",
         title: "직접 말해 보고",
         description: "내 발음을 녹음해 바로 비교해요.",
         icon: Mic,
     },
     {
-        label: "Analyze",
+        labelKey: "home.step.analyze",
         title: "AI 피드백을 받아요",
         description: "어떤 소리가 다른지 바로 확인해요.",
         icon: Brain,
@@ -49,6 +51,8 @@ function Section({ className, children }: { className?: string; children: React.
 }
 
 export default function HomePage() {
+    const t = useT();
+
     return (
         <div className="min-h-screen bg-[var(--color-bg)]">
             <Header />
@@ -59,7 +63,7 @@ export default function HomePage() {
                         <div className="space-y-6">
                             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--color-primary-300)] bg-white/70 px-4 py-2 text-sm font-medium text-[var(--color-brown-400)] backdrop-blur">
                                 <Sparkles className="h-4 w-4" />
-                                AI Korean Pronunciation Trainer
+                                {t("home.badge.trainer")}
                             </div>
 
                             <div className="space-y-4">
@@ -140,7 +144,7 @@ export default function HomePage() {
                         <div className="space-y-5">
                             <div className="inline-flex items-center gap-2 rounded-full bg-[var(--color-primary-100)] px-4 py-2 text-sm font-medium text-[var(--color-brown-400)]">
                                 <Waves className="h-4 w-4" />
-                                Pronunciation Analysis
+                                {t("home.badge.analysis")}
                             </div>
                             <div className="space-y-4">
                                 <h2 className="text-balance text-3xl leading-tight text-[var(--color-text-primary)] sm:text-4xl lg:text-5xl">
@@ -165,7 +169,7 @@ export default function HomePage() {
                                             <item.icon className="h-6 w-6" />
                                         </div>
                                         <div className="space-y-2">
-                                            <p className="text-sm font-medium uppercase tracking-[0.16em] text-[var(--color-brown-300)]">{item.label}</p>
+                                            <p className="text-sm font-medium uppercase tracking-[0.16em] text-[var(--color-brown-300)]">{t(item.labelKey)}</p>
                                             <CardTitle className="text-2xl leading-tight text-[var(--color-text-primary)]">{item.title}</CardTitle>
                                         </div>
                                     </CardHeader>
@@ -185,7 +189,7 @@ export default function HomePage() {
                             <div className="relative space-y-5">
                                 <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-[var(--color-primary-100)]">
                                     <BookMarked className="h-4 w-4" />
-                                    Review Note
+                                    {t("home.badge.reviewNote")}
                                 </div>
                                 <h2 className="text-balance text-3xl leading-tight sm:text-4xl lg:text-5xl">틀린 발음은 흘려보내지 않고, 다시 꺼내 봐요</h2>
                                 <p className="font-pretendard max-w-xl text-base leading-7 text-[var(--color-primary-200)] sm:text-lg">

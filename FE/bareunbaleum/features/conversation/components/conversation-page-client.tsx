@@ -20,6 +20,7 @@ import type { PronunciationResultItem } from "@/features/speech/types/pronunciat
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { isAuthRequiredError } from "@/lib/api/client";
 import { showErrorToast } from "@/lib/toast";
+import { useConversationCategoryLabel } from "@/lib/i18n/use-translation";
 
 type FeedbackLevel = "우수" | "좋음" | "중간" | "보완 필요" | "나쁨";
 type ViewState = "group" | "practice" | "result";
@@ -38,7 +39,6 @@ interface ConversationTurnRecord {
 type ScenarioTemplate = {
     groupId: GroupId;
     groupLabel: ConversationCategory;
-    labelJa: string;
     title: string;
     description: string;
 };
@@ -97,15 +97,15 @@ const FEEDBACK_TRANSITION_DELAY_MS = 2200;
 const AUTO_ADVANCE_PREF_KEY = "conversation_auto_advance";
 
 const groups: ScenarioTemplate[] = [
-    { groupId: "shopping", groupLabel: "SHOPPING", labelJa: "ショッピング", title: "쇼핑/구매", description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다." },
-    { groupId: "emergency", groupLabel: "EMERGENCY", labelJa: "緊急", title: "응급/긴급상황", description: "화재 신고, 응급실 방문, CPR 요청, 사고 신고 등 위험하거나 긴급한 상황을 다룹니다." },
-    { groupId: "directions", groupLabel: "DIRECTIONS", labelJa: "道案内", title: "길 묻기/위치 안내", description: "길 찾기, 위치 확인, 교통수단 경로 문의 등 장소와 이동 경로를 묻는 상황 중심입니다." },
-    { groupId: "transportation", groupLabel: "TRANSPORTATION", labelJa: "交通・移動", title: "교통/이동수단", description: "버스, 지하철, 택시, 기차, 비행기 등 다양한 교통수단 이용 중 대화를 연습합니다." },
-    { groupId: "medical", groupLabel: "MEDICAL", labelJa: "医療・病院", title: "의료/병원", description: "병원 접수, 증상 설명, 약 문의, 예약 변경 등 의료 서비스 이용 상황을 다룹니다." },
-    { groupId: "accommodation", groupLabel: "ACCOMMODATION", labelJa: "宿泊", title: "숙박", description: "호텔 체크인, 객실 문제, 와이파이 문의, 체크아웃 등 숙박 관련 상황을 포함합니다." },
-    { groupId: "banking", groupLabel: "BANKING", labelJa: "銀行・金融", title: "은행/금융", description: "계좌 개설, 카드 분실, 송금, 환전, 대출 상담 등 금융 서비스 이용 상황을 다룹니다." },
-    { groupId: "work_and_school", groupLabel: "WORK_AND_SCHOOL", labelJa: "職場・学校", title: "직장/학교", description: "회사 업무, 회의, 면접, 교수 및 동료와의 소통 등 직장과 학교 생활을 연습합니다." },
-    { groupId: "leisure", groupLabel: "LEISURE", labelJa: "余暇・趣味", title: "여가/취미", description: "영화, 운동, 캠핑, 독서 모임, 취미 활동 등 여가 생활과 관련된 대화를 다룹니다." },
+    { groupId: "shopping", groupLabel: "SHOPPING", title: "쇼핑/구매", description: "음식 주문, 물건 구매, 환불, 가격 문의, 흥정 등 소비 활동과 관련된 상황을 연습합니다." },
+    { groupId: "emergency", groupLabel: "EMERGENCY", title: "응급/긴급상황", description: "화재 신고, 응급실 방문, CPR 요청, 사고 신고 등 위험하거나 긴급한 상황을 다룹니다." },
+    { groupId: "directions", groupLabel: "DIRECTIONS", title: "길 묻기/위치 안내", description: "길 찾기, 위치 확인, 교통수단 경로 문의 등 장소와 이동 경로를 묻는 상황 중심입니다." },
+    { groupId: "transportation", groupLabel: "TRANSPORTATION", title: "교통/이동수단", description: "버스, 지하철, 택시, 기차, 비행기 등 다양한 교통수단 이용 중 대화를 연습합니다." },
+    { groupId: "medical", groupLabel: "MEDICAL", title: "의료/병원", description: "병원 접수, 증상 설명, 약 문의, 예약 변경 등 의료 서비스 이용 상황을 다룹니다." },
+    { groupId: "accommodation", groupLabel: "ACCOMMODATION", title: "숙박", description: "호텔 체크인, 객실 문제, 와이파이 문의, 체크아웃 등 숙박 관련 상황을 포함합니다." },
+    { groupId: "banking", groupLabel: "BANKING", title: "은행/금융", description: "계좌 개설, 카드 분실, 송금, 환전, 대출 상담 등 금융 서비스 이용 상황을 다룹니다." },
+    { groupId: "work_and_school", groupLabel: "WORK_AND_SCHOOL", title: "직장/학교", description: "회사 업무, 회의, 면접, 교수 및 동료와의 소통 등 직장과 학교 생활을 연습합니다." },
+    { groupId: "leisure", groupLabel: "LEISURE", title: "여가/취미", description: "영화, 운동, 캠핑, 독서 모임, 취미 활동 등 여가 생활과 관련된 대화를 다룹니다." },
 ];
 
 const groupById: Record<GroupId, ScenarioTemplate> = groups.reduce(
@@ -142,6 +142,7 @@ export default function ConversationPageClient() {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    const categoryLabel = useConversationCategoryLabel();
 
     const [view, setView] = useState<ViewState>("group");
     const [selectedGroup, setSelectedGroup] = useState<GroupId | null>(null);
@@ -425,7 +426,7 @@ export default function ConversationPageClient() {
                                     disabled={isFetchingScenario}
                                     className="group rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-left shadow-[0_10px_24px_rgba(91,58,41,0.04)] transition-all hover:-translate-y-1 hover:border-[var(--color-primary-400)] hover:bg-[var(--color-primary-100)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                    <div className="mb-4 inline-flex rounded-full bg-[var(--color-brown-100)] px-3 py-1 text-sm font-bold text-[var(--color-brown-400)]">{group.labelJa}</div>
+                                    <div className="mb-4 inline-flex rounded-full bg-[var(--color-brown-100)] px-3 py-1 text-sm font-bold text-[var(--color-brown-400)]">{categoryLabel(group.groupId)}</div>
                                     <p className="mb-3 text-lg font-bold text-[var(--color-text-primary)]">{group.title}</p>
                                     <p className="text-sm leading-7 text-[var(--color-text-secondary)]">{group.description}</p>
                                 </button>
@@ -437,7 +438,7 @@ export default function ConversationPageClient() {
                 {view === "practice" && selectedScenario && (
                     <section className="space-y-6 py-8">
                         <div className="space-y-3 text-center">
-                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.labelJa}</p>
+                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{categoryLabel(selectedScenario.groupId)}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                         </div>
 
@@ -484,7 +485,7 @@ export default function ConversationPageClient() {
                 {view === "result" && selectedScenario && analysisResult && (
                     <section className="space-y-6 py-8">
                         <div className="space-y-3 text-center">
-                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{selectedScenario.labelJa}</p>
+                            <p className="text-sm font-medium text-[var(--color-brown-300)]">{categoryLabel(selectedScenario.groupId)}</p>
                             <h1 className="text-3xl font-bold text-[var(--color-text-primary)]">{selectedScenario.title}</h1>
                             {turnHistory.length > 0 && (
                                 <p className="text-xs text-[var(--color-text-secondary)]">
