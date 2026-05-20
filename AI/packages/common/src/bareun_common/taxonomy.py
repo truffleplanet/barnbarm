@@ -279,6 +279,14 @@ class L1Signature(StrEnum):
     # n=500 JA cohort 미커버: coda nn→mm 25건.
     # JA_CODA_NASAL_TO_N(mm/ng → nn)과는 방향·canon이 달라 충돌 없음.
     JA_CODA_NASAL_TO_M = "JA_CODA_NASAL_TO_M"
+    # ja-epenthesis-uu 후속 (2026-05-21): JA 종성 폐쇄음 탈락 (p0/t0/k0 → ε 또는
+    # 모음으로 대체). 일본어는 개음절 위주라 한국어 받침 폐쇄음을 산출하지 못하고
+    # 탈락시키거나 모음을 첨가해 개음절로 복구한다. jiwer 최소편집거리가 종성
+    # 폐쇄음+첨가모음을 종성→모음 SUBSTITUTION 한 칸으로 접어버려(예: 밥 → 바브
+    # 가 p0→xx 치환으로 정렬됨) 기존 JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE(INSERTION
+    # 한정)이 못 잡던 형태. ZH_CODA_OBSTRUENT_LOSS의 JA 평행 시그니처로, 순수
+    # 탈락(OMISSION)과 모음 대체(SUBSTITUTION) 둘 다 커버.
+    JA_CODA_OBSTRUENT_LOSS = "JA_CODA_OBSTRUENT_LOSS"
 
     # Vietnamese (8 original + 5 new + 1 matcher-booster)
     VI_INITIAL_PLAIN_VOICED = "VI_INITIAL_PLAIN_VOICED"

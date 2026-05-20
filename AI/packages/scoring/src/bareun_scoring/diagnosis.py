@@ -183,6 +183,17 @@ def _env_float(name: str, default: float) -> float:
 # learner band; raise toward 0.45 only if FP rate spikes.
 DEFAULT_MIN_POSTERIOR: float = _env_float("BAREUN_MIN_POSTERIOR", 0.40)
 
+# Epenthetic vowels Japanese learners insert when repairing a Korean closed
+# syllable into an open one (xx/uu/oo after most codas, ii after sibilant
+# codas). Kept here — not imported from bareun_feedback — because scoring must
+# not depend on feedback (the dependency runs the other way). Mirrors
+# ``bareun_feedback.l1_signatures.JA_EPENTHETIC_VOWELS``; the L1 *labelling*
+# lives in feedback, but the *acoustic* fact "epenthetic vowels are weak
+# insertions" is a scoring-side concern that drives the confidence gate below.
+_EPENTHETIC_VOWELS: Final[frozenset[str]] = frozenset({"xx", "oo", "uu", "ii"})
+# Coda obstruents that, when dropped, surface as a coda→vowel substitution.
+_CODA_OBSTRUENTS: Final[frozenset[str]] = frozenset({"k0", "t0", "p0"})
+
 # Below this canonical count, alignment edit ops are too noisy to trust
 # (a single substitution in a 1-phoneme utterance is 100% PER but says
 # nothing about pronunciation). The whole utterance is skipped.
@@ -768,10 +779,24 @@ def diagnose_utterance(
         # Deletions skip this gate — there's no realized phoneme to score,
         # and a missing-coda diagnosis doesn't depend on ASR's confidence
         # in a token it didn't emit.
+        #
+        # ja-epenthesis-uu 후속: epenthesis-shaped ops are EXEMPT. The whole
+        # point of an epenthetic vowel is that it's a weak, short insertion —
+        # the ASR posterior on it is expected to be low, so the generic gate
+        # was silently dropping exactly the Japanese coda-loss+epenthesis
+        # signal we need to surface. The exemption is deliberately narrow (only
+        # the epenthesis fingerprint, not arbitrary low-confidence subs) so it
+        # can't manufacture native false positives: native speakers don't
+        # append epenthetic vowels to codas or replace codas with them. Two
+        # shapes qualify:
+        #   (1) a vowel INSERTION whose realized vowel ∈ _EPENTHETIC_VOWELS, and
+        #   (2) a coda-consonant → _EPENTHETIC_VOWELS SUBSTITUTION (the shape
+        #       jiwer collapses a dropped-coda+epenthesis pair into).
         if (
             asr_post is not None
             and asr_post < min_posterior
             and op.op in ("substitute", "insert")
+            and not _is_epenthesis_shaped_op(op, syllable_position_of)
         ):
             continue
 
@@ -1146,6 +1171,39 @@ def _form_of(op: AlignOp) -> ErrorForm:
         "insert": ErrorForm.INSERTION,
         "delete": ErrorForm.OMISSION,
     }[op.op]
+
+
+def _is_epenthesis_shaped_op(
+    op: AlignOp,
+    syllable_position_of: list[SyllablePosition | None],
+) -> bool:
+    """True if ``op`` looks like Japanese open-syllable epenthesis.
+
+    Two shapes count (see the confidence-gate comment in
+    :func:`diagnose_utterance`):
+
+      * a vowel **INSERTION** whose realized vowel is an epenthetic vowel, or
+      * a coda-consonant → epenthetic-vowel **SUBSTITUTION** — the form
+        ``jiwer`` collapses a dropped-coda + epenthesis pair into.
+
+    Used only to exempt these from the low-posterior confidence gate, since
+    epenthetic vowels are acoustically weak by nature. Intentionally narrow:
+    deletions and any other substitution shape are not epenthesis-shaped.
+    """
+    if op.op == "insert":
+        return op.realized in _EPENTHETIC_VOWELS
+    if op.op == "substitute":
+        if op.realized not in _EPENTHETIC_VOWELS:
+            return False
+        if op.canon not in CONSONANTS:
+            return False
+        pos = (
+            syllable_position_of[op.canon_idx]
+            if op.canon_idx is not None and op.canon_idx < len(syllable_position_of)
+            else None
+        )
+        return pos == "coda"
+    return False
 
 
 def _domain_of(

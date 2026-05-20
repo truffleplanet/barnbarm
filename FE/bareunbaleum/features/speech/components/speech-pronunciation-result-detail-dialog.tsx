@@ -710,6 +710,10 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
 
                             {item.feedback.length > 0 ? (
                                 <FeedbackList feedback={item.feedback} />
+                            ) : item.isCorrect ? (
+                                <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm font-medium text-[var(--color-success)]">
+                                    정확하게 발음했어요!
+                                </p>
                             ) : (
                                 <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm text-[var(--color-text-secondary)]">
                                     추가 분석이 필요한 발화입니다. 또렷하게 다시 한 번 녹음해 보세요.
@@ -728,8 +732,9 @@ export function PronunciationResultDetailDialog({ item, open, onOpenChange, onRe
                         )}
 
                         {/* 일반 오답 OR 빈 피드백(분석 불확실) — 다시 녹음 CTA
+                            isCorrect=true 인 경우(정답)에는 재시도 CTA 불필요.
                             (notice 가 있으면 NoticeBlock 의 CTA 가 처리하므로 중복 방지) */}
-                        {(!item.isCorrect || item.feedback.length === 0) && !item.notice && onRetry && (
+                        {!item.isCorrect && !item.notice && onRetry && (
                             <Button
                                 type="button"
                                 variant="outline"

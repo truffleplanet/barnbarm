@@ -4,6 +4,7 @@ import uuid
 from app.common.exceptions import AppException
 from app.common.logging import get_logger
 from app.services.redis_service import get_redis
+from app.services.speech_service import augment_word_results
 
 logger = get_logger(__name__)
 
@@ -105,19 +106,42 @@ async def _finalize_if_complete(job: dict) -> None:
     # explicit list[DrillItem]-compatible dict list, defaulting to [] when the
     # worker omitted the field (legacy / mock path).
     drills = job["worker1_result"].get("drills") or []
+
+    # Apply the same LLM augmentation used in the speech (발음 검색) path so
+    # conversation pronunciationEvaluation.wordResults are equally polished.
+    # ``user_text`` (= Whisper transcription) is the canonical reference text
+    # for conversation — it plays the same role as ``inputText`` in speech mode.
+    # Augmentation happens here, inside the Kafka consumer callback, so it has
+    # ZERO impact on the latency of the /analyze HTTP response (which returns a
+    # jobId immediately). The polled result (/analyze/{job_id}) reflects augmented
+    # feedback, consistent with the GET /speech/records/{job_id} path.
+    # If augmentation fails for any reason the raw rule-based feedback is
+    # preserved (augment_word_results never raises; it logs and falls through).
+    speech_result = dict(job["worker2_result"]) if job["worker2_result"] else {}
+    raw_word_results = speech_result.get("wordResults") or []
+    augmented_words = await augment_word_results(
+        raw_word_results,
+        input_text=job.get("userText"),
+    )
+    augmented_word_dicts = [
+        w.model_dump(mode="json", exclude_none=True) for w in augmented_words
+    ]
+    augmented_speech_result = {**speech_result, "wordResults": augmented_word_dicts}
+
     job["finalResult"] = {
         "userAnswer": job["userText"],
         "contextEvaluation": job["worker1_result"]["contextEvaluation"],
-        "pronunciationEvaluation": job["worker2_result"],
+        "pronunciationEvaluation": augmented_speech_result,
         "nextQuestion": job["worker1_result"]["nextQuestion"],
         "drills": drills,
     }
     await _append_session_messages(job["sessionId"], job["userText"])
     # 다음 turn 의 conversation_request 가 약점 컨텍스트를 prompt에 주입할 수
-    # 있도록 wordResults 만 떼어내 별도 키에 보존. (전체 pronunciationEvaluation
-    # 을 저장하면 drills/notice 등 conversation-worker가 안 쓰는 필드까지
-    # 끌고 다니게 됨 — 페이로드 최소화.)
-    await _store_latest_word_results(job["sessionId"], job["worker2_result"])
+    # 있도록 wordResults 만 떼어내 별도 키에 보존. augmented 결과를 저장해야
+    # conversation-worker가 LLM 보강된 피드백 기반으로 약점을 추출할 수 있다.
+    # (전체 pronunciationEvaluation 을 저장하면 drills/notice 등
+    # conversation-worker가 안 쓰는 필드까지 끌고 다니게 됨 — 페이로드 최소화.)
+    await _store_latest_word_results(job["sessionId"], augmented_speech_result)
 
 
 async def _save_job(redis, job_id: str, job_data: dict) -> None:

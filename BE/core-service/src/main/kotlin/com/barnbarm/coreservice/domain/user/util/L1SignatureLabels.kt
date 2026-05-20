@@ -75,6 +75,8 @@ internal object L1SignatureLabels {
         "ZH_VOWEL_EU_OMISSION" to "ㅡ 탈락",
         "ZH_VOWEL_FRONT_MERGER" to "ㅡ·ㅜ·ㅣ 구분",
         "JA_CODA_NASAL_TO_M" to "종성 비음",
+        // ja-epenthesis-uu 후속 — JA 종성 폐쇄음 탈락/모음 첨가
+        "JA_CODA_OBSTRUENT_LOSS" to "종성 폐쇄음",
     )
 
     /** Resolve a Korean label for the given L1 signature. Returns ``null`` when unknown. */

@@ -753,3 +753,152 @@ def test_ja_coda_nasal_to_m_no_collision_with_to_n():
     diag = _diagnose(["k0", "aa", "mm"], ["k0", "aa", "nn"], "감")
     target = next(e for e in diag.errors if e.op.canon == "mm")
     assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_NASAL_TO_N
+
+
+# ---------- I. ja-epenthesis-uu 후속: JA 종성 탈락 + 모음 첨가 (real failing shape) -
+
+
+def _diagnose_with_posteriors(canonical, realized, pron, posteriors):
+    """diagnose_utterance with realized_posteriors set, to exercise the
+    confidence gate (unit tests elsewhere pass None which disables it)."""
+    return diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=pron,
+        rule_traces=[],
+        realized_posteriors=posteriors,
+    )
+
+
+def test_ja_coda_nasal_epenthesis_substitution_ng_to_xx():
+    """안녕→안녀(으): 종성 ㅇ(ng)이 모음 ㅡ(xx)로 정렬되는 SUBSTITUTION.
+    jiwer가 종성탈락+첨가를 한 칸 치환으로 접어서 INSERTION 패턴이 못 잡던
+    바로 그 형태 — 이제 JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE 가 잡아야 한다."""
+    diag = _diagnose(["nn", "yv", "ng"], ["nn", "yv", "xx"], "녕")
+    target = next(e for e in diag.errors if e.op.canon == "ng")
+    assert target.op.op == "substitute"
+    assert target.canonical_syllable_position == "coda"
+    assert (
+        match_l1_signature(target, L1.JA)
+        == L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE
+    )
+
+
+def test_ja_coda_obstruent_loss_omission():
+    """밥 → [pa]: 종성 폐쇄음 ㅂ(p0) 완전 탈락은 JA_CODA_OBSTRUENT_LOSS."""
+    diag = _diagnose(["p0", "aa", "p0"], ["p0", "aa"], "밥")
+    target = next(e for e in diag.errors if e.op.canon == "p0" and e.op.realized is None)
+    assert target.op.op == "delete"
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_coda_obstruent_loss_substitution_to_vowel():
+    """밥 → 바브: 종성 ㅂ(p0)이 첨가 모음 ㅡ(xx)로 대체된 SUBSTITUTION 형태."""
+    diag = _diagnose(["p0", "aa", "p0"], ["p0", "aa", "xx"], "밥")
+    target = next(e for e in diag.errors if e.op.canon == "p0" and e.op.realized == "xx")
+    assert target.op.op == "substitute"
+    assert target.canonical_syllable_position == "coda"
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_coda_obstruent_loss_substitution_to_uu():
+    """십 → 시(무): 종성 ㅂ(p0)이 'う' 반영 모음 ㅜ(uu)로 대체."""
+    diag = _diagnose(["s0", "ii", "p0"], ["s0", "ii", "mm", "uu"], "십")
+    target = next(e for e in diag.errors if e.op.canon == "p0")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_coda_obstruent_loss_substitution_to_ii():
+    """맛 → 마시: ㅅ/ㅊ 계열 첨가 모음 ㅣ(ii). ja-epenthesis-uu 후속에서 확장한
+    epenthetic vowel (폐쇄음 t0 받침이 ii로 대체)."""
+    diag = _diagnose(["mm", "aa", "t0"], ["mm", "aa", "ii"], "맛")
+    target = next(e for e in diag.errors if e.op.canon == "t0")
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_vowel_epenthesis_ii_insertion():
+    """シ/チ epenthesis: 종성 유지 + ㅣ(ii) 첨가도 모음 첨가로 잡혀야 한다."""
+    diag = _diagnose(["c0", "ii", "p0"], ["c0", "ii", "p0", "ii"], "집")
+    target = next(e for e in diag.errors if e.op.op == "insert")
+    assert (
+        match_l1_signature(target, L1.JA)
+        == L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE
+    )
+
+
+def test_ja_coda_obstruent_loss_does_not_fire_in_onset():
+    """어두 평음은 coda 한정 OBSTRUENT_LOSS에 잡히면 안 된다 (position=coda)."""
+    # 가 → [아]: 어두 ㄱ(k0) 탈락 (onset)
+    diag = _diagnose(["k0", "aa", "k0", "aa"], ["aa", "k0", "aa"], "가가")
+    target = next((e for e in diag.errors if e.op.canon == "k0"
+                   and e.canonical_syllable_position == "onset"), None)
+    if target is None:
+        return
+    assert match_l1_signature(target, L1.JA) != L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_coda_obstruent_loss_l1_filtered_to_ja():
+    """ZH 학습자의 종성 폐쇄음 탈락은 ZH_CODA_OBSTRUENT_LOSS, JA는 JA_CODA_OBSTRUENT_LOSS
+    — L1 필터링이 caller에서 처리되어 평행 시그니처가 섞이지 않는다."""
+    diag = _diagnose(["p0", "aa", "p0"], ["p0", "aa", "xx"], "밥")
+    target = next(e for e in diag.errors if e.op.canon == "p0" and e.op.realized == "xx")
+    assert match_l1_signature(target, L1.ZH) == L1Signature.ZH_CODA_OBSTRUENT_LOSS
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_ja_epenthesis_insertion_survives_low_posterior_gate():
+    """confidence gate (realized_posteriors 설정) — 약한 첨가 모음(posterior 0.2)이
+    INSERTION 형태로 살아남아야 한다. epenthesis는 음향적으로 약한 게 본질이라
+    min_posterior(0.40) 게이트에서 면제된다."""
+    # 책 → 채그(xx 첨가). 첨가 모음 posterior만 0.2로 낮게.
+    diag = _diagnose_with_posteriors(
+        ["ch", "ee", "k0"],
+        ["ch", "ee", "k0", "xx"],
+        "책",
+        [0.99, 0.99, 0.99, 0.20],
+    )
+    target = next((e for e in diag.errors if e.op.op == "insert"), None)
+    assert target is not None, "low-posterior epenthesis insertion was dropped by the gate"
+    assert (
+        match_l1_signature(target, L1.JA)
+        == L1Signature.JA_VOWEL_EPENTHESIS_OPEN_SYLLABLE
+    )
+
+
+def test_ja_coda_loss_substitution_survives_low_posterior_gate():
+    """coda→모음 SUBSTITUTION(밥→바브, p0→xx) 도 약한 posterior에서 살아남아야 한다."""
+    diag = _diagnose_with_posteriors(
+        ["p0", "aa", "p0"],
+        ["p0", "aa", "xx"],
+        "밥",
+        [0.99, 0.99, 0.20],
+    )
+    target = next((e for e in diag.errors if e.op.canon == "p0"), None)
+    assert target is not None, "low-posterior coda→vowel substitution was dropped"
+    assert match_l1_signature(target, L1.JA) == L1Signature.JA_CODA_OBSTRUENT_LOSS
+
+
+def test_non_epenthesis_low_posterior_substitution_still_dropped():
+    """게이트 면제는 epenthesis 형태에 한정 — 어두 자음 치환(k0→t0)이 낮은
+    posterior면 여전히 억제되어야 native FP를 막는다."""
+    diag = _diagnose_with_posteriors(
+        ["k0", "aa", "k0", "uu"],
+        ["t0", "aa", "k0", "uu"],
+        "가구",
+        [0.20, 0.99, 0.99, 0.99],
+    )
+    # 어두 k0→t0 치환은 epenthesis 형태가 아니므로 게이트에서 제거됨.
+    onset_sub = next(
+        (e for e in diag.errors if e.op.canon == "k0" and e.op.realized == "t0"), None
+    )
+    assert onset_sub is None, "non-epenthesis low-posterior substitution should be gated out"
+
+
+def test_ja_coda_obstruent_loss_has_message_and_drill():
+    """신설 시그니처는 L1_MESSAGES 와 DRILL_BANK 에 모두 등록돼 있어야 한다 —
+    silent feedback 방지."""
+    from bareun_feedback.templates import DRILL_BANK, L1_MESSAGES
+
+    assert L1Signature.JA_CODA_OBSTRUENT_LOSS in L1_MESSAGES
+    assert L1Signature.JA_CODA_OBSTRUENT_LOSS in DRILL_BANK
