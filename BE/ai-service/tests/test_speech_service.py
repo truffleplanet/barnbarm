@@ -135,8 +135,11 @@ def test_augment_words_adds_llm_message_when_rule_silent():
     assert feedback[0].source == "llm"
     # Classification carried forward from the matching diagnosis.
     assert feedback[0].l1Signature == "ZH_VOWEL_EO_O_MERGER"
-    assert feedback[0].canonical == "vv"
-    assert feedback[0].realized == "oo"
+    # canonical/realized are normalized to 한글 자모 (never raw K-SAMPA) so the
+    # FE never renders "vv"/"oo" to the learner. Input here is K-SAMPA to prove
+    # the normalization holds even for legacy producers.
+    assert feedback[0].canonical == "ㅓ"
+    assert feedback[0].realized == "ㅗ"
 
 
 def test_augment_keeps_rule_feedback_and_appends_llm():
@@ -338,3 +341,62 @@ def test_augment_handles_text_only_response_without_fence():
     with patch.object(speech_service, "generate_text", new=_mock_generate_text(raw)):
         out = _run(speech_service.augment_word_results([word]))
     assert any("ㅓ를 다시" in f.content for f in out[0].feedback)
+
+
+# ---------- K-SAMPA leakage guards (사용자 피드백에 음소 코드 노출 방지) ----------
+
+
+def test_sanitize_ksampa_replaces_standalone_tokens():
+    san = speech_service._sanitize_ksampa
+    # 한글에 바로 붙은 코드도 격리·치환
+    assert san("받침 ll을 약하게 발음했어요") == "받침 ㄹ을 약하게 발음했어요"
+    assert san("c0 소리가 부정확해요") == "ㅈ 소리가 부정확해요"
+    assert san("[k0]을 더 세게") == "[ㄱ]을 더 세게"
+    assert san("ss와 s0를 구분하세요") == "ㅆ와 ㅅ를 구분하세요"
+    # 이미 한글이거나 K-SAMPA가 없으면 변형 없음
+    assert san("받침 ㄹ을 발음하세요") == "받침 ㄹ을 발음하세요"
+    assert san("표준 발음을 들어보세요") == "표준 발음을 들어보세요"
+
+
+def test_build_llm_payload_normalizes_ksampa_diagnosis():
+    """진단 canonical/realized가 K-SAMPA로 들어와도 LLM payload엔 한글만 실린다."""
+    ctx = speech_service.WordFeedbackContext(
+        original="어머니",
+        standardPronunciation="어머니",
+        userPronunciation="오모니",
+        isCorrect=False,
+        ruleFeedback=[],
+        diagnosis=[PhonemeResult(canonical="vv", realized="oo", syllableIndex=0)],
+    )
+    payload = speech_service._build_llm_payload([ctx])
+    assert '"vv"' not in payload and '"oo"' not in payload
+    assert "ㅓ" in payload and "ㅗ" in payload
+
+
+def test_augment_sanitizes_ksampa_leaked_by_llm():
+    """LLM이 지시를 어기고 K-SAMPA를 content에 노출해도 사용자에겐 한글만 간다."""
+    diag = PhonemeResult(canonical="ㄹ", realized=None, syllableIndex=0)
+    word = _make_word(rule_feedback=[], phoneme_results=[diag])
+    llm = json.dumps(
+        {
+            "items": [
+                {
+                    "wordIndex": 0,
+                    "content": "받침 ll을 더 또렷이 발음해 보세요.",
+                    "severity": "warn",
+                }
+            ]
+        }
+    )
+    with patch.object(speech_service, "generate_text", new=_mock_generate_text(llm)):
+        out = _run(speech_service.augment_word_results([word]))
+    contents = " ".join(f.content for f in out[0].feedback)
+    assert "ll" not in contents
+    assert "받침 ㄹ을" in contents
+
+
+def test_prompt_does_not_teach_ksampa():
+    """프롬프트가 canonical을 K-SAMPA라 가르치던 회귀 — 한글 전제 + 가드 유지."""
+    instr = speech_service._PRONUNCIATION_FEEDBACK_INSTRUCTION
+    assert "K-SAMPA → 한글 대응" not in instr  # 거짓 매핑표 제거됨
+    assert "영문 음소 코드" in instr  # K-SAMPA 출력 금지 가드 존재

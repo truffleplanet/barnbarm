@@ -26,6 +26,7 @@ new callers should use :func:`augment_word_results`.
 from __future__ import annotations
 
 import json
+import re
 import time
 from functools import lru_cache
 from typing import Any
@@ -111,8 +112,8 @@ _PRONUNCIATION_FEEDBACK_INSTRUCTION = """\
 - userPronunciation: 사용자가 실제로 발음한 결과 (한글)
 - ruleFeedback: 룰 기반 1차 피드백(이미 생성된 피드백이 있을 수 있음)
 - diagnosis: 음소(phoneme) 단위 오류 진단 목록.
-    각 항목: {syllableIndex, canonical(K-SAMPA), realized(K-SAMPA|null), errorForm, l1Signature, posterior}
-    K-SAMPA → 한글 대응 예시: k0=ㄱ, kh=ㅋ, kk=ㄲ, t0=ㄷ, p0=ㅂ, nn=ㄴ, mm=ㅁ, ng=ㅇ, ll=ㄹ, aa=ㅏ, ee=ㅔ, oo=ㅗ, uu=ㅜ, vv=ㅓ, xx=ㅡ, ii=ㅣ.
+    각 항목: {syllableIndex, canonical, realized, errorForm, l1Signature, posterior}
+    canonical/realized는 이미 한글 자모(예: "ㄱ", "ㄴ", "ㅏ")로 변환되어 들어옵니다. 그대로 인용하세요 — 별도 변환이 필요 없습니다.
 
 [작업]
 1) ruleFeedback이 비어있거나 빈약한(매우 일반적인) 오류에 대해 학습자 친화적 한국어 한 줄 피드백을 새로 생성하세요.
@@ -133,8 +134,71 @@ _PRONUNCIATION_FEEDBACK_INSTRUCTION = """\
   ]
 }
 
+[필수 규칙]
+- content(학습자가 읽을 문장)에는 한글 자모(ㄱ, ㄴ, ㅏ 등)만 사용하세요. k0·nn·ll·aa·c0 같은 영문 음소 코드(K-SAMPA)나 ZH_VOWEL_EO_O_MERGER 같은 내부 코드를 content에 절대 노출하지 마세요. 학습자는 이를 이해하지 못합니다.
+- 모국어 간섭(l1Signature)이나 오류 유형(errorForm)은 한국어로 풀어 설명하세요.
+
 오류가 없거나 보강할 필요가 없으면 items는 빈 배열로 반환하세요.
 """
+
+
+# ---------------------------------------------------------------------------
+# K-SAMPA 출력 안전망
+# ---------------------------------------------------------------------------
+# speech-worker는 진단 음소를 이미 한글 자모로 변환해 보낸다(``ksampa_to_jamo``).
+# 하지만 LLM이 생성하는 ``content`` 는 별도 텍스트라, 프롬프트 지시를 어기고
+# K-SAMPA 코드(k0/nn/ll …)를 노출할 수 있다. 사용자에게 영문 음소 코드가 새는
+# 것을 막는 최종 방어선으로, 단독 K-SAMPA 토큰을 한글 자모로 치환한다.
+# (templates.py / k_sampa_inverse.py 의 매핑과 동일 — 36 음소 전부 커버.)
+_KSAMPA_TO_JAMO_DISPLAY: dict[str, str] = {
+    "k0": "ㄱ", "kk": "ㄲ", "kh": "ㅋ",
+    "t0": "ㄷ", "tt": "ㄸ", "th": "ㅌ",
+    "p0": "ㅂ", "pp": "ㅃ", "ph": "ㅍ",
+    "c0": "ㅈ", "cc": "ㅉ", "ch": "ㅊ",
+    "s0": "ㅅ", "ss": "ㅆ", "hh": "ㅎ",
+    "nn": "ㄴ", "mm": "ㅁ", "ng": "ㅇ", "ll": "ㄹ",
+    "aa": "ㅏ", "ee": "ㅔ", "ii": "ㅣ", "oo": "ㅗ",
+    "uu": "ㅜ", "vv": "ㅓ", "xx": "ㅡ",
+    "ya": "ㅑ", "ye": "ㅖ", "yo": "ㅛ", "yu": "ㅠ", "yv": "ㅕ",
+    "wa": "ㅘ", "we": "ㅞ", "wi": "ㅟ", "wv": "ㅝ", "xi": "ㅢ",
+}  # fmt: skip
+
+# 한글은 Python ``\w`` 에 포함돼 영문↔한글 사이엔 ``\b`` 가 서지 않는다(예:
+# "받침 nn을"). 그래서 단어경계 대신 "앞뒤가 ASCII 영숫자가 아님"으로 토큰을
+# 격리해 한글에 바로 붙은 코드도 잡는다. 긴 토큰 우선 정렬은 불필요(모두 2자).
+_KSAMPA_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9])(" + "|".join(_KSAMPA_TO_JAMO_DISPLAY) + r")(?![A-Za-z0-9])"
+)
+
+
+def _sanitize_ksampa(text: str) -> str:
+    """LLM이 노출한 단독 K-SAMPA 토큰을 한글 자모로 치환(출력 후처리 안전망)."""
+    if not text:
+        return text
+    return _KSAMPA_TOKEN_RE.sub(lambda m: _KSAMPA_TO_JAMO_DISPLAY[m.group(1)], text)
+
+
+def _to_jamo_token(tok: str | None) -> str | None:
+    """단일 음소 토큰을 한글 자모로 정규화. 이미 한글이거나 미지값이면 그대로."""
+    if not tok:
+        return tok
+    return _KSAMPA_TO_JAMO_DISPLAY.get(tok, tok)
+
+
+def _diag_payload(d: PhonemeResult) -> dict[str, Any]:
+    """LLM 프롬프트용 진단 dict — canonical/realized를 한글 자모로 정규화.
+
+    speech-worker는 이미 한글로 변환해 보내지만, 레거시/다른 producer가
+    K-SAMPA를 실어 보낼 수 있어 여기서 한 번 더 못박는다. 그래야 프롬프트가
+    "canonical은 한글"이라고 단언할 수 있고, LLM이 흉내 낼 K-SAMPA 입력
+    자체가 사라진다.
+    """
+    dd = d.model_dump(exclude_none=True)
+    if "canonical" in dd:
+        dd["canonical"] = _to_jamo_token(dd["canonical"])
+    if "realized" in dd:
+        dd["realized"] = _to_jamo_token(dd["realized"])
+    return dd
 
 
 def _phoneme_results_from_word(word: Any) -> list[PhonemeResult]:
@@ -196,7 +260,7 @@ def _build_llm_payload(words: list[WordFeedbackContext]) -> str:
                 "ruleFeedback": [
                     {"type": f.type, "content": f.content} for f in w.ruleFeedback
                 ],
-                "diagnosis": [d.model_dump(exclude_none=True) for d in w.diagnosis],
+                "diagnosis": [_diag_payload(d) for d in w.diagnosis],
             }
             for i, w in enumerate(words)
         ]
@@ -274,8 +338,8 @@ def _fallback_feedback(word: WordFeedbackContext) -> list[WordFeedback]:
                     content=content,
                     severity="info",
                     syllableIndex=diag.syllableIndex,
-                    canonical=diag.canonical,
-                    realized=diag.realized,
+                    canonical=_to_jamo_token(diag.canonical),
+                    realized=_to_jamo_token(diag.realized),
                     l1Signature=diag.l1Signature,
                     errorForm=diag.errorForm,
                     source="fallback",
@@ -311,6 +375,8 @@ def _coerce_llm_items_to_feedback(
         content = (it.get("content") or "").strip()
         if not content:
             continue
+        # 안전망: LLM이 프롬프트 지시를 어기고 K-SAMPA 코드를 노출하면 한글로 치환.
+        content = _sanitize_ksampa(content)
         syllable_index = it.get("syllableIndex")
         try:
             syllable_index = (
@@ -340,8 +406,8 @@ def _coerce_llm_items_to_feedback(
             syllableIndex=syllable_index,
             errorForm=diag.errorForm if diag else None,
             l1Signature=diag.l1Signature if diag else None,
-            canonical=diag.canonical if diag else None,
-            realized=diag.realized if diag else None,
+            canonical=_to_jamo_token(diag.canonical) if diag else None,
+            realized=_to_jamo_token(diag.realized) if diag else None,
             source="llm",
         )
         grouped.setdefault(word_index, []).append(fb)
