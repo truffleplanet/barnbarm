@@ -41,6 +41,7 @@ import logging
 import os
 
 from bareun_common.schemas import FeedbackResult, G2PResult
+from bareun_scoring.alignment import AlignOp
 from bareun_scoring.diagnosis import DiagnosedError
 
 from app.adapters.labels import (
@@ -139,25 +140,171 @@ def _pronunciation_per_word(g2p: G2PResult, n_words: int) -> list[str]:
     return [g2p.pronunciation] * n_words
 
 
-def _recognized_per_word(recognized_text: str, n_words: int) -> list[str]:
+def _canonical_phoneme_to_word(pronunciation: str) -> list[int]:
+    """For each canonical K-SAMPA phoneme index, the word it belongs to.
+
+    The phoneme axis mirrors ``hangul_to_ksampa(pronunciation)``: every
+    Hangul syllable contributes its onset (unless silent ㅇ), nucleus and
+    optional coda, in NFD order. Whitespace in ``pronunciation`` marks a
+    word boundary but emits no phoneme, so it only advances ``word_idx``.
+
+    Returned list aligns 1:1 with ``hangul_to_ksampa(pronunciation)`` and is
+    indexed by ``AlignOp.canon_idx``. ``g2pk2`` preserves whitespace and
+    Korean phonological rules never change syllable count or word
+    boundaries, so this word axis matches ``input_text.split()`` 1:1
+    (verified in tests).
+    """
+    import unicodedata
+
+    nfd = unicodedata.normalize("NFD", pronunciation)
+    out: list[int] = []
+    word_idx = 0
+    seen_text_in_word = False
+    for ch in nfd:
+        cp = ord(ch)
+        if ch.isspace():
+            if seen_text_in_word:
+                word_idx += 1
+                seen_text_in_word = False
+            continue
+        if 0x1100 <= cp <= 0x1112:
+            seen_text_in_word = True
+            if ch != "ᄋ":  # silent onset ㅇ emits no phoneme
+                out.append(word_idx)
+        elif 0x1161 <= cp <= 0x1175 or 0x11A8 <= cp <= 0x11C2:
+            seen_text_in_word = True
+            out.append(word_idx)
+        else:
+            # Latin / punctuation inside a word — no phoneme, but keep the
+            # word "open" so a following syllable stays in the same word.
+            seen_text_in_word = True
+    return out
+
+
+def _recognized_per_word_from_alignment(
+    *,
+    alignment: list[AlignOp],
+    pronunciation: str,
+    n_words: int,
+) -> list[str] | None:
+    """Slice the realized (recognized) phonemes per word via phoneme alignment.
+
+    The recognizer concatenates phonemes with no word delimiter (wav2vec2's
+    ``|`` token is dropped during CTC decoding and g2pk2 strips whitespace
+    when producing canonical K-SAMPA), so ``recognized_text`` arrives as one
+    unbroken Hangul chunk. We therefore cannot split it on whitespace.
+
+    Instead we reuse the canonical↔realized phoneme alignment that
+    ``diagnose_utterance`` already computed (jiwer Levenshtein). Each
+    realized phoneme is attributed to the word of the canonical phoneme it
+    aligned to; inserted phonemes (no canonical anchor) carry forward to the
+    word of the preceding phoneme. The per-word phoneme groups are then
+    re-synthesised to Hangul with ``ksampa_to_hangul`` — the same function
+    that built ``recognized_text`` — so each word shows only the slice of the
+    learner's pronunciation that lines up with it.
+
+    Returns ``None`` when projection is not possible (no alignment, empty
+    pronunciation, or no realized phonemes survive), letting the caller fall
+    back to the whitespace/proportional path. Acoustic confidence and the
+    phoneme diagnosis itself are untouched — this only governs *display*
+    attribution of the reconstructed Hangul.
+    """
+    if n_words <= 0 or not alignment or not pronunciation:
+        return None
+    from bareun_g2p import ksampa_to_hangul
+
+    phon_to_word = _canonical_phoneme_to_word(pronunciation)
+    if not phon_to_word:
+        return None
+
+    per_word_phonemes: list[list[str]] = [[] for _ in range(n_words)]
+    last_word = 0
+    any_realized = False
+    for op in alignment:
+        # Resolve the word this op anchors to via its canonical phoneme.
+        if op.canon_idx is not None and 0 <= op.canon_idx < len(phon_to_word):
+            last_word = phon_to_word[op.canon_idx]
+        # Deletions have no realized phoneme — they only advance the anchor.
+        if op.realized is None:
+            continue
+        # Inserts (canon_idx is None) inherit the carried-forward word.
+        word_idx = last_word
+        if 0 <= word_idx < n_words:
+            per_word_phonemes[word_idx].append(op.realized)
+            any_realized = True
+    if not any_realized:
+        return None
+
+    return [ksampa_to_hangul(toks) if toks else "" for toks in per_word_phonemes]
+
+
+def _recognized_per_word_proportional(recognized_text: str, n_words: int) -> list[str]:
+    """Distribute a single-chunk ``recognized_text`` across words by syllable count.
+
+    Last-resort fallback when phoneme-alignment projection is unavailable
+    (e.g. the diagnosis was skipped, so no alignment exists) yet the
+    whitespace token count still mismatches ``n_words``. Splits the
+    reconstructed Hangul into ``n_words`` contiguous slices proportional to
+    each word's share of the total syllable budget.
+
+    This never invents characters (WS1 guarantee) — it only re-buckets the
+    syllables the recognizer actually produced. It is strictly better than
+    the legacy "everything on word 0" behaviour, which mis-attributed the
+    whole utterance to the first word.
+    """
+    chunk = recognized_text.strip()
+    if n_words == 1:
+        return [chunk]
+    syllables = [c for c in chunk if _HANGUL_LO <= ord(c) <= _HANGUL_HI]
+    n_syl = len(syllables)
+    if n_syl == 0:
+        # No Hangul syllables to distribute — keep the raw chunk on word 0.
+        out = [""] * n_words
+        out[0] = chunk
+        return out
+    # Even split with the remainder spread over the leading words so no
+    # syllable is dropped and total length is preserved.
+    base, extra = divmod(n_syl, n_words)
+    out = []
+    cursor = 0
+    for i in range(n_words):
+        take = base + (1 if i < extra else 0)
+        out.append("".join(syllables[cursor : cursor + take]))
+        cursor += take
+    return out
+
+
+def _recognized_per_word(
+    recognized_text: str,
+    n_words: int,
+    *,
+    alignment: list[AlignOp] | None = None,
+    pronunciation: str | None = None,
+) -> list[str]:
     """Slice ``recognized_text`` into ``n_words`` Hangul word tokens.
 
-    WS2 populates ``recognized_text`` as a whitespace-preserving Hangul
-    reconstruction of the K-SAMPA phoneme tokens. With high-fidelity
-    reconstruction the whitespace pattern mirrors ``input_text.split()``.
+    ``recognized_text`` is the K-SAMPA → 한글 reconstruction of what the
+    learner said. Because CTC decoding drops the word-delimiter token and
+    g2pk2 strips whitespace from the canonical phonemes, the reconstruction
+    arrives as one unbroken chunk with no reliable word boundaries — so a
+    plain ``split()`` collapses to a single token and the whole utterance
+    used to land on word 0 (the reported bug).
 
-    Length-mismatch policy (WS1 guarantee — see Critical Files in the
-    plan): we never invent text the recognizer didn't produce. Specifically:
+    Resolution order:
 
-    * Token count matches → 1:1 zip, returned as-is.
-    * Token count mismatch and ``recognized_text`` non-empty → put the
-      entire reconstructed string on word 0 and emit empty strings for
-      the rest. This way the user still sees what they said somewhere,
-      and the empty strings are unambiguously "we couldn't attribute
-      this slice to a specific word".
-    * ``recognized_text`` empty (e.g. WS2 not yet wired) → all empty
-      strings. Caller (the adapter) keeps userPronunciation = "" so
-      "(불명확)" never appears.
+    1. Whitespace tokenization matches ``n_words`` 1:1 → return as-is (the
+       rare case where boundaries survived, plus the hand-crafted test
+       fixtures that pass already-spaced strings).
+    2. Phoneme-alignment projection (``alignment`` + ``pronunciation``
+       supplied) → attribute each realized phoneme to its aligned word and
+       re-synthesise per word. This is the accurate path for the real
+       pipeline; near-zero cost since the alignment already exists.
+    3. Syllable-proportional split → contiguous slices sized by each word's
+       syllable share. Last resort when no alignment is available.
+
+    WS1 guarantee throughout: we never invent text the recognizer didn't
+    produce, and ``recognized_text`` empty → all empty strings so the
+    "(불명확)" sentinel never appears.
     """
     if n_words <= 0:
         return []
@@ -166,18 +313,27 @@ def _recognized_per_word(recognized_text: str, n_words: int) -> list[str]:
     tokens = recognized_text.split()
     if len(tokens) == n_words:
         return tokens
-    # Mismatch: degrade to "everything on word 0" rather than dropping
-    # any of the user's reconstructed pronunciation. Log so WS2 round-trip
-    # regressions are visible.
+
+    # Token count mismatch — recognized_text is (almost always) one chunk
+    # with no word boundaries. Try phoneme-alignment projection first.
+    if alignment and pronunciation:
+        projected = _recognized_per_word_from_alignment(
+            alignment=alignment,
+            pronunciation=pronunciation,
+            n_words=n_words,
+        )
+        if projected is not None:
+            return projected
+
+    # No alignment available (e.g. skipped diagnosis) — degrade to a
+    # syllable-proportional split rather than dumping everything on word 0.
     logger.warning(
-        "recognized_text tokenization mismatch (text=%d words, recognized=%d); "
-        "attributing whole reconstruction to word 0",
+        "recognized_text tokenization mismatch (text=%d words, recognized=%d) "
+        "and no phoneme alignment available; distributing by syllable count",
         n_words,
         len(tokens),
     )
-    out = [""] * n_words
-    out[0] = recognized_text.strip()
-    return out
+    return _recognized_per_word_proportional(recognized_text, n_words)
 
 
 def _levenshtein_chars(a: str, b: str) -> int:
@@ -399,6 +555,7 @@ def to_word_results(
     surface_policy: str = "l1_plus_process",
     skipped_reason: str | None = None,
     recognized_text: str = "",
+    alignment: list[AlignOp] | None = None,
 ) -> list[WordPronunciationResult]:
     """Build wordResults for one utterance. See module docstring for the
     contract this implements.
@@ -408,13 +565,25 @@ def to_word_results(
     wired the pipeline yet). It is sliced per-word and stored as each
     word's ``userPronunciation`` — the previous "(불명확)"/tok-or-std
     fallback is gone.
+
+    ``alignment`` is the canonical↔realized phoneme alignment from
+    ``UtteranceDiagnosis.alignment``. When supplied it drives per-word
+    slicing of ``recognized_text`` via phoneme-alignment projection
+    (``_recognized_per_word``), which is the only reliable way to split the
+    delimiter-less reconstruction back into words. Optional so existing
+    callers (and tests passing already-spaced strings) keep working.
     """
     word_tokens, syl_to_word = _build_syllable_to_word(input_text)
     if not word_tokens:
         return []
 
     standard_per_word = _pronunciation_per_word(g2p, len(word_tokens))
-    recognized_per_word = _recognized_per_word(recognized_text, len(word_tokens))
+    recognized_per_word = _recognized_per_word(
+        recognized_text,
+        len(word_tokens),
+        alignment=alignment,
+        pronunciation=g2p.pronunciation,
+    )
 
     # ---- reading-performance / utterance guard fallback ----
     if skipped_reason:

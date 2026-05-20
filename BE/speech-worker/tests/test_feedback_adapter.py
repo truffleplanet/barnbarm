@@ -285,21 +285,192 @@ def test_recognized_text_empty_fallback_to_empty_string():
     assert results[0].userPronunciation != g2p.pronunciation
 
 
-def test_recognized_text_token_mismatch_attaches_to_first_word():
-    """recognized_text 토큰 수가 input_text와 다르면 전체를 첫 word에."""
+def test_recognized_text_mismatch_no_alignment_distributes_proportionally():
+    """alignment이 없고 토큰 수도 mismatch면 음절 비례로 분배 (전체 word 0 금지).
+
+    구버그: 공백 없는 recognized_text는 전부 첫 word에 매칭됐다. 이제
+    alignment이 없을 때(예: 진단 스킵)도 "전체 word 0" 대신 음절 수에 비례한
+    연속 슬라이스로 분배한다. recognizer가 만든 음절은 하나도 버리지 않는다.
+    """
     g2p = to_g2p_result("어머니가 간다")
     results = to_word_results(
         input_text="어머니가 간다",
         g2p=g2p,
         diagnosed=[],
         feedback=build_feedback(errors=[], input_text="어머니가 간다"),
-        recognized_text="어무니가간다",  # 공백 없이 한 덩어리
+        recognized_text="어무니가간다",  # 공백 없이 한 덩어리, alignment 미제공
     )
-    assert results[0].userPronunciation == "어무니가간다"
-    assert results[1].userPronunciation == ""
+    # 5음절 / 2단어 → 3 + 2 (앞 단어가 나머지 흡수)
+    assert results[0].userPronunciation == "어무니"
+    assert results[1].userPronunciation == "가간다"
+    # 구버그 회귀 가드: 전체가 word 0에 몰리면 안 됨.
+    assert results[1].userPronunciation != ""
+    # 음절 손실 없음: 재구성 합치면 원본과 동일.
+    assert "".join(r.userPronunciation for r in results) == "어무니가간다"
     # 어디에도 "(불명확)" 없어야.
     for r in results:
         assert "불명확" not in r.userPronunciation
+
+
+def test_recognized_text_word_split_via_phoneme_alignment():
+    """버그 재현 케이스: 공백 없는 recognized_text를 음소 정렬로 단어별 분배.
+
+    표준: "휴가 때 어디에 여행 가고 싶어요" / ASR: "휴가대거기애여행가고서요"
+    (한 덩어리). split() 토큰은 1개라 6단어와 mismatch → 음소 정렬 투영으로
+    각 단어가 자기 구간만 보여줘야 한다 (구버그: 전부 첫 단어 "휴가"에 매칭).
+    """
+    text = "휴가 때 어디에 여행 가고 싶어요"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = hangul_to_ksampa("휴가대거기애여행가고서요")
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="휴가대거기애여행가고서요",
+        alignment=diag.alignment,
+    )
+    assert len(results) == 6
+    user = [r.userPronunciation for r in results]
+    # 핵심: 전부 첫 단어에 몰리지 않는다 (구버그 가드).
+    assert user[0] != "휴가대거기애여행가고서요"
+    # 정확히 정렬된 단어들은 제대로 복원된다.
+    assert user[0] == "휴가"
+    assert user[3] == "여행"
+    assert user[4] == "가고"
+    # 모든 단어가 비어있지 않고 각자 자기 구간을 가진다.
+    assert all(u for u in user)
+    # 재구성된 음절 총량이 recognizer 출력과 동일 (음절 손실/발명 없음).
+    assert sum(len(u) for u in user) == len("휴가대거기애여행가고서요")
+    for r in results:
+        assert "불명확" not in r.userPronunciation
+
+
+def test_word_split_alignment_with_dropped_syllable():
+    """학습자가 두 번째 단어 음절을 통째로 빠뜨려도 단어 경계가 유지된다.
+
+    "달 물 별"에서 가운데 "물"의 음소를 모두 탈락시키면 (delete ops),
+    realized에는 "물" 음소가 없다. 정렬 투영은 그 단어를 빈 문자열로 남기고
+    나머지 단어는 자기 음소만 보여준다.
+    """
+    text = "달 물 별"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    # 달 (t0 aa ll) + (물 탈락) + 별 (p0 yv ll)
+    realized = ["t0", "aa", "ll", "p0", "yv", "ll"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="달별",  # 가운데 단어 통째로 사라진 한 덩어리
+        alignment=diag.alignment,
+    )
+    assert len(results) == 3
+    user = [r.userPronunciation for r in results]
+    assert user[0] == "달"
+    assert user[1] == ""  # 탈락한 단어는 빈 문자열
+    assert user[2] == "별"
+
+
+def test_word_split_alignment_with_inserted_phoneme():
+    """삽입 음소(canonical 앵커 없음)는 직전 단어로 carry-forward 된다."""
+    text = "달 별"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    # 달 (t0 aa ll) + 삽입 모음 (xx) + 별 (p0 yv ll)
+    realized = ["t0", "aa", "ll", "xx", "p0", "yv", "ll"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="다르별",
+        alignment=diag.alignment,
+    )
+    assert len(results) == 2
+    # 삽입 음소가 어디로 가든 단어가 둘 다 비지 않고, 음절 손실이 없어야 한다.
+    user = [r.userPronunciation for r in results]
+    assert all(u for u in user)
+    assert user[1].endswith("별")
+
+
+def test_word_split_empty_recognized_with_alignment_stays_empty():
+    """recognized_text가 비어 있으면 alignment이 있어도 전부 빈 문자열.
+
+    WS1 보장: recognizer가 아무 것도 못 냈으면 텍스트를 발명하지 않는다.
+    """
+    text = "달 물"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = ["t0", "aa", "ll", "mm", "uu", "ll"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="",  # recognizer 빈 출력
+        alignment=diag.alignment,
+    )
+    assert all(r.userPronunciation == "" for r in results)
+
+
+def test_word_split_whitespace_preserved_takes_precedence():
+    """recognized_text에 공백이 살아 토큰 수가 맞으면 정렬 투영보다 우선한다."""
+    text = "달 물"
+    g2p = to_g2p_result(text)
+    canonical = hangul_to_ksampa(g2p.pronunciation)
+    realized = ["t0", "aa", "ll", "mm", "uu", "ll"]
+    diag = diagnose_utterance(
+        canonical_phonemes=canonical,
+        realized_phonemes=realized,
+        realized_timestamps=_ts(realized),
+        canonical_pronunciation=g2p.pronunciation,
+        rule_traces=g2p.rule_traces,
+    )
+    fb = build_feedback(errors=diag.errors, input_text=text)
+    results = to_word_results(
+        input_text=text,
+        g2p=g2p,
+        diagnosed=diag.errors,
+        feedback=fb,
+        recognized_text="다 무",  # 공백 살아있음(2토큰) → 그대로 사용
+        alignment=diag.alignment,
+    )
+    assert [r.userPronunciation for r in results] == ["다", "무"]
 
 
 def test_phoneme_results_attached_to_word_with_errors():

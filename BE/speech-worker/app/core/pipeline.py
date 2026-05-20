@@ -609,6 +609,10 @@ async def process_speech_request(req: SpeechRequest) -> SpeechResponse:
             surface_policy=surface_policy_effective,
             skipped_reason=diag.skipped_reason,
             recognized_text=asr_out.result.recognized_text or "",
+            # diag.alignment is the canonical↔realized phoneme alignment;
+            # the adapter projects it onto word boundaries to slice the
+            # delimiter-less recognized_text per word (the word-split fix).
+            alignment=diag.alignment,
         )
         drill_pairs = to_drill_pairs(feedback)
     except Exception as exc:
