@@ -2,7 +2,7 @@
 
 날짜: 2026-05-19
 관련 트랙: Track K (HTTP/WS 도입) — 본 트랙은 그 path 를 **Kafka 기반**으로 영구 전환.
-선행 문서: [AI/docs/whisper-runpod-pod-architecture-2026-05-19.md](./whisper-runpod-pod-architecture-2026-05-19.md)
+선행 컨텍스트: Track K에서 HTTP/WS transport 도입 후 이를 Kafka 기반으로 영구 전환한 문서.
 
 ## 결정
 

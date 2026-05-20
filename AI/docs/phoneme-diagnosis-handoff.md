@@ -2,7 +2,7 @@
 
 `AI/packages/` 4개 패키지(common · g2p · asr · scoring · feedback)가 만들어내는
 "학습자 발음 → 한국어 피드백" 파이프라인의 현재 구현 상태와 남은 작업을 정리한다.
-ASR 학습 자체는 별도 문서 `asr-handoff.md` / `asr-results.md` 참조.
+ASR 데이터셋·서빙 계약은 `asr-dataset-handoff.md` / `asr-serving-handoff.md` 참조.
 
 ---
 
@@ -67,7 +67,7 @@ build_feedback(errors, input_text, surface_policy="l1_only")
 
 - 체크포인트: `outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075`
 - 베이스: `kresnik/wav2vec2-large-xlsr-korean`
-- 메트릭: val PER **4.63%**, test PER **8.41%** (stratified seoul / zeroth_korean — `asr-results.md` "Final winner" 절 참고)
+- 메트릭: val PER **4.63%**, test PER **8.41%** (stratified seoul / zeroth_korean)
 - 정규화: `peak` (~−3 dBFS), 16kHz mono float32
 - 인퍼런스 디바이스: 학습 GPU 3 (V100 32GB), 서빙 목표 RunPod L4 24GB (`Pod` 모드)
 - vocab: `AI/data/dataset_build/artifacts/combined/vocab.json` (39 entries: `<pad>`, `<unk>`, `|`, 36 K-SAMPA)
@@ -130,9 +130,7 @@ SURFACE_POLICY=all
 
 **A/B test 가능성**:
 `SURFACE_POLICY` env var는 단일 서비스 레벨에서만 작동. 코호트 분리(L1별 다른 policy)를
-원하면 `l1-threshold-sweep.md §8-3` 패턴으로 request-level 분기 추가 필요.
-
-참고: `AI/docs/l1-threshold-sweep.md §2, §9` — B-2 sweep 수치 원본.
+원하면 request-level 분기로 L1별 다른 policy를 적용할 수 있음 (`ai-service` 코드 참고).
 
 ### 5-3. Reading-performance 게이트 (Part 0)
 
@@ -331,8 +329,6 @@ uv run python scripts/diagnose_e2e.py \
 |---|---|
 | 진단 taxonomy 정의 (음운 변화 + 조음 장애) | `docs/음운변화, 조음장애 유형 정의.md` |
 | ASR 데이터셋 / wav 경로 함정 | `docs/asr-dataset-handoff.md` |
-| ASR 학습 결과 / Stage 별 ablation | `docs/asr-results.md` |
-| ASR Stage 1.5 전처리 ablation | `docs/asr-stage1.5-preprocessing.md` |
 | 서빙 핸드오프 (RunPod L4) | `docs/asr-serving-handoff.md` |
 | TTS 평가 프로토콜 | `docs/tts-evaluation-protocol.md` |
 | 프로젝트 setup | `docs/setup-guide.md` |

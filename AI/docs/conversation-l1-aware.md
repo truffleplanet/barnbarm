@@ -255,8 +255,7 @@ V5 자동 백필 후 다음 순서로 검토/보정:
 
 ### 배경
 
-V5 백필 결과 ZH 5건 / JA 2건으로 빈약. `AI/docs/zh-ja-matcher-recall-smoke.md` 에서
-ZH/JA cohort 매처 recall smoke (n=50) 결과가 확보되어 TOP 시그니처 기반 추가 큐레이션 수행.
+V5 백필 결과 ZH 5건 / JA 2건으로 빈약. ZH/JA 매처 recall 분석(TOP 시그니처)을 바탕으로 추가 큐레이션 수행.
 
 파일: `BE/core-service/src/main/resources/db/migration/V7__expand_conversation_dataset_l1_metadata.sql`
 

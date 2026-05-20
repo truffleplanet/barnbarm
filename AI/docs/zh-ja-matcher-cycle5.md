@@ -1,7 +1,7 @@
 # ZH / JA L1 Matcher — Cycle 5 결과
 
 생성일: 2026-05-19  
-전작: [zh-ja-matcher-cycle4-result.md](zh-ja-matcher-cycle4-result.md)  
+최종 cycle (cycle 4 이후).  
 캐시 분석 입력: `mystifying-kirch-1a408e:/outputs/{zh,ja}-matcher-recall-full/cycle4_replay_seed42_n500.jsonl`
 
 | 측면 | 값 |

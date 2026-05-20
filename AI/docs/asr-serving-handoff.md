@@ -102,8 +102,7 @@ Current best (as of 2026-05-12): `outputs/2026-05-07/10-51-08/checkpoints/checkp
 | **beam+LM α=0.3** (Stage 7) | **7.07%** | **9.36%** | **2.58%** |
 
 LM rescoring is a Stage 7 decoding-time intervention — no retraining,
-no new checkpoint. See [asr-results.md](asr-results.md) "Stage 7" and
-the next section ("LM rescoring decoder") for how to enable it.
+no new checkpoint. See the next section ("LM rescoring decoder") for how to enable it.
 
 > NB: the earlier 4.63% val / 8.41% test figure conflated padded-frame
 > spurious tokens (Trainer/eval_split.py didn't trim by audio length).

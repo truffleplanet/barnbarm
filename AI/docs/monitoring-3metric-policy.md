@@ -1,7 +1,7 @@
 # 3-Metric Frame 모니터링 정책
 
 **작성일**: 2026-05-19  
-**근거**: `AI/docs/gop-realogit-sweep-2026-05-19.md` §6  
+**근거**: GOP 실측 sweep 분석 (2026-05-19, L2 n=1500 / native n=1500)  
 **담당 스크립트**: `AI/scripts/monitoring_3metric_daily.py`  
 **인프라 설정**: `Infra/monitoring/cron/3metric-daily.sh` (또는 docker-compose scheduler 서비스)
 
@@ -9,7 +9,7 @@
 
 ## 1. 왜 단일 native_FP_rate 를 교체했는가
 
-GOP 실측 sweep (`gop-realogit-sweep-2026-05-19`) 결과, `native_FP_rate` 단일 지표는 세 가지
+GOP 실측 sweep 결과, `native_FP_rate` 단일 지표는 세 가지
 독립적 효과를 혼합하고 있었다:
 
 | 효과 | 설명 |

@@ -7,8 +7,7 @@
 ## 1. Why
 
 S1 set the production default to `surface_policy=all` based on the
-`gop-realogit-sweep-2026-05-19` qualitative review (n=100 native-surfaced
-messages, 77% `standard_violation`, only 3% `system_error`). That review
+GOP sweep qualitative review (n=100 native-surfaced messages, 77% `standard_violation`, only 3% `system_error`). That review
 was a calibration step — not a decision over the long run. To know whether
 `all` is actually better than the previous default `l1_plus_process` (the
 WS1 behaviour) we need a continuously running comparison rather than
@@ -25,9 +24,7 @@ result is queryable from a single SQL.
 | Bucket A | `surface_policy=all` (current default — wording-branching, every diagnosed error surfaces) |
 | Bucket B | `surface_policy=l1_plus_process` (legacy WS1 — L1 + process-level matches only) |
 
-We deliberately do **not** A/B `l1_only` against anything: the
-`gop-realogit-sweep` showed `l1_only` silences 100% of L2 utterances in
-this checkpoint, i.e. negative recall vs. `all`. Putting it on the menu
+We deliberately do **not** A/B `l1_only` against anything: GOP sweep 분석에서 `l1_only`는 현 checkpoint에서 L2 utterance 100%를 침묵시키는 결과가 확인됐다 (negative recall vs. `all`). Putting it on the menu
 would shift live users into a definitely-worse policy for the chance of
 discovering nothing useful. `l1_plus_process` is the only policy that
 might plausibly compete with `all` on a save-rate metric.
