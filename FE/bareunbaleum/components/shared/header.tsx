@@ -19,6 +19,7 @@ import {
     clearAuthTokens,
     getAccessToken,
 } from "@/lib/auth/token-store";
+import { clearUserScopedStorage } from "@/lib/auth/clear-persisted-state";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/components/ui/use-mobile";
 
@@ -199,6 +200,7 @@ export function Header() {
         }
 
         clearAuthTokens();
+        clearUserScopedStorage();
         resetProfileCache();
         setNickname(null);
         setAttendanceStreak(null);

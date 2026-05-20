@@ -317,113 +317,109 @@ export default function SpeechBookmarkPageClient() {
                         </div>
                     ) : (
                         <div className="space-y-4">
-                            {bookmarks.map((bookmark) => {
-                                const isDeleting = deletingId === bookmark.id;
-
-                                return (
-                                    <article
-                                        key={bookmark.id}
-                                        className="rounded-[28px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_14px_34px_rgba(91,58,41,0.05)] sm:p-6"
-                                    >
-                                        <div className="space-y-5">
-                                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                                <div className="inline-flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-                                                    <CalendarDays className="h-4 w-4 text-[var(--color-brown-300)]" />
-                                                    <span>저장 날짜 {formatSavedDate(bookmark.createdAt)}</span>
-                                                </div>
-
-                                                <div className="flex flex-row items-center gap-2 self-start sm:self-auto">
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        onClick={() => handleRetryBookmark(bookmark)}
-                                                        className="h-9 rounded-2xl border-[var(--color-brown-300)] bg-white px-3 text-[var(--color-brown-500)] hover:bg-[var(--color-primary-100)] hover:text-[var(--color-brown-500)]"
-                                                    >
-                                                        <RotateCcw className="h-4 w-4" />
-                                                        다시 풀기
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        onClick={() => setDeleteTargetId(bookmark.id)}
-                                                        disabled={deletingId !== null}
-                                                        className="h-9 rounded-2xl px-3 text-[var(--color-text-secondary)] hover:bg-[#fff0f0] hover:text-[var(--color-error)]"
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                        삭제
-                                                    </Button>
-                                                </div>
+                            {bookmarks.map((bookmark) => (
+                                <article
+                                    key={bookmark.id}
+                                    className="rounded-[28px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[0_14px_34px_rgba(91,58,41,0.05)] sm:p-6"
+                                >
+                                    <div className="space-y-5">
+                                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                            <div className="inline-flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
+                                                <CalendarDays className="h-4 w-4 text-[var(--color-brown-300)]" />
+                                                <span>저장 날짜 {formatSavedDate(bookmark.createdAt)}</span>
                                             </div>
 
-                                            <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
-                                                <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">원문</p>
-                                                <p className="font-pretendard text-2xl font-semibold text-[var(--color-text-primary)]">
-                                                    {bookmark.original}
-                                                </p>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                                <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-4">
-                                                    <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">사용자 발음</p>
-                                                    <p className="font-pretendard text-2xl font-bold text-[var(--color-error)]">
-                                                        {bookmark.userPronunciation}
-                                                    </p>
-                                                </div>
-
-                                                <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
-                                                    <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">표준 발음</p>
-                                                    <p className="font-pretendard text-2xl font-bold text-[var(--color-success)]">
-                                                        {bookmark.standardPronunciation}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="rounded-2xl border border-[var(--color-border)] p-4">
-                                                <div className="mb-3 flex items-center justify-between gap-3">
-                                                    <p className="text-sm font-semibold text-[var(--color-text-primary)]">피드백</p>
-                                                    <span className="rounded-full bg-[var(--color-error)] px-3 py-1 text-xs font-semibold text-white">
-                                                        {bookmark.feedback.length}개
-                                                    </span>
-                                                </div>
-
-                                                {bookmark.feedback.length > 0 ? (
-                                                    <BookmarkFeedbackList bookmarkId={bookmark.id} feedback={bookmark.feedback} />
-                                                ) : (
-                                                    <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm leading-6 text-[var(--color-text-secondary)]">
-                                                        저장된 피드백이 없어요.
-                                                    </p>
-                                                )}
+                                            <div className="flex flex-row items-center gap-2 self-start sm:self-auto">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    onClick={() => handleRetryBookmark(bookmark)}
+                                                    className="h-9 rounded-2xl border-[var(--color-brown-300)] bg-white px-3 text-[var(--color-brown-500)] hover:bg-[var(--color-primary-100)] hover:text-[var(--color-brown-500)]"
+                                                >
+                                                    <RotateCcw className="h-4 w-4" />
+                                                    다시 풀기
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    onClick={() => setDeleteTargetId(bookmark.id)}
+                                                    disabled={deletingId !== null}
+                                                    className="h-9 rounded-2xl px-3 text-[var(--color-text-secondary)] hover:bg-[#fff0f0] hover:text-[var(--color-error)]"
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                    삭제
+                                                </Button>
                                             </div>
                                         </div>
 
-                                        <AlertDialog open={deleteTargetId === bookmark.id} onOpenChange={(open) => setDeleteTargetId(open ? bookmark.id : null)}>
-                                            <AlertDialogContent className="border-[var(--color-border)] bg-[var(--color-surface)] sm:max-w-md">
-                                                <AlertDialogHeader>
-                                                    <AlertDialogTitle className="text-[var(--color-text-primary)]">오답노트를 삭제할까요?</AlertDialogTitle>
-                                                    <AlertDialogDescription className="leading-6 text-[var(--color-text-secondary)]">
-                                                        저장한 피드백이 목록에서 사라져요. 삭제 후에는 되돌릴 수 없어요.
-                                                    </AlertDialogDescription>
-                                                </AlertDialogHeader>
-                                                <AlertDialogFooter>
-                                                    <AlertDialogCancel className="rounded-2xl border-[var(--color-border)] bg-white text-[var(--color-text-primary)] hover:bg-[var(--color-primary-100)]">
-                                                        취소
-                                                    </AlertDialogCancel>
-                                                    <AlertDialogAction
-                                                        onClick={(event) => {
-                                                            event.preventDefault();
-                                                            void handleDelete();
-                                                        }}
-                                                        disabled={isDeleting}
-                                                        className="rounded-2xl border-0 bg-[var(--color-error)] text-white hover:bg-[var(--color-error)]/90"
-                                                    >
-                                                        {isDeleting ? "삭제 중..." : "삭제"}
-                                                    </AlertDialogAction>
-                                                </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                        </AlertDialog>
-                                    </article>
-                                );
-                            })}
+                                        <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
+                                            <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">원문</p>
+                                            <p className="font-pretendard text-2xl font-semibold text-[var(--color-text-primary)]">
+                                                {bookmark.original}
+                                            </p>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-primary-100)] p-4">
+                                                <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">사용자 발음</p>
+                                                <p className="font-pretendard text-2xl font-bold text-[var(--color-error)]">
+                                                    {bookmark.userPronunciation}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4">
+                                                <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">표준 발음</p>
+                                                <p className="font-pretendard text-2xl font-bold text-[var(--color-success)]">
+                                                    {bookmark.standardPronunciation}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-2xl border border-[var(--color-border)] p-4">
+                                            <div className="mb-3 flex items-center justify-between gap-3">
+                                                <p className="text-sm font-semibold text-[var(--color-text-primary)]">피드백</p>
+                                                <span className="rounded-full bg-[var(--color-error)] px-3 py-1 text-xs font-semibold text-white">
+                                                    {bookmark.feedback.length}개
+                                                </span>
+                                            </div>
+
+                                            {bookmark.feedback.length > 0 ? (
+                                                <BookmarkFeedbackList bookmarkId={bookmark.id} feedback={bookmark.feedback} />
+                                            ) : (
+                                                <p className="rounded-xl bg-[var(--color-primary-100)] p-3 text-sm leading-6 text-[var(--color-text-secondary)]">
+                                                    저장된 피드백이 없어요.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </article>
+                            ))}
+
+                            <AlertDialog open={deleteTargetId !== null} onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}>
+                                <AlertDialogContent className="border-[var(--color-border)] bg-[var(--color-surface)] sm:max-w-md">
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle className="text-[var(--color-text-primary)]">오답노트를 삭제할까요?</AlertDialogTitle>
+                                        <AlertDialogDescription className="leading-6 text-[var(--color-text-secondary)]">
+                                            저장한 피드백이 목록에서 사라져요. 삭제 후에는 되돌릴 수 없어요.
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel className="rounded-2xl border-[var(--color-border)] bg-white text-[var(--color-text-primary)] hover:bg-[var(--color-primary-100)]">
+                                            취소
+                                        </AlertDialogCancel>
+                                        <AlertDialogAction
+                                            onClick={(event) => {
+                                                event.preventDefault();
+                                                void handleDelete();
+                                            }}
+                                            disabled={deletingId !== null}
+                                            className="rounded-2xl border-0 bg-[var(--color-error)] text-white hover:bg-[var(--color-error)]/90"
+                                        >
+                                            {deletingId !== null ? "삭제 중..." : "삭제"}
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
                         </div>
                     )}
                 </section>

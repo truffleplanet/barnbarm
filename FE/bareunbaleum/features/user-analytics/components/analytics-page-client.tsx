@@ -161,7 +161,9 @@ export default function AnalyticsPageClient() {
             <Header />
 
             <main className="mx-auto max-w-5xl px-4 py-8 sm:py-10">
-                {isAuthed === false ? (
+                {isAuthed === null ? (
+                    <LoadingState />
+                ) : isAuthed === false ? (
                     <UnauthedHero onLoginClick={() => router.push("/?login=1")} />
                 ) : (
                     <section className="space-y-6">
