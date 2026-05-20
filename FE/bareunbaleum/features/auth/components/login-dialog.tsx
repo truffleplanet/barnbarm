@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -41,6 +41,14 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
             password: "",
         },
     });
+
+    useEffect(() => {
+        if (!open) {
+            form.reset();
+            setLoginError(null);
+            setShowPassword(false);
+        }
+    }, [open, form]);
 
     const onSubmit = async (values: LoginFormValues) => {
         setLoginError(null);
