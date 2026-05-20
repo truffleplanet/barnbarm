@@ -317,7 +317,8 @@ export function Header() {
                                     <div className="mt-4 flex flex-col gap-2 px-3">
                                         <SheetClose asChild>
                                             <Link
-                                                href="/mypage"
+                                                href="/speech/bookmarks"
+                                                title="오답노트"
                                                 className="block rounded-lg text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
                                             >
                                                 {nickname}님
@@ -404,7 +405,8 @@ export function Header() {
                                 <StreakChip streak={attendanceStreak} />
                             )}
                             <Link
-                                href="/mypage"
+                                href="/speech/bookmarks"
+                                title="오답노트"
                                 className="max-w-32 truncate rounded-lg px-2 py-1 text-sm font-medium text-[var(--color-primary-300)] transition-colors hover:text-[var(--color-primary-100)]"
                             >
                                 {nickname}님
