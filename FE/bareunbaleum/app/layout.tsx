@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Noto_Sans_KR } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/sonner";
 import { TTSProvider } from "@/lib/tts/provider";
 import { VoiceProvider } from "@/lib/tts/voice-context";
@@ -36,7 +35,6 @@ export default function RootLayout({
                         <Toaster />
                     </TTSProvider>
                 </VoiceProvider>
-                {process.env.NODE_ENV === "production" && <Analytics />}
             </body>
         </html>
     );
