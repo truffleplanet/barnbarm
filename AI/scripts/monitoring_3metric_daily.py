@@ -6,7 +6,7 @@ Implements Option B (daily cron job) from the monitoring design:
 - Outputs Prometheus pushgateway-compatible text format OR JSON
 - Designed to run without GPU when the ASR cache is warm
 
-## 3-Metric Frame (from AI/docs/gop-realogit-sweep-2026-05-19.md)
+## 3-Metric Frame
 
 | metric | definition | healthy direction |
 |---|---|---|
@@ -14,7 +14,7 @@ Implements Option B (daily cron job) from the monitoring design:
 | L2_recall | fraction of L2 utts with ≥1 surfaced message | high (>0.65 at surface_policy=all) |
 | L2_silence_rate | fraction of L2 utts with 0 surfaced messages | low (<0.35 at surface_policy=all) |
 
-Alert thresholds defined in AI/docs/monitoring-3metric-policy.md.
+Alert thresholds defined in AI/docs/policies/monitoring-3metric-policy.md.
 
 ## Usage
 

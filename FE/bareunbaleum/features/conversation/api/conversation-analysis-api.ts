@@ -25,7 +25,7 @@ export type ConversationAnalysisCompletedResult = {
          * Utterance-level drill recommendations. Forwarded from
          * speech-worker when the conversation BE threads them through; not
          * yet guaranteed to be present, so callers should fall back to
-         * ``[]`` when undefined. See AI/docs/be-ai-contract.md
+         * ``[]`` when undefined. See AI/docs/contracts/be-ai-contract.md
          * ("drills (DrillPair) — ✅ 활성화").
          */
         drills?: DrillPair[] | null;

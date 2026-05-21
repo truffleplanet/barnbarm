@@ -4,7 +4,7 @@
  * 신규 학습자가 진단을 위해 읽어야 하는 5~7 문장. BEGINNER → ADVANCED
  * 점진적 난이도 + L1 자극 문장을 섞었다.
  *
- * 선정 기준 (요약, 상세는 AI/docs/placement-test-spec.md):
+ * 선정 기준 (요약, 상세는 AI/docs/features/placement-test-spec.md):
  *   - 분포: BEGINNER 2, INTERMEDIATE 2, ADVANCED 2, BEGINNER+L1 자극 1
  *   - L1 자극: 종성 ㄹ(VI_CODA_LIQUID_LOSS), 경음(VI_TENSE_CONSONANT_FAILURE),
  *     평·경·격(ZH/JA), 모음 첨가(JA) 등 15개 시그니처 중 핵심 4개를 자극.

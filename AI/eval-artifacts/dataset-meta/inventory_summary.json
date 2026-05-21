@@ -1,0 +1,134 @@
+{
+  "files_scanned": 240,
+  "total_audio_hours": 42.752,
+  "total_phoneme_intervals": 1205441,
+  "total_utterances_nonempty": 128313,
+  "total_words_nonempty": 302288,
+  "unique_phoneme_tokens": 36,
+  "unique_special_tokens": 1371,
+  "canonical_phoneme_count": 36,
+  "top20_phonemes": [
+    [
+      "aa",
+      115082
+    ],
+    [
+      "nn",
+      103976
+    ],
+    [
+      "k0",
+      93583
+    ],
+    [
+      "xx",
+      80571
+    ],
+    [
+      "ii",
+      77594
+    ],
+    [
+      "ee",
+      73217
+    ],
+    [
+      "vv",
+      72132
+    ],
+    [
+      "ll",
+      67469
+    ],
+    [
+      "mm",
+      52641
+    ],
+    [
+      "oo",
+      43599
+    ],
+    [
+      "t0",
+      41723
+    ],
+    [
+      "c0",
+      39695
+    ],
+    [
+      "ng",
+      39544
+    ],
+    [
+      "uu",
+      36009
+    ],
+    [
+      "s0",
+      33744
+    ],
+    [
+      "yv",
+      26095
+    ],
+    [
+      "p0",
+      20969
+    ],
+    [
+      "kk",
+      16369
+    ],
+    [
+      "hh",
+      15373
+    ],
+    [
+      "tt",
+      12464
+    ]
+  ],
+  "top10_specials": [
+    [
+      "<VOCNOISE>",
+      32649
+    ],
+    [
+      "<SIL>",
+      21627
+    ],
+    [
+      "<IVER>",
+      10829
+    ],
+    [
+      "<LAUGH>",
+      2196
+    ],
+    [
+      "<NOISE>",
+      1133
+    ],
+    [
+      "<UNKNOWN>",
+      334
+    ],
+    [
+      "<LAUGH-네>",
+      83
+    ],
+    [
+      "<LAUGH-여>",
+      59
+    ],
+    [
+      "<PRIVATE.INFO>",
+      47
+    ],
+    [
+      "<LAUGH-태여>",
+      19
+    ]
+  ]
+}

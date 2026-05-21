@@ -1,7 +1,7 @@
 """Template-side coverage guards.
 
 Complements ``test_l1_coverage.py`` by enforcing the *template* side of
-``docs/scoring-coverage-matrix.md``:
+``docs/taxonomy/scoring-coverage-matrix.md``:
 
 * every :class:`PhonologicalProcess` has a Korean message and a drill;
 * every reachable (Domain, Form) combination has a generic fallback for

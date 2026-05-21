@@ -6,7 +6,7 @@ Reads the cached wav2vec logits produced by :mod:`run_golden_baseline`
 (min_posterior, surface_policy) combination — no GPU/forward needed
 after the cache is warm.
 
-Produces ``AI/docs/threshold-sweep-report.md`` with one matrix per
+Produces ``AI/outputs/threshold-sweep-report.md`` with one matrix per
 slice (overall / native / L2:ZH / L2:JA / L2:VI), plus a brief
 recommendation row that picks the cell with the best L2 surfaced rate
 while keeping native FP under a budget.
@@ -177,7 +177,7 @@ def main() -> int:
     ap.add_argument(
         "--out-md",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "docs" / "threshold-sweep-report.md",
+        default=Path(__file__).resolve().parents[1] / "outputs" / "threshold-sweep-report.md",
     )
     ap.add_argument(
         "--out-json",

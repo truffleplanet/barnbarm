@@ -52,8 +52,7 @@ from collections import Counter
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Variation tables — conservative & not exhaustive; documented in
-# AI/docs/gop-realogit-sweep-2026-05-19.md.
+# Variation tables — conservative & not exhaustive.
 # ---------------------------------------------------------------------------
 
 # Coda-neutralization equivalence classes (K-SAMPA -> normalized coda token).

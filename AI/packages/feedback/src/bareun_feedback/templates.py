@@ -34,9 +34,9 @@ Track-Z 2026-05-19 — motor instruction wording
   되도록 회피 — "혀를 말지 마세요", "혀끝을 가볍게 한 번 두드리세요" 같은
   손가락으로 짚을 수 있는 표현으로 풀어쓴다.
 
-한계 (AI/docs/motor-instruction-wording-2026-05-19.md):
+한계:
 - 음향 feature 없음 → 학습자 specific "당신이 입을 덜 벌렸어요" 진단 불가능.
-  docs/음운변화, 조음장애 유형 정의.md 의 일반 motor instruction 만 채택.
+  docs/taxonomy/음운변화, 조음장애 유형 정의.md 의 일반 motor instruction 만 채택.
 - L1 × enum 매트릭스 다 채우지 않음 — 빈도 높은 패턴부터.
 - 음성학자 검수 + 학습자 dogfood 가 가치 검증 — Phase 2 formant 분석 후속.
 """
@@ -476,7 +476,7 @@ GENERIC_MESSAGES: Final[dict[tuple[ErrorDomain, ErrorForm], str]] = {
 # When an equal-op canonical phoneme has a notably low ASR posterior, the
 # learner produced something close enough to canonical that no substitution
 # fired, but the model is "less sure" the realization sounded fully native.
-# Track-U's analysis (AI/docs/demo-flow-validation-2026-05-19.md) showed this
+# Track-U's analysis showed this
 # pattern is a robust foreign-accent signal: B-class native gap ~0.43,
 # C-class ~0.54. K-SAMPA can't pin a specific foreign articulation, so we
 # stay deliberately gentle — guide the learner to compare with the reference
@@ -709,7 +709,7 @@ PAIR_DRILL_BANK: Final[dict[tuple[str, str], list[str]]] = {
 # 톤: L1_MESSAGES 와 동일 — 2 문장 이내, 진단 + 행동 유도. {syllable}/{canonical}
 # /{realized} 슬롯 사용. 음향 단서(VOT, F0) 노출 X.
 #
-# 음성학적 근거: docs/음운변화, 조음장애 유형 정의.md Part II-A (SUBSTITUTION) +
+# 음성학적 근거: docs/taxonomy/음운변화, 조음장애 유형 정의.md Part II-A (SUBSTITUTION) +
 # Part II-B (SEGMENTAL_CONSONANT/VOWEL) 의 자질별 하위 분류
 # (LARYNGEAL_3WAY / LIQUID_VARIANT / CODA_RELEASE / SIBILANT, MONOPHTHONG /
 # DIPHTHONG_GLIDE) 에서 추출.

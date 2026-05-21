@@ -251,7 +251,7 @@ DEFAULT_DISTORTION_SCORE: float = -1.5
 # --- Track-W: confidence-band thresholds --------------------------------------
 #
 # Discretizes ASR posterior into HIGH / MEDIUM / LOW / VERY_LOW. Cutoffs come
-# from Track-U's demo-flow validation (AI/docs/demo-flow-validation-2026-05-19.md),
+# from Track-U's demo-flow validation,
 # where native vs L2 posterior distributions were profiled:
 #   - Native posterior mean 0.989; % positions below 0.7 ≈ 1.4%; below 0.5 ≈ 0%.
 #   - L2 posterior mean ~0.967; % positions below 0.7 ≈ 4.2% (≈ 3× native);
@@ -447,7 +447,7 @@ def diagnose_utterance(
         phone-timing span. Eliminates soft-boundary contamination for
         short phonemes (< 40 ms). Defaults to ``False`` — production
         behaviour is unchanged until the calibration study in
-        ``AI/docs/gop-calibration-baseline.md`` validates the method.
+        ``AI/docs/models/gop-calibration-baseline.md`` validates the method.
     phoneme_alignment:
         Ground-truth phoneme timing from the AIHub pronunciation-track
         manifest (``phoneme_alignment`` field). Each element may be a
@@ -469,7 +469,7 @@ def diagnose_utterance(
         ``BAREUN_GOP_PHONEME_AWARE`` env flag is set and this argument
         is ``None`` — see :mod:`bareun_scoring.phoneme_thresholds`.
     confidence_high_post, confidence_low_post, confidence_very_low_post:
-        Track-W cutoffs (AI/docs/foreignness-signal-2026-05-19.md). Map a
+        Track-W cutoffs (AI/docs/eval/foreignness-signal-2026-05-19.md). Map a
         realized posterior at each canonical position to one of HIGH /
         MEDIUM / LOW / VERY_LOW :class:`ConfidenceBand`. Defaults track
         Track-U's native vs L2 distribution (0.95 / 0.70 / 0.50).
@@ -1143,7 +1143,7 @@ def _diagnose_low_confidence(band: ConfidenceBand) -> DiagnosisTags:
     isn't confident the realization was native-like. K-SAMPA can't pin the
     foreign articulation to a specific token, so we surface the position
     with a soft "less clear here" framing rather than a categorical
-    substitution. See ``AI/docs/foreignness-signal-2026-05-19.md``.
+    substitution. See ``AI/docs/eval/foreignness-signal-2026-05-19.md``.
 
     ``error_form`` is intentionally left ``None`` — there's no
     substitution / omission / insertion / distortion edit to describe.

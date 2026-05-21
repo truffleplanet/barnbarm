@@ -12,7 +12,7 @@ production signal:
   - Substitution + low-confidence coexist; substitution surfaces and the
     low-confidence signal is added as a soft complement.
 
-See AI/docs/foreignness-signal-2026-05-19.md for the underlying analysis.
+See AI/docs/eval/foreignness-signal-2026-05-19.md for the underlying analysis.
 """
 
 from __future__ import annotations

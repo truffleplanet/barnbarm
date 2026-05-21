@@ -3,8 +3,7 @@
 # split with a fresh 39-phoneme CTC head. kresnik's published checkpoint
 # emits 1205 Korean characters, so a true zero-shot phoneme baseline
 # doesn't exist — this is the closest proxy and establishes the "starting
-# PER" against which Stage 2+ improvements are measured. See
-# AI/docs/asr-handoff.md §4.
+# PER" against which Stage 2+ improvements are measured.
 #
 # Defaults left intact: full train (n_train: null), full val (n_val: null),
 # all sources, all tiers, peak normalization, frozen feature encoder.

@@ -1,6 +1,6 @@
 """Structured logging helpers (stub for LS0).
 
-본 모듈은 ``AI/docs/logging-contracts.md`` 의 동결 명세에 따른 헬퍼 stub이다.
+본 모듈은 ``AI/docs/contracts/logging-contracts.md`` 의 동결 명세에 따른 헬퍼 stub이다.
 실제 모든 AI 패키지 / 서비스에서의 도입은 후속 워크스트림(LS1, LS3)이 수행한다.
 
 설계 원칙:

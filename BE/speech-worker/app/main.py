@@ -26,7 +26,7 @@ from app.common.logging import configure_logging, get_logger
 from app.config.settings import settings
 from app.transports.kafka_worker import run_kafka_worker
 
-# Structured JSON logging per AI/docs/logging-contracts.md.
+# Structured JSON logging per AI/docs/contracts/logging-contracts.md.
 # Honor BAREUN_LOG_LEVEL for ad-hoc DEBUG runs without code changes.
 configure_logging(level=os.getenv("BAREUN_LOG_LEVEL", "INFO"), json=True)
 logger = get_logger(__name__)

@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema
  * 이 data class는 FE·core-service 양측이 참조할 수 있는 **정식 컨트랙트 문서** 역할을
  * 한다.
  *
- * ## 컨트랙트 (AI/docs/be-ai-contract.md §conversation-response)
+ * ## 컨트랙트 (AI/docs/contracts/be-ai-contract.md §conversation-response)
  * - ``status``        — "PENDING" | "DONE" | "ERROR"
  * - ``userAnswer``    — 학습자가 발화한 원문 텍스트
  * - ``contextEvaluation`` — 대화 맥락 평가 ({score, grade, feedback})

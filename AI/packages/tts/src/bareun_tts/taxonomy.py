@@ -1,4 +1,4 @@
-"""Machine-readable mirror of docs/tts-pronunciation-taxonomy.md.
+"""Machine-readable mirror of docs/models/tts-pronunciation-taxonomy.md.
 
 Any change here requires the same change in the taxonomy doc; the two are
 hand-synchronized (the doc is the prose source of truth, this module is the

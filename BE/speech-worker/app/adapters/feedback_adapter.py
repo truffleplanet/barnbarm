@@ -6,7 +6,7 @@ Single hop between two contracts:
   messages + highlights + drills) and the list of
   :class:`bareun_scoring.diagnosis.DiagnosedError` that produced it.
 * downstream — :class:`app.core.models.SpeechResponse.wordResults`, the
-  word-keyed shape pinned in [AI/docs/be-ai-contract.md].
+  word-keyed shape pinned in [AI/docs/contracts/be-ai-contract.md].
 
 Algorithm:
 
@@ -320,7 +320,7 @@ def _recognized_per_word_from_alignment(
     a dropped first word whose successor shares an onset), jiwer attributes
     those realized phonemes to the dropped word's canonical span and no
     projection rule can move them without re-aligning. See
-    [AI/docs/word-align-robust-2026-05-20.md] §한계.
+    [AI/docs/archive/word-align-robust-2026-05-20.md] §한계.
     """
     alignment = _coerce_alignment(alignment)
     if n_words <= 0 or not alignment or not pronunciation:

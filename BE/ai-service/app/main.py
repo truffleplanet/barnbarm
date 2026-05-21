@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 
 
 # X-Request-Id format: alphanumeric + dash/underscore, up to 64 chars.
-# See AI/docs/logging-contracts.md §1.1.
+# See AI/docs/contracts/logging-contracts.md §1.1.
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 
 

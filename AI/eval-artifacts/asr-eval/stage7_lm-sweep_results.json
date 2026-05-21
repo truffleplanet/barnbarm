@@ -1,0 +1,98 @@
+{
+  "checkpoint": "outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+  "manifest": "data/dataset_build/artifacts/combined/manifest_val.jsonl",
+  "n_utts": 200,
+  "beam_width": 16,
+  "top_k": 6,
+  "lm_order": 4,
+  "results": [
+    {
+      "label": "greedy",
+      "elapsed_sec": 0.0,
+      "utt_per_sec": 45575.4,
+      "per": 0.0961439588688946,
+      "per_by_source": {
+        "seoul": 0.0961439588688946
+      },
+      "speaker_per_mean": 0.0961439588688946,
+      "speaker_per_p95": 0.0961439588688946
+    },
+    {
+      "label": "beam-noLM w=16",
+      "elapsed_sec": 2.7,
+      "utt_per_sec": 73.6,
+      "per": 0.09588688946015424,
+      "per_by_source": {
+        "seoul": 0.09588688946015424
+      },
+      "speaker_per_mean": 0.09588688946015424,
+      "speaker_per_p95": 0.09588688946015424
+    },
+    {
+      "label": "beam+LM \u03b1=0.5 \u03b2=0.0 w=16",
+      "elapsed_sec": 6.3,
+      "utt_per_sec": 31.7,
+      "per": 0.08586118251928021,
+      "per_by_source": {
+        "seoul": 0.08586118251928021
+      },
+      "speaker_per_mean": 0.08586118251928021,
+      "speaker_per_p95": 0.08586118251928021
+    },
+    {
+      "label": "beam+LM \u03b1=0.5 \u03b2=0.5 w=16",
+      "elapsed_sec": 6.3,
+      "utt_per_sec": 31.7,
+      "per": 0.08817480719794345,
+      "per_by_source": {
+        "seoul": 0.08817480719794345
+      },
+      "speaker_per_mean": 0.08817480719794345,
+      "speaker_per_p95": 0.08817480719794345
+    },
+    {
+      "label": "beam+LM \u03b1=1.0 \u03b2=0.0 w=16",
+      "elapsed_sec": 6.3,
+      "utt_per_sec": 31.9,
+      "per": 0.09460154241645244,
+      "per_by_source": {
+        "seoul": 0.09460154241645244
+      },
+      "speaker_per_mean": 0.09460154241645244,
+      "speaker_per_p95": 0.09460154241645244
+    },
+    {
+      "label": "beam+LM \u03b1=1.0 \u03b2=0.5 w=16",
+      "elapsed_sec": 6.3,
+      "utt_per_sec": 31.8,
+      "per": 0.09203084832904884,
+      "per_by_source": {
+        "seoul": 0.09203084832904884
+      },
+      "speaker_per_mean": 0.09203084832904884,
+      "speaker_per_p95": 0.09203084832904884
+    },
+    {
+      "label": "beam+LM \u03b1=2.0 \u03b2=0.0 w=16",
+      "elapsed_sec": 6.2,
+      "utt_per_sec": 32.2,
+      "per": 0.14061696658097686,
+      "per_by_source": {
+        "seoul": 0.14061696658097686
+      },
+      "speaker_per_mean": 0.14061696658097686,
+      "speaker_per_p95": 0.14061696658097686
+    },
+    {
+      "label": "beam+LM \u03b1=2.0 \u03b2=0.5 w=16",
+      "elapsed_sec": 6.3,
+      "utt_per_sec": 32.0,
+      "per": 0.1308483290488432,
+      "per_by_source": {
+        "seoul": 0.1308483290488432
+      },
+      "speaker_per_mean": 0.1308483290488432,
+      "speaker_per_p95": 0.1308483290488432
+    }
+  ]
+}

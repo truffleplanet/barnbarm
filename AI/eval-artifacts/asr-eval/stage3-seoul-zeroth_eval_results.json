@@ -1,0 +1,123 @@
+{
+  "pre": {
+    "eval_loss": 13.03937816619873,
+    "eval_model_preparation_time": 0.0063,
+    "eval_per": 1.7566635038385232,
+    "eval_per_seoul": 1.7760072519959371,
+    "eval_per_zeroth_korean": 1.747175511997043,
+    "eval_per_tier_mid": 1.7354945171936549,
+    "eval_per_tier_noisy": 1.8183383281259964,
+    "eval_per_tier_clean": 1.7577585830613363,
+    "eval_per_seoul_mid": 1.7404871894770042,
+    "eval_per_seoul_noisy": 1.8183383281259964,
+    "eval_per_seoul_clean": 1.832916230604723,
+    "eval_per_zeroth_korean_clean": 1.748792165633448,
+    "eval_per_zeroth_korean_mid": 1.625966625966626,
+    "eval_speaker_per_mean": 1.7895287139580576,
+    "eval_speaker_per_p50": 1.7794499878975207,
+    "eval_speaker_per_p95": 1.9036994708518078,
+    "eval_runtime": 57.3158,
+    "eval_samples_per_second": 107.196,
+    "eval_steps_per_second": 6.7
+  },
+  "train": {
+    "train_runtime": 16105.2549,
+    "train_samples_per_second": 24.377,
+    "train_steps_per_second": 3.047,
+    "total_flos": 1.3249119245887062e+20,
+    "train_loss": 0.5276688388119045,
+    "epoch": 5.0
+  },
+  "post": {
+    "eval_loss": 0.2472996711730957,
+    "eval_model_preparation_time": 0.0063,
+    "eval_per": 0.04625995572040599,
+    "eval_per_seoul": 0.10801542141304704,
+    "eval_per_zeroth_korean": 0.015969272141896706,
+    "eval_per_tier_mid": 0.09943575002661556,
+    "eval_per_tier_noisy": 0.10010839762800484,
+    "eval_per_tier_clean": 0.027629721956826437,
+    "eval_per_seoul_mid": 0.10361588838797053,
+    "eval_per_seoul_noisy": 0.10010839762800484,
+    "eval_per_seoul_clean": 0.1244482868453383,
+    "eval_per_zeroth_korean_clean": 0.016079125365064544,
+    "eval_per_zeroth_korean_mid": 0.007733007733007733,
+    "eval_speaker_per_mean": 0.041634106457910984,
+    "eval_speaker_per_p50": 0.019293915549131797,
+    "eval_speaker_per_p95": 0.11940266082520122,
+    "eval_runtime": 53.8516,
+    "eval_samples_per_second": 114.091,
+    "eval_steps_per_second": 7.131,
+    "epoch": 5.0
+  },
+  "config": {
+    "seed": 42,
+    "tracking": {
+      "backend": "wandb",
+      "project": "barnbarm",
+      "entity": "kangseunghun9927-sw-",
+      "tags": []
+    },
+    "model": {
+      "name": "wav2vec2_xlsr",
+      "base": "kresnik/wav2vec2-large-xlsr-korean",
+      "freeze_feature_encoder": true,
+      "ctc_loss_reduction": "mean"
+    },
+    "dataset": {
+      "name": "combined",
+      "data_root": "/home/j-k14a302/S14P31A302/AI/data",
+      "artifacts_root": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined",
+      "seoul_prefix": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/seoul_processed",
+      "vocab_path": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/vocab.json",
+      "val_stats_path": "/home/j-k14a302/S14P31A302/AI/outputs/asr_diagnosis/val_stats.jsonl",
+      "manifests": {
+        "train": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/manifest_train.jsonl",
+        "val": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/manifest_val.jsonl",
+        "test": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/manifest_test.jsonl"
+      },
+      "sample_rate": 16000,
+      "max_duration_sec": 12.0,
+      "train_sources": null,
+      "val_sources": null,
+      "val_tiers": null,
+      "train_source_weights": {
+        "seoul": 1,
+        "zeroth_korean": 2
+      },
+      "n_train": null,
+      "n_val": null
+    },
+    "trainer": {
+      "name": "v100_single",
+      "output_dir": "/home/j-k14a302/S14P31A302/AI/outputs/2026-05-07/10-51-08/checkpoints",
+      "per_device_train_batch_size": 8,
+      "per_device_eval_batch_size": 16,
+      "gradient_accumulation_steps": 1,
+      "num_train_epochs": 5,
+      "max_steps": -1,
+      "learning_rate": 0.0001,
+      "warmup_ratio": 0.1,
+      "fp16": true,
+      "dataloader_num_workers": 4,
+      "eval_strategy": "epoch",
+      "eval_steps": null,
+      "logging_steps": 50,
+      "save_strategy": "epoch",
+      "save_total_limit": 1,
+      "load_best_model_at_end": true,
+      "metric_for_best_model": "per",
+      "greater_is_better": false,
+      "report_to": "wandb",
+      "run_name": "stage3_balanced",
+      "seed": 42
+    },
+    "preprocessing": {
+      "name": "peak",
+      "mode": "peak"
+    },
+    "module": {
+      "name": "asr"
+    }
+  }
+}

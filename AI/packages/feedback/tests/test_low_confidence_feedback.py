@@ -12,7 +12,7 @@ LOW_CONFIDENCE_ARTICULATION error, ``build_feedback`` must:
   - honour surface_policy="l1_only" / "l1_plus_process" by *not* surfacing
     the LOW_CONFIDENCE signal (those policies are debug-mode floors)
 
-See AI/docs/foreignness-signal-2026-05-19.md.
+See AI/docs/eval/foreignness-signal-2026-05-19.md.
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 
 Run after ``scripts/gop_realogit_sweep.py`` (and optionally
 ``scripts/classify_native_surfaced.py``) so the headline tables in
-``AI/docs/gop-realogit-sweep-2026-05-19.md`` are filled with real numbers
+``AI/outputs/gop-realogit-sweep-2026-05-19.md`` are filled with real numbers
 instead of placeholders.  Idempotent — re-running overwrites the report.
 
 Why a separate script: ``gop_realogit_sweep.py`` writes raw artefacts only;
@@ -230,7 +230,7 @@ def render(summary_path: Path, classified_md: Path | None) -> str:
         "uv run python scripts/render_gop_sweep_report.py \\",
         "    --summary outputs/gop-realogit-sweep-2026-05-19/summary.json \\",
         "    --classified-md outputs/gop-realogit-sweep-2026-05-19/native_surfaced_classified.md \\",
-        "    --out docs/gop-realogit-sweep-2026-05-19.md",
+        "    --out outputs/gop-realogit-sweep-2026-05-19.md",
         "```",
         "",
     ]

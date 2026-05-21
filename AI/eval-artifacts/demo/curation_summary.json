@@ -1,0 +1,27 @@
+{
+  "n_candidates_by_cell": {
+    "JA-A": 7,
+    "JA-B": 7,
+    "JA-C": 2,
+    "VI-A": 13,
+    "VI-B": 11,
+    "VI-C": 4,
+    "ZH-A": 10,
+    "ZH-B": 10,
+    "ZH-C": 1
+  },
+  "n_picked_by_cell": {
+    "JA-A": 3,
+    "JA-B": 3,
+    "JA-C": 2,
+    "VI-A": 3,
+    "VI-B": 3,
+    "VI-C": 3,
+    "ZH-A": 3,
+    "ZH-B": 3,
+    "ZH-C": 1,
+    "native-D": 6
+  },
+  "n_native_d": 6,
+  "n_total": 30
+}

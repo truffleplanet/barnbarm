@@ -1,4 +1,4 @@
-"""Machine-readable mirror of docs/음운변화, 조음장애 유형 정의.md.
+"""Machine-readable mirror of docs/taxonomy/음운변화, 조음장애 유형 정의.md.
 
 L2 Korean learner diagnosis taxonomy. Source of truth for the
 `utterance_type / reading_performance / phonological_process / error_form /
@@ -141,7 +141,7 @@ class ErrorDomain(StrEnum):
     # Track-W (2026-05-19): canonical phoneme was matched (alignment op=equal)
     # but the ASR posterior at that position is much lower than the native
     # baseline — the model is "less sure" about the realization. Trigger for
-    # the foreignness signal layer (see AI/docs/foreignness-signal-2026-05-19.md).
+    # the foreignness signal layer (see AI/docs/eval/foreignness-signal-2026-05-19.md).
     # K-SAMPA can't pin a specific foreign articulation, so we surface this
     # as a soft "less clear here" hint rather than a categorical substitution.
     LOW_CONFIDENCE_ARTICULATION = "LOW_CONFIDENCE_ARTICULATION"
@@ -154,7 +154,7 @@ class ConfidenceBand(StrEnum):
     """Discretized ASR posterior at a canonical phoneme position.
 
     Bands are derived from Track-U's demo-flow validation
-    (``AI/docs/demo-flow-validation-2026-05-19.md``) where the native vs L2
+    where the native vs L2
     posterior distribution was profiled across 90 utterances / 3273 aligned
     positions. The cutoffs (0.95 / 0.7 / 0.5) match the boundaries Track-U
     used to bucket B-class (subtle articulation) and C-class (foreign-only

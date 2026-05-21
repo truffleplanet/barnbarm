@@ -20,7 +20,7 @@ class PronunciationVariant(BaseModel):
     """One accepted pronunciation of a test-case input.
 
     A case may carry multiple variants when 표준 발음법 admits both 원칙 and
-    허용 forms (see docs/tts-pronunciation-taxonomy.md §2.5). The evaluator
+    허용 forms (see docs/models/tts-pronunciation-taxonomy.md §2.5). The evaluator
     accepts the SUT output if it matches any variant; reports distinguish
     which variant matched.
     """

@@ -1,7 +1,7 @@
 /**
  * P2.10 — 학습자 진입 화면에 노출할 큐레이션된 추천 문장 라이브러리.
  *
- * 출처: ``AI/docs/aihub-l2-curriculum.md``
+ * 출처: ``AI/docs/datasets/aihub-dataset-summary.md``
  *
  * 큐레이션 조건(상세는 doc §2 참조):
  * - duration: 3–7초

@@ -1,0 +1,105 @@
+{
+  "manifest": "AI/datasets/aihub_l2_korean/manifest.jsonl",
+  "checkpoint": "AI/outputs/2026-05-07/15-47-25/checkpoints/checkpoint-49075",
+  "n_utts_with_tags": 2590,
+  "contingency": {
+    "n_in_tag_positions": 4990,
+    "n_no_tag_positions": 53337,
+    "tpr": 0.6695390781563126,
+    "fpr": 0.18392485516620732,
+    "odds_ratio": 8.989707226880158
+  },
+  "by_tag_type": {
+    "종성": {
+      "n_positions": 987,
+      "model_err_rate_at_tag": 0.7011144883485309,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 3.811961617231966
+    },
+    "초성": {
+      "n_positions": 1246,
+      "model_err_rate_at_tag": 0.7504012841091493,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.079934076506595
+    },
+    "비음화": {
+      "n_positions": 316,
+      "model_err_rate_at_tag": 0.6962025316455697,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 3.785255293616692
+    },
+    "경음화": {
+      "n_positions": 431,
+      "model_err_rate_at_tag": 0.7749419953596288,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.2133619986234985
+    },
+    "모음오류": {
+      "n_positions": 628,
+      "model_err_rate_at_tag": 0.7929936305732485,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.311508794483726
+    },
+    "격음화": {
+      "n_positions": 206,
+      "model_err_rate_at_tag": 0.7330097087378641,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 3.9853760280276713
+    },
+    "유음화": {
+      "n_positions": 116,
+      "model_err_rate_at_tag": 0.8275862068965517,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.499588737741221
+    },
+    "기타": {
+      "n_positions": 391,
+      "model_err_rate_at_tag": 0.5242966751918159,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 2.8506026263716495
+    },
+    "ㄴ-첨가": {
+      "n_positions": 67,
+      "model_err_rate_at_tag": 0.8507462686567164,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.625510064357114
+    },
+    "연음규칙": {
+      "n_positions": 129,
+      "model_err_rate_at_tag": 0.5038759689922481,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 2.7395751843159566
+    },
+    "구개음화": {
+      "n_positions": 64,
+      "model_err_rate_at_tag": 0.875,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 4.757377675840979
+    },
+    "강세 오류": {
+      "n_positions": 45,
+      "model_err_rate_at_tag": 0.2222222222222222,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 1.2082229018008834
+    },
+    "경계억양 오류": {
+      "n_positions": 114,
+      "model_err_rate_at_tag": 0.21929824561403508,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 1.1923252320403455
+    },
+    "반복": {
+      "n_positions": 313,
+      "model_err_rate_at_tag": 0.16932907348242812,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 0.9206426903498744
+    },
+    "간투사": {
+      "n_positions": 34,
+      "model_err_rate_at_tag": 0.4117647058823529,
+      "fpr_baseline": 0.18392485516620732,
+      "lift": 2.2387659651016367
+    }
+  },
+  "utt_summary_size": 2590
+}

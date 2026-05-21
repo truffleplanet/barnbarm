@@ -1,7 +1,7 @@
 # Foreignness signal — productization (2026-05-19)
 
 **Track W · `AI/Feat/foreignness-signal`**
-**Builds on:** [demo-flow-validation-2026-05-19.md](demo-flow-validation-2026-05-19.md) (Track U)
+**Builds on:** Track-U demo-flow validation
 **Status:** prototype landed — caps + thresholds are env-overridable and
 default to the conservative side of the Track-U distribution.
 

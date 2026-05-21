@@ -9,7 +9,7 @@ without forking the contract.
 If ``bareun_common.logging_util`` is not yet available (LS0 not landed),
 falls back to a self-contained mirror so this worker still boots. The
 mirror MUST stay byte-for-byte synced with LS0 — see
-``AI/docs/logging-contracts.md`` §6.1.
+``AI/docs/contracts/logging-contracts.md`` §6.1.
 """
 
 from __future__ import annotations

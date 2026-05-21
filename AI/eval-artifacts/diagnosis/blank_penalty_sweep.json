@@ -1,0 +1,62 @@
+{
+  "logits_path": "/home/j-k14a302/S14P31A302/AI/outputs/stage7/manifest_val_logits.pkl",
+  "n": 6144,
+  "rows": [
+    {
+      "penalty": 0.0,
+      "per": 0.03978,
+      "onset_del_rate": 0.00879,
+      "velar_onset_del_rate": 0.0133,
+      "lead_onset_del_rate": 0.0055,
+      "total_inserts": 2042
+    },
+    {
+      "penalty": 0.5,
+      "per": 0.03986,
+      "onset_del_rate": 0.00853,
+      "velar_onset_del_rate": 0.013,
+      "lead_onset_del_rate": 0.00518,
+      "total_inserts": 2098
+    },
+    {
+      "penalty": 1.0,
+      "per": 0.03992,
+      "onset_del_rate": 0.00831,
+      "velar_onset_del_rate": 0.01252,
+      "lead_onset_del_rate": 0.00356,
+      "total_inserts": 2147
+    },
+    {
+      "penalty": 1.5,
+      "per": 0.04014,
+      "onset_del_rate": 0.00822,
+      "velar_onset_del_rate": 0.01246,
+      "lead_onset_del_rate": 0.00324,
+      "total_inserts": 2224
+    },
+    {
+      "penalty": 2.0,
+      "per": 0.04039,
+      "onset_del_rate": 0.00817,
+      "velar_onset_del_rate": 0.01234,
+      "lead_onset_del_rate": 0.00324,
+      "total_inserts": 2315
+    },
+    {
+      "penalty": 2.5,
+      "per": 0.04067,
+      "onset_del_rate": 0.00807,
+      "velar_onset_del_rate": 0.01223,
+      "lead_onset_del_rate": 0.00259,
+      "total_inserts": 2416
+    },
+    {
+      "penalty": 3.0,
+      "per": 0.04098,
+      "onset_del_rate": 0.00796,
+      "velar_onset_del_rate": 0.01205,
+      "lead_onset_del_rate": 0.00194,
+      "total_inserts": 2519
+    }
+  ]
+}

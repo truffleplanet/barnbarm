@@ -1,0 +1,41 @@
+{
+  "checkpoint": "/home/j-k14a302/S14P31A302/AI/outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+  "vocab": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/vocab.json",
+  "manifest": "/home/j-k14a302/S14P31A302/AI/datasets/aihub_l2_korean/manifest_speech.v3.jsonl",
+  "l1_code": "ZH",
+  "l1_attach": "CHINA",
+  "surface_policy": "all",
+  "n_requested": 50,
+  "n_returned": 50,
+  "dur_range": [
+    3.0,
+    10.0
+  ],
+  "seed": 42,
+  "thresholds": {
+    "min_posterior": 0.4,
+    "max_gop_ratio_suppress": 0.75,
+    "max_len_deviation": 1.0,
+    "max_error_rate": 0.7
+  },
+  "strata": {
+    "Intermediate|TOPIK0": 4,
+    "Beginner|TOPIK0": 6,
+    "Advance|TOPIK6": 13,
+    "Intermediate|TOPIK3": 1,
+    "Advance|TOPIK5": 4,
+    "Fluent|TOPIK6": 6,
+    "Intermediate|TOPIK6": 2,
+    "Intermediate|TOPIK5": 3,
+    "Intermediate|TOPIK4": 3,
+    "Beginner|TOPIK2": 2,
+    "Beginner|TOPIK4": 1,
+    "Advance|TOPIK0": 2,
+    "Advance|TOPIK4": 1,
+    "Beginner|TOPIK5": 1,
+    "Beginner|TOPIK3": 1
+  },
+  "elapsed_seconds": 35.99328589439392,
+  "out_jsonl": "/home/j-k14a302/S14P31A302/AI/outputs/zh-matcher-recall-smoke/results_seed42_n50.jsonl",
+  "cache_dir": "/home/j-k14a302/S14P31A302/AI/outputs/zh-matcher-recall-smoke/cache"
+}

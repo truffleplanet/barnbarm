@@ -17,7 +17,7 @@ Usage:
         --vocab AI/data/dataset_build/artifacts/combined/vocab.json \
         --n 50 --seed 42
 
-Output: prints a summary table; writes AI/docs/gop-calibration-baseline.md.
+Output: prints a summary table; writes AI/docs/models/gop-calibration-baseline.md.
 """
 
 from __future__ import annotations
@@ -597,7 +597,7 @@ def parse_args() -> argparse.Namespace:
         "--out",
         default=str(
             Path(__file__).resolve().parent.parent
-            / "docs/gop-calibration-baseline.md"
+            / "docs/models/gop-calibration-baseline.md"
         ),
     )
     return p.parse_args()
