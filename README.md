@@ -96,8 +96,6 @@ wav2vec2 음소 ASR  Whisper 대화 STT       Gemma LLM 튜터
 + GOP 채점 + L1                          (vLLM 서빙)
 ```
 
-> `mock-ai-worker`가 `MOCK_*_ENABLED` 플래그로 미배포 워커를 로컬에서 대체합니다.
-
 ---
 
 ### 🎨 Frontend (FE)
@@ -256,7 +254,7 @@ pre-commit install       # 클론 후 1회 실행
 
 본 프로젝트는 학습용 데이터셋과 다수의 오픈소스/사전학습 모델을 사용합니다. 각 자산의 라이센스 및 출처 표기 의무는 아래와 같습니다.
 
-> ⚠️ **사용 범위 주의 (Non-Commercial):** 발음 평가에 사용하는 **in-house 음소 ASR 모델**은 **AIHub 연구 전용(research-only) 데이터**를 포함하여 학습되었습니다. 따라서 해당 모델과 이를 사용하는 **발음 평가 파이프라인은 연구·비상업(non-commercial) 목적으로만** 이용할 수 있으며, 상업적 활용 시 AIHub 데이터 제공자와의 별도 협의가 필요합니다.
+> ⚠️ **사용 범위 주의 (Non-Commercial):** 발음 평가에 사용하는 **in-house 음소 ASR 모델**은 **연구 전용(research-only) 데이터**를 포함하여 학습되었습니다. 따라서 해당 모델과 이를 사용하는 **발음 평가 파이프라인은 연구·비상업(non-commercial) 목적으로만** 이용할 수 있으며, 상업적 활용 시 AIHub 데이터 제공자와의 별도 협의가 필요합니다.
 
 ### 데이터셋 (Datasets)
 
