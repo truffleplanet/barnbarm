@@ -5,7 +5,7 @@
 `음운변화, 조음장애 유형 정의.md`(SoT 분류체계)와 `bareun-common.taxonomy`(enum), `bareun-feedback.l1_signatures`(L1 매처), `bareun-feedback.templates`(메시지/드릴) 사이의 3축 정합성을 한 장의 표로 확인하기 위한 문서. 본 문서는 **빨간 셀(누락)**을 명시적으로 enumerate하여 (a) 이 브랜치에서 보강할 항목, (b) 후속 브랜치로 deferred할 항목을 구분한다.
 
 축 정의:
-- **Doc** — `AI/docs/음운변화, 조음장애 유형 정의.md` 에 항목으로 정의되어 있는가
+- **Doc** — `AI/docs/taxonomy/음운변화, 조음장애 유형 정의.md` 에 항목으로 정의되어 있는가
 - **Enum** — `AI/packages/common/src/bareun_common/taxonomy.py` 에 enum member로 있는가
 - **Matcher** — 진단 파이프라인이 그 태그를 채울 수 있는가 (scoring/diagnosis.py + feedback/l1_signatures.py)
 - **Msg** — `templates.py`의 `L1_MESSAGES` / `PROCESS_MESSAGES` / `GENERIC_MESSAGES`에 한국어 문구가 있는가
@@ -194,7 +194,7 @@
 | `RESTART` | ✅ | ✅ | ✅ | |
 | `MUMBLING` | ✅ | ✅ | ✅ | |
 
-**Note**: `READING_PERFORMANCE` 발화는 사용자-피드백 경로에서는 메시지 후보가 아니다 (pronunciation 분석을 건너뛰기 때문). 사용자에게 "다시 또박또박 읽어 주세요" 같은 reading-gate 전용 메시지가 BE 응답에 노출되는지는 별도 [be-ai-contract.md](be-ai-contract.md) 결정 사항.
+**Note**: `READING_PERFORMANCE` 발화는 사용자-피드백 경로에서는 메시지 후보가 아니다 (pronunciation 분석을 건너뛰기 때문). 사용자에게 "다시 또박또박 읽어 주세요" 같은 reading-gate 전용 메시지가 BE 응답에 노출되는지는 별도 [be-ai-contract.md](../contracts/be-ai-contract.md) 결정 사항.
 
 ---
 
@@ -247,7 +247,7 @@
 | `VI_INITIAL_PLAIN_VOICED` GOP 기반 매처 강화 | P1 / P2 — GOP voiced-detection 도입 시 |
 | Subdomain 태그(LARYNGEAL_3WAY / VOWEL_QUALITY 등) 채우기 | P3 (`AI/Feat/distortion-subdomain`) — formant 추출 + 자음 3원 구분 |
 | VI/ZH/JA 학습자 데이터로 임계값 재튜닝 | P1 (`AI/Feat/learner-audit`) — 라벨링 후 grid search |
-| forced-boundary GOP production 채택 결정 | `AI/Feat/learner-audit` (P1) — 실 ASR logit로 200 utt sweep 후 결정. 참고: `docs/gop-calibration-baseline.md` |
+| forced-boundary GOP production 채택 결정 | `AI/Feat/learner-audit` (P1) — 실 ASR logit로 200 utt sweep 후 결정. 참고: `docs/models/gop-calibration-baseline.md` |
 
 ---
 
@@ -263,7 +263,7 @@
 | 상태 | 구현 완료, 테스트 17건 통과, 기본 비활성 (`use_forced_boundary_gop=False`) |
 | 활성화 | `diagnose_utterance(..., use_forced_boundary_gop=True, phoneme_alignment=[...])` |
 | 회귀 | 기존 `compute_substitution_gop` 및 `diagnose_utterance` 동작 무변경 확인 |
-| 검증 문서 | `docs/gop-calibration-baseline.md` (N=50 VI, seed=42, CPU-only, 합성 logit) |
+| 검증 문서 | `docs/models/gop-calibration-baseline.md` (N=50 VI, seed=42, CPU-only, 합성 logit) |
 | 다음 검증 | GPU 3에서 실 ASR logit으로 200 utt sweep — B-1 태스크 |
 
 ---

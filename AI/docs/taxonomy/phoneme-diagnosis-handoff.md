@@ -144,7 +144,7 @@ faster-whisper word-level + Silero VAD(선택) 기반, 음소 진단 전에 발�
 ### `AI/Feat/114-Scoring` 브랜치 산출물 (이 브랜치)
 
 - **Coverage matrix**: [scoring-coverage-matrix.md](scoring-coverage-matrix.md) — 문서 ↔ enum ↔ matcher ↔ template 3축 정합성을 표 한 장으로 enumerate. 빨간 셀(누락)을 모두 enumerate하여 P2/P3 deferred 항목과 구분.
-- **BE 응답 컨트랙트 핀**: [be-ai-contract.md](be-ai-contract.md) — `wordResults` 형식을 정식 컨트랙트로 결정. 어댑터 인터페이스(`to_word_results`) 시그니처 + L1Signature/Process → 한국어 type 라벨 룩업표 명세. P4 통합 브랜치가 즉시 구현 시작 가능.
+- **BE 응답 컨트랙트 핀**: [be-ai-contract.md](../contracts/be-ai-contract.md) — `wordResults` 형식을 정식 컨트랙트로 결정. 어댑터 인터페이스(`to_word_results`) 시그니처 + L1Signature/Process → 한국어 type 라벨 룩업표 명세. P4 통합 브랜치가 즉시 구현 시작 가능.
 - **Matcher 1건 추가**: `VI_NORTHERN_R_FRICATIVE` ([l1_signatures.py](../packages/feedback/src/bareun_feedback/l1_signatures.py)) — 어두 ㄹ → sibilant.
 - **Template 보강**: 누락 drill 8건 + DISTORTION generic 폴백 2건 ([templates.py](../packages/feedback/src/bareun_feedback/templates.py)).
 - **신규 unit 테스트 84건**: [test_l1_coverage.py](../packages/feedback/tests/test_l1_coverage.py) (20개 L1 시그니처 fixture 자동 검증 + 누락 가드 4건), [test_template_coverage.py](../packages/feedback/tests/test_template_coverage.py) (process/drill/슬롯/empty drill 가드). 전체 190/190 통과.
@@ -217,7 +217,7 @@ P1 learner data + formant 추출 모듈이 같이 필요.
 
 ### P4. BE / FE 통합 (`AI/Feat/113-Integration`에서 진행)
 
-응답 컨트랙트는 [be-ai-contract.md](be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + speech-worker 측 어댑터).
+응답 컨트랙트는 [be-ai-contract.md](../contracts/be-ai-contract.md)에서 핀 박혔다 (`wordResults` 형식 유지 + speech-worker 측 어댑터).
 
 **완료**:
 - `BE/speech-worker/` 신설 — mock-ai-worker와 동렬에 위치하는 Kafka consumer + transport-agnostic 코어. `bareun_*` 패키지를 path 의존성으로 import.
@@ -327,8 +327,7 @@ uv run python scripts/diagnose_e2e.py \
 
 | 주제 | 문서 |
 |---|---|
-| 진단 taxonomy 정의 (음운 변화 + 조음 장애) | `docs/음운변화, 조음장애 유형 정의.md` |
-| ASR 데이터셋 / wav 경로 함정 | `docs/asr-dataset-handoff.md` |
-| 서빙 핸드오프 (RunPod L4) | `docs/asr-serving-handoff.md` |
-| TTS 평가 프로토콜 | `docs/tts-evaluation-protocol.md` |
-| 프로젝트 setup | `docs/setup-guide.md` |
+| 진단 taxonomy 정의 (음운 변화 + 조음 장애) | `docs/taxonomy/음운변화, 조음장애 유형 정의.md` |
+| ASR 데이터셋 / wav 경로 함정 | `docs/models/asr-dataset-handoff.md` |
+| 서빙 핸드오프 (RunPod L4) | `docs/models/asr-serving-handoff.md` |
+| TTS 평가 프로토콜 | `docs/models/tts-evaluation-protocol.md` |

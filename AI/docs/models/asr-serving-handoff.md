@@ -335,7 +335,7 @@ FastAPI HTTP service (placeholder for RunPod Pod-HTTP / Serverless).
 - Transports: `app/transports/{kafka_worker,http_handler}.py`.
 - Adapter to BE response contract: `app/adapters/feedback_adapter.py`
   + `app/adapters/labels.py` (single source for L1/Process → 한국어 type
-  라벨, mirrors [be-ai-contract.md](be-ai-contract.md)).
+  라벨, mirrors [be-ai-contract.md](../contracts/be-ai-contract.md)).
 
 ### Measured latency (in-process smoke, AI/Feat/113-Integration)
 

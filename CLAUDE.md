@@ -97,14 +97,14 @@ Config management uses **Hydra** (`configs/`); experiment tracking uses **W&B**.
 - `BE/conversation-worker/app/core/weaknesses.py`
 - `BE/core-service/src/main/kotlin/com/barnbarm/coreservice/domain/user/util/L1SignatureLabels.kt`
 
-Procedure and rationale: [AI/docs/l1-label-sync-policy.md](AI/docs/l1-label-sync-policy.md). Do not skip the hook with `--no-verify`.
+Procedure and rationale: [AI/docs/policies/l1-label-sync-policy.md](AI/docs/policies/l1-label-sync-policy.md). Do not skip the hook with `--no-verify`.
 
 ### ASR Dataset
 Korean phoneme training data lives in `AI/data/` (gitignored). Combined manifests, vocab (39 entries, K-SAMPA), and phoneme inventory are under `AI/data/dataset_build/artifacts/combined/`. Splits are speaker-disjoint (train 58,235 / val 6,144 / test 4,353).
 
 **Critical gotcha**: the `wav` field in each manifest record preserves each corpus's original layout. Data loaders MUST branch on the `source` field to prepend the right prefix — `seoul` resolves under `AI/data/dataset_build/artifacts/seoul_processed/`, `zeroth_korean` resolves under `AI/data/`. Skipping this branch silently drops one corpus.
 
-Full status, integration plan for `packages/asr/`, and recommended base model (`kresnik/wav2vec2-large-xlsr-korean`) are in [AI/docs/asr-dataset-handoff.md](AI/docs/asr-dataset-handoff.md). Read §2 before writing any data-loading code.
+Full status, integration plan for `packages/asr/`, and recommended base model (`kresnik/wav2vec2-large-xlsr-korean`) are in [AI/docs/models/asr-dataset-handoff.md](AI/docs/models/asr-dataset-handoff.md). Read §2 before writing any data-loading code.
 
 ### FE
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Radix UI. Key routes: `/conversation`, `/games`, `/search`.
@@ -117,7 +117,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Radix UI. Key route
 - **monitoring** — Prometheus / Grafana stack.
 
 ### Documentation index
-`AI/docs/` holds the operational/handoff documentation set — model cards, dataset handoffs, threshold sweeps, deployment notes, daily monitoring policy. Check it before re-deriving anything about ASR/scoring/feedback behavior. Notable entries: `asr-dataset-handoff.md`, `asr-serving-handoff.md`, `l1-label-sync-policy.md`, `be-ai-contract.md`, `monitoring-3metric-policy.md`, `logging-contracts.md`.
+`AI/docs/` holds the operational/handoff documentation set, organized into subfolders: `contracts/` (be-ai-contract, logging-contracts, user-analytics-spec), `models/` (asr-dataset-handoff, asr-serving-handoff, asr-model-card-v2, gop-calibration-baseline, tts-*), `datasets/` (data-inventory, aihub-dataset-summary), `policies/` (l1-label-sync-policy, monitoring-3metric-policy), `taxonomy/` (scoring-coverage-matrix, phoneme-diagnosis-handoff, 음운변화·조음장애 유형 정의), `features/` (placement-test-spec, conversation-design), `eval/` (matcher-recall-summary, foreignness-signal), and `archive/` (superseded one-off notes). Check it before re-deriving anything about ASR/scoring/feedback behavior.
 
 ## Tech Stack
 

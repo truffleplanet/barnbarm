@@ -125,7 +125,7 @@ pre-commit run l1-label-sync --all-files
 ### 실패 시 fix workflow
 
 1. 터미널 출력의 `[MISSING]` / `[ORPHAN]` 목록을 확인한다.
-2. `AI/docs/l1-label-sync-policy.md` §"신규 L1Signature 추가 절차"에 따라 6개 파일을 갱신한다.
+2. `AI/docs/policies/l1-label-sync-policy.md` §"신규 L1Signature 추가 절차"에 따라 6개 파일을 갱신한다.
 3. `cd AI && uv run python scripts/check_l1_label_sync.py` 로 exit 0 확인.
 4. `git add <수정된 파일들> && git commit` 재시도.
 
@@ -133,7 +133,7 @@ pre-commit run l1-label-sync --all-files
 
 ## 관련 문서
 
-- `AI/docs/be-ai-contract.md` — BE↔AI 데이터 계약 (feedback[].type 룩업)
+- `AI/docs/contracts/be-ai-contract.md` — BE↔AI 데이터 계약 (feedback[].type 룩업)
 - `AI/packages/common/src/bareun_common/taxonomy.py` — 전체 분류 체계
 - `AI/scripts/check_l1_label_sync.py` — lint 스크립트 본체
 - `AI/scripts/tests/test_check_l1_label_sync.py` — 유닛/통합 테스트
