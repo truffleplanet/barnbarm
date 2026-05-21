@@ -44,4 +44,4 @@ make train MODULE=asr ARGS="model=wav2vec2_xlsr"    # Hydra 학습 실행
 
 ## 데이터셋
 
-ASR 학습용 한국어 phoneme 데이터셋은 `AI/data/`에 준비되어 있습니다 (gitignored). 상태·경로 규칙·다음 단계는 [docs/asr-dataset-handoff.md](docs/asr-dataset-handoff.md) 참고. 학습 코드 작성 전 반드시 §2 (wav 경로 해석 규칙) 확인.
+ASR 학습용 한국어 phoneme 데이터셋은 `AI/data/`에 준비되어 있습니다 (gitignored). 상태·경로 규칙·다음 단계는 [docs/models/asr-dataset-handoff.md](docs/models/asr-dataset-handoff.md) 참고. 학습 코드 작성 전 반드시 §2 (wav 경로 해석 규칙) 확인.
