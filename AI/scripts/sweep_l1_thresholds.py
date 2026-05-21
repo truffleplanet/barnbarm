@@ -37,7 +37,7 @@ Usage::
         --zh-jsonl  outputs/zh-matcher-recall-cycle3/results_seed42_n100.jsonl \\
         --ja-jsonl  outputs/ja-matcher-recall-cycle3/results_seed42_n100.jsonl \\
         --out-json  outputs/l1-threshold-sweep/sweep_all_l1.json \\
-        --out-md    docs/l1-threshold-sweep.md
+        --out-md    outputs/l1-threshold-sweep.md
 
 Production thresholds (``AI/packages/scoring/``) are read-only here.
 """
@@ -791,7 +791,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--out-md", type=Path,
-        default=REPO_AI / "docs" / "l1-threshold-sweep.md",
+        default=REPO_AI / "outputs" / "l1-threshold-sweep.md",
     )
 
     # Grid

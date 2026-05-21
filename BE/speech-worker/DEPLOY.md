@@ -1,6 +1,6 @@
 # speech-worker 배포 인수인계
 
-대상: 인프라 운영자. 이 문서를 따라가면 `BE/speech-worker`를 RunPod Pod에 띄우고 운영 Kafka(GCP)와 연결할 수 있다. 코드/추론 로직은 [AI/docs/asr-serving-handoff.md](../../AI/docs/asr-serving-handoff.md) 참고.
+대상: 인프라 운영자. 이 문서를 따라가면 `BE/speech-worker`를 RunPod Pod에 띄우고 운영 Kafka(GCP)와 연결할 수 있다. 코드/추론 로직은 [AI/docs/models/asr-serving-handoff.md](../../AI/docs/models/asr-serving-handoff.md) 참고.
 
 ## 한눈에 — 전체 흐름
 

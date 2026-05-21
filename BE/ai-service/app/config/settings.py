@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     #
     # Track K (2026-05-19) 시절의 ``WHISPER_WORKER_URL`` env 는 마이그레이션
     # 완료 후 deploy_env_runpod / Infra/main_api/.env 에서 제거할 것
-    # (AI/docs/whisper-kafka-transport-2026-05-19.md 참고).
+    # (AI/docs/archive/whisper-kafka-transport-2026-05-19.md 참고).
     whisper_worker_timeout_s: float = Field(
         default=30.0, validation_alias="WHISPER_WORKER_TIMEOUT_S"
     )

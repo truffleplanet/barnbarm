@@ -7,7 +7,7 @@ ai-service conversation 응답 컨트랙트에 ``drills: list[DrillItem]``이 �
 2. drills 가 빈 리스트인 응답 (conversation-worker 기본값)
 3. drills 키 자체가 absent 인 legacy/mock 응답 → 빈 리스트로 폴백
 
-이 테스트는 ``AI/docs/be-ai-contract.md §conversation-response`` 에 정의된
+이 테스트는 ``AI/docs/contracts/be-ai-contract.md §conversation-response`` 에 정의된
 컨트랙트와 ``_handle_conversation_message`` → ``_finalize_if_complete`` 연결을
 동시에 검증한다.
 """

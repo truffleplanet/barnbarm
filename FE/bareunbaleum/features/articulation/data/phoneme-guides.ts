@@ -16,7 +16,7 @@
  * - 한국어 ㄹ을 "혀끝을 윗니 뒤 잇몸에 댄다" 같이 손가락으로 짚을 수 있게.
  *
  * 빈도/우선순위 (``priority``):
- *   AI/docs/scoring-coverage-matrix.md cycle-3 hit 수 + ux-flow-audit.md
+ *   AI/docs/taxonomy/scoring-coverage-matrix.md cycle-3 hit 수
  *   고빈도 항목을 기준으로 ``core | common | edge`` 3단계. 카드 chip에 노출.
  */
 

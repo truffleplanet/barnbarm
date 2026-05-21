@@ -177,7 +177,7 @@ async def analyze_conversation(
         for name, value in phases.items():
             _analyze_phase_seconds.labels(phase=name).observe(value)
 
-        # camelCase + scalar fields per AI/docs/logging-contracts.md §3.3.
+        # camelCase + scalar fields per AI/docs/contracts/logging-contracts.md §3.3.
         # sessionId is already on every record via contextvar binding.
         logger.info(
             "conversation.analyze.done",

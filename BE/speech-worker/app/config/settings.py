@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     # applies when the greedy decoder runs (decoder_mode="greedy", or "auto"
     # with no LM loaded); ignored under beam+lm. Default 0.0 = vanilla greedy,
     # bit-for-bit unchanged. Recommended ~1.0 (recovers ~35% of leading-onset
-    # deletions at ~+0.01pp PER on val; see AI/docs/asr-onset-deletion-2026-05-20.md
+    # deletions at ~+0.01pp PER on val; see AI/docs/archive/asr-onset-deletion-2026-05-20.md
     # and AI/packages/asr/scripts/sweep_blank_penalty.py).
     # Env: ONSET_BLANK_PENALTY=1.0
     onset_blank_penalty: float = Field(
@@ -173,7 +173,7 @@ class Settings(BaseSettings):
     # (frames produced by ``bareun_asr.forced_align.ctc_forced_align``, converted
     # to ms via ``frame_rate_hz``). Eliminates soft-boundary contamination on
     # short phonemes (< 40 ms). The 2026-05-19 sweep
-    # (``AI/docs/gop-realogit-sweep-2026-05-19.md``) showed L2 ``mean_messages``
+    # showed L2 ``mean_messages``
     # 2.77 vs 3.03 (more conservative) at identical native rates — i.e. tighter
     # acoustic adherence without raising silence_rate.
     #
@@ -202,7 +202,7 @@ class Settings(BaseSettings):
     #
     # Default off (``ab_bucket="off"`` everywhere) so the existing static
     # ``surface_policy`` path is untouched. See
-    # ``AI/docs/surface-policy-ab-infra.md`` for the split policy.
+    # ``AI/docs/archive/surface-policy-ab-infra.md`` for the split policy.
     surface_policy_ab_enabled: bool = Field(
         default=False, alias="SURFACE_POLICY_AB_ENABLED"
     )

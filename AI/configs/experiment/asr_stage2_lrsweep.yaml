@@ -1,7 +1,7 @@
 # @package _global_
 # Stage 2: minimal fine-tune LR sweep, frozen feature encoder, full train.
 # Pick best LR by val PER (overall + stratified). Becomes the baseline
-# config Stage 3+ builds on. See AI/docs/asr-handoff.md §5.
+# config Stage 3+ builds on.
 #
 # Multirun launches 3 sequential runs (sequential because we have 1 GPU):
 #   uv run python scripts/train.py -m module=asr \

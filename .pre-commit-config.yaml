@@ -7,7 +7,7 @@
 #
 # 훅이 실패하면 커밋이 블록됩니다. 오류 내용을 확인하고
 # 6개 파일을 모두 갱신한 뒤 다시 커밋하세요.
-# 자세한 절차: AI/docs/l1-label-sync-policy.md
+# 자세한 절차: AI/docs/policies/l1-label-sync-policy.md
 
 repos:
   - repo: local

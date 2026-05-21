@@ -6,7 +6,7 @@ Kafka `speech_request` payload published by BE/ai-service; new transports
 can build it from whatever wire format they consume.
 
 `SpeechResponse` matches the `speech_response` contract pinned in
-[AI/docs/be-ai-contract.md](../../../../../AI/docs/be-ai-contract.md):
+[AI/docs/contracts/be-ai-contract.md](../../../../../AI/docs/contracts/be-ai-contract.md):
 ``{jobId, wordResults}`` with `WordPronunciationResult` and `WordFeedback`
 identical in shape to BE/ai-service/app/models/speech.py.
 """

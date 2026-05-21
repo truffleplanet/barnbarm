@@ -28,7 +28,7 @@ from app.config.settings import settings
 from app.core import vllm_server
 from app.transports.kafka_worker import run_kafka_worker
 
-# Structured JSON logging per AI/docs/logging-contracts.md.
+# Structured JSON logging per AI/docs/contracts/logging-contracts.md.
 configure_logging(level=os.getenv("BAREUN_LOG_LEVEL", "INFO"), json=True)
 logger = get_logger(__name__)
 

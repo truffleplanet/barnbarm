@@ -25,7 +25,7 @@ Usage::
 
     cd AI && VIRTUAL_ENV= uv run python scripts/sweep_vi_thresholds.py \
         --in-jsonl outputs/vi-matcher-recall-full/results_seed42_n200.jsonl \
-        --out-md docs/vi-threshold-sweep.md
+        --out-md outputs/vi-threshold-sweep.md
 
 Production thresholds (`AI/packages/scoring/`) are read-only here.
 """

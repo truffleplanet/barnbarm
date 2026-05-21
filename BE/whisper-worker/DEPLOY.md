@@ -83,7 +83,7 @@ env 는 더 이상 읽지 않는다. 운영 환경에서 다음을 정리:
 2. **`deploy_env_runpod`** — `KAFKA_BOOTSTRAP_SERVERS` 가 채워져 있는지
    확인 (speech / conversation 과 공유). 신규 변수 없음.
 
-상세 절차: `AI/docs/whisper-kafka-transport-2026-05-19.md`.
+상세 절차: `AI/docs/archive/whisper-kafka-transport-2026-05-19.md`.
 
 ## 검증
 

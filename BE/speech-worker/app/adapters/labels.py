@@ -1,6 +1,6 @@
 """L1Signature / PhonologicalProcess / Domain → 한국어 `feedback[].type` 라벨.
 
-Single source of truth: [AI/docs/be-ai-contract.md] §`feedback[].type` 룩업.
+Single source of truth: [AI/docs/contracts/be-ai-contract.md] §`feedback[].type` 룩업.
 Keep this file flat (plain dicts + small resolver) so it can be diffed
 against the contract doc at a glance.
 """

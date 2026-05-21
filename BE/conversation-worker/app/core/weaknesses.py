@@ -32,7 +32,7 @@ from bareun_common.taxonomy import L1, L1Signature
 # ---------- L1 사용자 노출 라벨 ----------
 
 # speech-worker의 ``adapters/labels.py::L1_SIGNATURE_LABELS`` 와 동일.
-# Source of truth: AI/docs/be-ai-contract.md §`feedback[].type` 룩업.
+# Source of truth: AI/docs/contracts/be-ai-contract.md §`feedback[].type` 룩업.
 # 두 곳이 어긋나면 학습자가 결과 패널과 prompt에서 다른 한국어 라벨을
 # 보게 된다 — 라벨 추가 시 동일 dict로 같이 수정한다.
 L1_SIGNATURE_LABELS: dict[L1Signature, str] = {

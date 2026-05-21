@@ -3,7 +3,7 @@
 For every non-prosodic L1Signature, assert that at least one fixture
 fires the matcher and that the resulting feedback message + drill
 references the targeted signature. Pairs with
-``docs/scoring-coverage-matrix.md`` (the matrix this test enforces).
+``docs/taxonomy/scoring-coverage-matrix.md`` (the matrix this test enforces).
 
 Prosodic signatures (``ZH_TONAL_INTERFERENCE`` / ``JA_MORA_TIMING`` /
 ``VI_TONAL_INTERFERENCE``) are explicitly skipped — they need F0/duration

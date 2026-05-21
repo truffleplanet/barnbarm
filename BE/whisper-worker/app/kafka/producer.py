@@ -54,7 +54,7 @@ async def publish(topic: str, message: dict) -> None:
 
     # Stamp the contextvar requestId onto the outbound payload, but only
     # when caller didn't already set one. Mirrors speech-worker convention
-    # (see AI/docs/logging-contracts.md §1.3).
+    # (see AI/docs/contracts/logging-contracts.md §1.3).
     ctx = current_context()
     if "requestId" in ctx and "requestId" not in message:
         message["requestId"] = ctx["requestId"]

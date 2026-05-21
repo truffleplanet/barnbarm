@@ -1,7 +1,7 @@
 """L1 signature matcher tests.
 
 Each test mirrors a worked example from
-``docs/음운변화, 조음장애 유형 정의.md`` Part II-C.
+``docs/taxonomy/음운변화, 조음장애 유형 정의.md`` Part II-C.
 """
 
 from __future__ import annotations

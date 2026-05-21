@@ -1,4 +1,4 @@
-"""Verify taxonomy enums match docs/음운변화, 조음장애 유형 정의.md.
+"""Verify taxonomy enums match docs/taxonomy/음운변화, 조음장애 유형 정의.md.
 
 If a member is added/removed in the doc, this test pins the change to a
 deliberate code edit instead of silent drift.

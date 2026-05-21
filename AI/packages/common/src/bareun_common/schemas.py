@@ -252,7 +252,7 @@ class ForcedAlignSpan(BaseModel):
 
 class DiagnosisTags(BaseModel):
     """Per-error diagnosis tag set, mirroring Part III of
-    docs/음운변화, 조음장애 유형 정의.md.
+    docs/taxonomy/음운변화, 조음장애 유형 정의.md.
 
     A `READING_PERFORMANCE` utterance carries `reading_performance` and
     skips pronunciation analysis; a `VALID_ATTEMPT` utterance carries

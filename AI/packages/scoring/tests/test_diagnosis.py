@@ -1,7 +1,7 @@
 """End-to-end diagnosis tests.
 
 Each test fixture mirrors a worked example from
-``docs/음운변화, 조음장애 유형 정의.md`` Part III.
+``docs/taxonomy/음운변화, 조음장애 유형 정의.md`` Part III.
 """
 
 from __future__ import annotations

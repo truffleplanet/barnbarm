@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 /**
  * 회화 분석 결과에 포함되는 드릴(반복 연습) 항목.
  *
- * AI/docs/be-ai-contract.md §§6 (conversation contract)에 정의된
+ * AI/docs/contracts/be-ai-contract.md §§6 (conversation contract)에 정의된
  * ``DrillItem`` 스키마의 Kotlin 표현. FE는 conversation 분석 결과 폴링 응답
  * (``GET /api/ai/v1/conversations/analyze/{jobId}``) 에서 이 형식의 목록을 받는다.
  *

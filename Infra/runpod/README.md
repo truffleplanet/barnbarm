@@ -86,5 +86,4 @@ POD_NAME=bareun-conversation-worker ./control.sh stop
 - conversation-worker 이미지 빌드: `BE/conversation-worker/Dockerfile`
 - whisper-worker 이미지 빌드 (Track K): `BE/whisper-worker/Dockerfile`
 - 운영 절차 전반: `BE/speech-worker/DEPLOY.md`, `BE/conversation-worker/DEPLOY.md`, `BE/whisper-worker/DEPLOY.md`
-- BE/AI 응답 컨트랙트: `AI/docs/be-ai-contract.md`
-- Whisper Pod 아키텍처 (Track K): `AI/docs/whisper-runpod-pod-architecture-2026-05-19.md`
+- BE/AI 응답 컨트랙트: `AI/docs/contracts/be-ai-contract.md`

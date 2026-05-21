@@ -4,7 +4,7 @@
 ai-service runs Python 3.12 while ``bareun_common`` is pinned to
 ``>=3.11,<3.12`` (Hydra constraint), so we cannot ``uv add`` it directly.
 Until the BE Python services join the AI uv workspace, we mirror the
-LS0 helper here verbatim. The contract (``AI/docs/logging-contracts.md``)
+LS0 helper here verbatim. The contract (``AI/docs/contracts/logging-contracts.md``)
 is single source of truth — keep field names / behavior 100% in sync
 with ``AI/packages/common/src/bareun_common/logging_util.py``.
 
@@ -195,7 +195,7 @@ _LOG_RECORD_STANDARD_ATTRS = frozenset(
 
 
 class JsonFormatter(logging.Formatter):
-    """LogRecord → JSON per ``AI/docs/logging-contracts.md`` §3."""
+    """LogRecord → JSON per ``AI/docs/contracts/logging-contracts.md`` §3."""
 
     def format(self, record: logging.LogRecord) -> str:  # noqa: A003
         payload: dict[str, Any] = {

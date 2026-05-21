@@ -197,7 +197,7 @@ class PhonemeRecognizer:
         (``model.safetensors`` or ``pytorch_model.bin``) +
         ``preprocessor_config.json``. The tokenizer is built from the
         external ``vocab_path`` (we don't ship vocab.json with checkpoints
-        — see CLAUDE.md "ASR Dataset" + asr-handoff.md gotcha #2).
+        — see CLAUDE.md "ASR Dataset" gotcha #2).
 
         ``lm_path`` — optional path to a :class:`bareun_asr.lm.PhonemeNgramLM`
         JSON snapshot (e.g. ``AI/outputs/stage7/phoneme_4gram_lm.json``).
