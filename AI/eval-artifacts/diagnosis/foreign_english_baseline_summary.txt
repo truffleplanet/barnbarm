@@ -1,0 +1,51 @@
+# Foreign (English-L1) baseline FP audit
+# Dataset:    AI/outputs/audit/foreign_subset.jsonl (1097 utts; 3 speakers: LucasJo/MichaelChoi/SonSamuel from Zeroth Korean train_data_01)
+# Sample:     200 utts (--seed 42)
+# Checkpoint: outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075 (Stage 3 balanced)
+# Vocab:      data/dataset_build/artifacts/combined/vocab.json
+# Date:       2026-05-12
+
+== Common (independent of surface_policy) ==
+  alignment-guard skipped:     0/200 (0.0%)
+  reading-perf gated:          0/200 (0.0%)   (gate not loaded; --reading-gate omitted)
+  raw ≥1 phoneme error:       24/200 (12.0%)
+  total raw errors emitted:   42
+  raw L1-sig matched:          0/200 (0.0%)   (expected — English speakers, no VI/ZH/JA pattern fires)
+  raw errors per utt avg:      0.21
+
+== Surface-policy outcomes ==
+  surface=all              → 24/200 (12.0%)  utts with ≥1 surfaced message; 36 messages total
+  surface=l1_plus_process  → 21/200 (10.5%)  utts; 29 messages
+  surface=l1_only          →  0/200 ( 0.0%)  utts; 0 messages
+
+== Interpretation ==
+
+1. Default surface_policy=l1_only is correct for non-VI/ZH/JA speakers:
+   it produces 0 false positives. Users in this L1 cohort wouldn't see
+   any unwarranted feedback.
+
+2. The 12% raw-error utt rate is the "ASR-vs-G2P noise floor" on read
+   speech from this dataset. It's roughly consistent with the Stage 3
+   checkpoint's test PER of 7.07% (utterance-level vs. phoneme-level).
+
+3. The l1_plus_process surfacing rate (10.5%) is close to the raw rate,
+   which means process-level diagnoses fire on most of the ASR-noise
+   utterances. Confirms why l1_only is the conservative production default.
+
+4. NOT a fair test of VI/ZH/JA matcher recall — these speakers' L1 (English)
+   is outside the active matcher set. Genuine learner-cohort audit must
+   wait for AIHub 505 download to complete.
+
+== Reproduce ==
+
+cd AI
+for policy in all l1_plus_process l1_only; do
+  echo "=== $policy ==="
+  uv run python scripts/diagnose_e2e.py \
+    --checkpoint outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075 \
+    --vocab data/dataset_build/artifacts/combined/vocab.json \
+    --manifest outputs/audit/foreign_subset.jsonl \
+    --sample 200 --seed 42 --source all \
+    --surface "$policy" --audit \
+    2>&1 | grep -E "samples|skipped|reading-perf|raw|surfaced|messages|per utt"
+done

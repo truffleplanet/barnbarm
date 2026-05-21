@@ -1,0 +1,406 @@
+{
+  "config": {
+    "checkpoint": "/home/j-k14a302/S14P31A302/AI/outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+    "l2_per_cohort": 500,
+    "native_per_source": 750,
+    "seed": 20260519
+  },
+  "headline": {
+    "native_surface_rate_all_soft": {
+      "n": 1500,
+      "mean_messages": 1.7026,
+      "silence_rate": 0.3793,
+      "any_msg_rate": 0.6207
+    },
+    "native_surface_rate_l1only_soft": {
+      "n": 1500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0
+    },
+    "L2_recall_all_soft": {
+      "n": 1500,
+      "mean_messages": 3.03,
+      "silence_rate": 0.306,
+      "any_msg_rate": 0.694
+    },
+    "L2_recall_l1only_soft": {
+      "n": 1500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0
+    },
+    "native_surface_rate_all_forced": {
+      "n": 1500,
+      "mean_messages": 1.7026,
+      "silence_rate": 0.3793,
+      "any_msg_rate": 0.6207
+    },
+    "L2_recall_all_forced": {
+      "n": 1500,
+      "mean_messages": 2.7693,
+      "silence_rate": 0.282,
+      "any_msg_rate": 0.718
+    }
+  },
+  "cells": [
+    {
+      "kind": "l2",
+      "cohort": "JA",
+      "gop_method": "forced",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 3.044,
+      "silence_rate": 0.26,
+      "any_msg_rate": 0.74,
+      "mean_per": 0.4756,
+      "n_skipped": 77
+    },
+    {
+      "kind": "l2",
+      "cohort": "JA",
+      "gop_method": "forced",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.4756,
+      "n_skipped": 77
+    },
+    {
+      "kind": "l2",
+      "cohort": "JA",
+      "gop_method": "soft",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 3.31,
+      "silence_rate": 0.288,
+      "any_msg_rate": 0.712,
+      "mean_per": 0.4756,
+      "n_skipped": 93
+    },
+    {
+      "kind": "l2",
+      "cohort": "JA",
+      "gop_method": "soft",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.4756,
+      "n_skipped": 93
+    },
+    {
+      "kind": "l2",
+      "cohort": "VI",
+      "gop_method": "forced",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 2.628,
+      "silence_rate": 0.306,
+      "any_msg_rate": 0.694,
+      "mean_per": 0.5256,
+      "n_skipped": 99
+    },
+    {
+      "kind": "l2",
+      "cohort": "VI",
+      "gop_method": "forced",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.5256,
+      "n_skipped": 99
+    },
+    {
+      "kind": "l2",
+      "cohort": "VI",
+      "gop_method": "soft",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 2.87,
+      "silence_rate": 0.332,
+      "any_msg_rate": 0.668,
+      "mean_per": 0.5256,
+      "n_skipped": 118
+    },
+    {
+      "kind": "l2",
+      "cohort": "VI",
+      "gop_method": "soft",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.5256,
+      "n_skipped": 118
+    },
+    {
+      "kind": "l2",
+      "cohort": "ZH",
+      "gop_method": "forced",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 2.636,
+      "silence_rate": 0.28,
+      "any_msg_rate": 0.72,
+      "mean_per": 0.4003,
+      "n_skipped": 66
+    },
+    {
+      "kind": "l2",
+      "cohort": "ZH",
+      "gop_method": "forced",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.4003,
+      "n_skipped": 66
+    },
+    {
+      "kind": "l2",
+      "cohort": "ZH",
+      "gop_method": "soft",
+      "surface_policy": "all",
+      "n": 500,
+      "mean_messages": 2.91,
+      "silence_rate": 0.298,
+      "any_msg_rate": 0.702,
+      "mean_per": 0.4003,
+      "n_skipped": 80
+    },
+    {
+      "kind": "l2",
+      "cohort": "ZH",
+      "gop_method": "soft",
+      "surface_policy": "l1_only",
+      "n": 500,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.4003,
+      "n_skipped": 80
+    },
+    {
+      "kind": "native",
+      "cohort": "seoul",
+      "gop_method": "forced",
+      "surface_policy": "all",
+      "n": 750,
+      "mean_messages": 1.7933,
+      "silence_rate": 0.3173,
+      "any_msg_rate": 0.6827,
+      "mean_per": 0.1004,
+      "n_skipped": 21
+    },
+    {
+      "kind": "native",
+      "cohort": "seoul",
+      "gop_method": "forced",
+      "surface_policy": "l1_only",
+      "n": 750,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.1004,
+      "n_skipped": 21
+    },
+    {
+      "kind": "native",
+      "cohort": "seoul",
+      "gop_method": "soft",
+      "surface_policy": "all",
+      "n": 750,
+      "mean_messages": 1.7933,
+      "silence_rate": 0.3173,
+      "any_msg_rate": 0.6827,
+      "mean_per": 0.1004,
+      "n_skipped": 21
+    },
+    {
+      "kind": "native",
+      "cohort": "seoul",
+      "gop_method": "soft",
+      "surface_policy": "l1_only",
+      "n": 750,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.1004,
+      "n_skipped": 21
+    },
+    {
+      "kind": "native",
+      "cohort": "zeroth_korean",
+      "gop_method": "forced",
+      "surface_policy": "all",
+      "n": 750,
+      "mean_messages": 1.612,
+      "silence_rate": 0.4413,
+      "any_msg_rate": 0.5587,
+      "mean_per": 0.0165,
+      "n_skipped": 0
+    },
+    {
+      "kind": "native",
+      "cohort": "zeroth_korean",
+      "gop_method": "forced",
+      "surface_policy": "l1_only",
+      "n": 750,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.0165,
+      "n_skipped": 0
+    },
+    {
+      "kind": "native",
+      "cohort": "zeroth_korean",
+      "gop_method": "soft",
+      "surface_policy": "all",
+      "n": 750,
+      "mean_messages": 1.612,
+      "silence_rate": 0.4413,
+      "any_msg_rate": 0.5587,
+      "mean_per": 0.0165,
+      "n_skipped": 0
+    },
+    {
+      "kind": "native",
+      "cohort": "zeroth_korean",
+      "gop_method": "soft",
+      "surface_policy": "l1_only",
+      "n": 750,
+      "mean_messages": 0.0,
+      "silence_rate": 1.0,
+      "any_msg_rate": 0.0,
+      "mean_per": 0.0165,
+      "n_skipped": 0
+    }
+  ],
+  "gop_summary": {
+    "l2_soft_boundary": {
+      "n": 3465,
+      "mean": 0.08195175203497501,
+      "median": 0.0018887373892621094,
+      "p25": 5.009012266208169e-05,
+      "p75": 0.042914228240463585,
+      "p90": 0.3163997007638336,
+      "p95": 0.5461867637577541,
+      "frac_above_0_75": 0.019913419913419914,
+      "frac_above_1_0": 0.0
+    },
+    "l2_forced_boundary": {
+      "n": 3427,
+      "mean": 3181.582286565933,
+      "median": 0.06483937497721697,
+      "p25": 0.0020864972209480364,
+      "p75": 0.7216758727118491,
+      "p90": 19.864176668278567,
+      "p95": 277.19371336533675,
+      "frac_above_0_75": 0.24452874234023927,
+      "frac_above_1_0": 0.21330609862853808
+    },
+    "native_soft_boundary": {
+      "n": 1564,
+      "mean": 0.22789205245690447,
+      "median": 0.11183921411286776,
+      "p25": 0.009870026385851372,
+      "p75": 0.37436157542585335,
+      "p90": 0.6750922591164819,
+      "p95": 0.8363857716498098,
+      "frac_above_0_75": 0.07608695652173914,
+      "frac_above_1_0": 0.0
+    }
+  },
+  "gop_per_phoneme_l2_soft_top10": {
+    "uu": {
+      "n": 276,
+      "median": 0.002776753284889843,
+      "p75": 0.050009516004954326,
+      "p90": 0.3519207741958552,
+      "p95": 0.5159777603306348,
+      "frac_above_0_75": 0.010869565217391304
+    },
+    "oo": {
+      "n": 267,
+      "median": 0.002326565734227315,
+      "p75": 0.03823708155565661,
+      "p90": 0.3300409346324524,
+      "p95": 0.5214503118139647,
+      "frac_above_0_75": 0.018726591760299626
+    },
+    "k0": {
+      "n": 244,
+      "median": 0.00362328001999472,
+      "p75": 0.047540742499806596,
+      "p90": 0.3477976669824312,
+      "p95": 0.5538217385605975,
+      "frac_above_0_75": 0.01639344262295082
+    },
+    "ll": {
+      "n": 226,
+      "median": 0.00046064411855161716,
+      "p75": 0.008701013181263475,
+      "p90": 0.05590504369391516,
+      "p95": 0.15643641746972828,
+      "frac_above_0_75": 0.004424778761061947
+    },
+    "nn": {
+      "n": 214,
+      "median": 0.0017420685904406589,
+      "p75": 0.0867480364809625,
+      "p90": 0.29437118057627437,
+      "p95": 0.4915365315351496,
+      "frac_above_0_75": 0.03271028037383177
+    },
+    "t0": {
+      "n": 169,
+      "median": 0.001736524351042227,
+      "p75": 0.08342589268835413,
+      "p90": 0.40343431848724454,
+      "p95": 0.6203945344269199,
+      "frac_above_0_75": 0.01775147928994083
+    },
+    "vv": {
+      "n": 169,
+      "median": 0.00297476331599064,
+      "p75": 0.08448645432973384,
+      "p90": 0.35428297193658326,
+      "p95": 0.5626565958318036,
+      "frac_above_0_75": 0.01775147928994083
+    },
+    "p0": {
+      "n": 149,
+      "median": 0.0018104110048734502,
+      "p75": 0.029358548814192652,
+      "p90": 0.1974265536879934,
+      "p95": 0.5632254146595731,
+      "frac_above_0_75": 0.013422818791946308
+    },
+    "c0": {
+      "n": 144,
+      "median": 0.013849868527269271,
+      "p75": 0.1391281710449845,
+      "p90": 0.4428435622290077,
+      "p95": 0.5668149547406734,
+      "frac_above_0_75": 0.013888888888888888
+    },
+    "xx": {
+      "n": 137,
+      "median": 0.012034058762843651,
+      "p75": 0.13852868534399132,
+      "p90": 0.3771605614501915,
+      "p95": 0.46749563565800767,
+      "frac_above_0_75": 0.021897810218978103
+    }
+  },
+  "diagnose_failures": 0
+}

@@ -1,0 +1,44 @@
+{
+  "checkpoint": "/home/j-k14a302/S14P31A302/AI/outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+  "vocab": "/home/j-k14a302/S14P31A302/AI/data/dataset_build/artifacts/combined/vocab.json",
+  "manifest": "/home/j-k14a302/S14P31A302/AI/datasets/aihub_l2_korean/manifest_speech.v3.jsonl",
+  "l1_code": "JA",
+  "l1_attach": "JAPAN",
+  "surface_policy": "all",
+  "n_requested": 50,
+  "n_returned": 50,
+  "dur_range": [
+    3.0,
+    10.0
+  ],
+  "seed": 42,
+  "thresholds": {
+    "min_posterior": 0.4,
+    "max_gop_ratio_suppress": 0.75,
+    "max_len_deviation": 1.0,
+    "max_error_rate": 0.7
+  },
+  "strata": {
+    "Beginner|TOPIK1": 5,
+    "Intermediate|TOPIK0": 5,
+    "Beginner|TOPIK0": 12,
+    "Beginner|TOPIK4": 1,
+    "Beginner|TOPIK2": 3,
+    "Advance|TOPIK6": 6,
+    "Intermediate|TOPIK6": 2,
+    "Beginner|TOPIK3": 2,
+    "Advance|TOPIK5": 2,
+    "Intermediate|TOPIK5": 2,
+    "Fluent|TOPIK6": 1,
+    "Advance|TOPIK0": 2,
+    "Beginner|TOPIK6": 1,
+    "Intermediate|TOPIK4": 2,
+    "Intermediate|TOPIK2": 1,
+    "Advance|TOPIK4": 1,
+    "Intermediate|TOPIK3": 1,
+    "Advance|TOPIK3": 1
+  },
+  "elapsed_seconds": 32.43233895301819,
+  "out_jsonl": "/home/j-k14a302/S14P31A302/AI/outputs/ja-matcher-recall-smoke/results_seed42_n50.jsonl",
+  "cache_dir": "/home/j-k14a302/S14P31A302/AI/outputs/ja-matcher-recall-smoke/cache"
+}

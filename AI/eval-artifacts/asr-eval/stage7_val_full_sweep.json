@@ -1,0 +1,82 @@
+{
+  "checkpoint": "outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+  "manifest": "data/dataset_build/artifacts/combined/manifest_val.jsonl",
+  "n_utts": 6144,
+  "beam_width": 16,
+  "top_k": 6,
+  "lm_order": 4,
+  "results": [
+    {
+      "label": "greedy",
+      "elapsed_sec": 0.3,
+      "utt_per_sec": 23123.6,
+      "per": 0.03978334627217574,
+      "per_by_source": {
+        "seoul": 0.09281244197857166,
+        "zeroth_korean": 0.013772894557804907
+      },
+      "speaker_per_mean": 0.03566368974644402,
+      "speaker_per_p95": 0.10046693972969735
+    },
+    {
+      "label": "beam-noLM w=16",
+      "elapsed_sec": 202.0,
+      "utt_per_sec": 30.4,
+      "per": 0.03938799275424825,
+      "per_by_source": {
+        "seoul": 0.09210253273773768,
+        "zeroth_korean": 0.013531828725404588
+      },
+      "speaker_per_mean": 0.03528750881390754,
+      "speaker_per_p95": 0.09968939330671035
+    },
+    {
+      "label": "beam+LM \u03b1=0.2 \u03b2=0.0 w=16",
+      "elapsed_sec": 533.8,
+      "utt_per_sec": 11.5,
+      "per": 0.037727507978952815,
+      "per_by_source": {
+        "seoul": 0.08978713644455609,
+        "zeroth_korean": 0.012192574100958371
+      },
+      "speaker_per_mean": 0.033790271193141326,
+      "speaker_per_p95": 0.0975017410279545
+    },
+    {
+      "label": "beam+LM \u03b1=0.3 \u03b2=0.0 w=16",
+      "elapsed_sec": 532.9,
+      "utt_per_sec": 11.5,
+      "per": 0.03735012507547658,
+      "per_by_source": {
+        "seoul": 0.0897216063607868,
+        "zeroth_korean": 0.011662229269677669
+      },
+      "speaker_per_mean": 0.033415491846262864,
+      "speaker_per_p95": 0.09741860702109806
+    },
+    {
+      "label": "beam+LM \u03b1=0.4 \u03b2=0.0 w=16",
+      "elapsed_sec": 531.2,
+      "utt_per_sec": 11.6,
+      "per": 0.037432789901952326,
+      "per_by_source": {
+        "seoul": 0.09064994921418508,
+        "zeroth_korean": 0.011330094122815005
+      },
+      "speaker_per_mean": 0.03343853837949058,
+      "speaker_per_p95": 0.09826844991025162
+    },
+    {
+      "label": "beam+LM \u03b1=0.5 \u03b2=0.0 w=16",
+      "elapsed_sec": 533.4,
+      "utt_per_sec": 11.5,
+      "per": 0.03765562552114782,
+      "per_by_source": {
+        "seoul": 0.0918950208058016,
+        "zeroth_korean": 0.011051529160930192
+      },
+      "speaker_per_mean": 0.03361182933440373,
+      "speaker_per_p95": 0.09971089115696871
+    }
+  ]
+}

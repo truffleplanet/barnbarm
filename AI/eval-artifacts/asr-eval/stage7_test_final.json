@@ -1,0 +1,46 @@
+{
+  "checkpoint": "outputs/2026-05-07/10-51-08/checkpoints/checkpoint-49075",
+  "manifest": "data/dataset_build/artifacts/combined/manifest_test.jsonl",
+  "n_utts": 4353,
+  "beam_width": 16,
+  "top_k": 6,
+  "lm_order": 4,
+  "results": [
+    {
+      "label": "greedy",
+      "elapsed_sec": 0.1,
+      "utt_per_sec": 35223.9,
+      "per": 0.07419735433612276,
+      "per_by_source": {
+        "seoul": 0.09702671476739524,
+        "zeroth_korean": 0.029332035865712102
+      },
+      "speaker_per_mean": 0.04816302316622682,
+      "speaker_per_p95": 0.10158506419749626
+    },
+    {
+      "label": "beam-noLM w=16",
+      "elapsed_sec": 91.7,
+      "utt_per_sec": 47.5,
+      "per": 0.07359571193049076,
+      "per_by_source": {
+        "seoul": 0.09630756171747895,
+        "zeroth_korean": 0.02896133083107435
+      },
+      "speaker_per_mean": 0.04772753088931953,
+      "speaker_per_p95": 0.10110823789502298
+    },
+    {
+      "label": "beam+LM \u03b1=0.3 \u03b2=0.0 w=16",
+      "elapsed_sec": 232.9,
+      "utt_per_sec": 18.7,
+      "per": 0.0706968894306275,
+      "per_by_source": {
+        "seoul": 0.09356063285468393,
+        "zeroth_korean": 0.02576399990732374
+      },
+      "speaker_per_mean": 0.044741336274060316,
+      "speaker_per_p95": 0.09859500633349838
+    }
+  ]
+}
