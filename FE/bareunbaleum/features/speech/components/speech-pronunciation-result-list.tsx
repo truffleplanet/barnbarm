@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { TriangleAlert, AlertCircle, Lightbulb, RefreshCw, SkipForward, CheckCircle2 } from "lucide-react";
+import { RefreshCw, SkipForward } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PronunciationResultDetailDialog } from "@/features/speech/components/speech-pronunciation-result-detail-dialog";
-import type { DrillPair, PronunciationResultItem, ReadingPerformanceNotice } from "@/features/speech/types/pronunciation-result";
+import type { DrillPair, PronunciationResultItem } from "@/features/speech/types/pronunciation-result";
 
 interface PronunciationResultListProps {
     results: PronunciationResultItem[];
@@ -30,40 +30,6 @@ interface PronunciationResultListProps {
     previousUserPronunciation?: string | null;
     /** P2.11 — 누적 시도 횟수. dialog 비교 헤더에 전달. */
     attemptCount?: number | null;
-}
-
-/** notice 유형별 아이콘 컴포넌트 반환 */
-function NoticeIcon({ notice }: { notice: ReadingPerformanceNotice }) {
-    if (notice.type === "reading_performance") {
-        return <TriangleAlert className="h-3 w-3 text-amber-500" />;
-    }
-    if (notice.type === "audio_off_script") {
-        return <AlertCircle className="h-3 w-3 text-red-500" />;
-    }
-    return <Lightbulb className="h-3 w-3 text-blue-500" />;
-}
-
-/** notice가 있는 음절 버튼 위에 표시되는 작은 배지 */
-function NoticeBadge({ notice }: { notice: ReadingPerformanceNotice }) {
-    const colorClass =
-        notice.type === "reading_performance"
-            ? "bg-amber-50 border-amber-200 text-amber-600"
-            : notice.type === "audio_off_script"
-              ? "bg-red-50 border-red-200 text-red-600"
-              : "bg-blue-50 border-blue-200 text-blue-600";
-
-    return (
-        <span
-            className={cn(
-                "inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
-                colorClass,
-            )}
-            title={notice.message}
-        >
-            <NoticeIcon notice={notice} />
-            {notice.type === "reading_performance" ? "재시도" : notice.type === "audio_off_script" ? "확인필요" : "안내"}
-        </span>
-    );
 }
 
 export function PronunciationResultList({ results, drills, className, onRetry, onSkip, recordedAudioUrl, previousUserPronunciation, attemptCount }: PronunciationResultListProps) {
@@ -116,46 +82,24 @@ export function PronunciationResultList({ results, drills, className, onRetry, o
                 <div className="space-y-6">
                     <div>
                         {/* 음절 단위 버튼 목록 */}
-                        <div className="font-pretendard flex flex-wrap gap-1 text-2xl font-bold leading-10">
+                        <div className="font-pretendard flex flex-wrap items-end gap-1 text-2xl font-bold leading-10">
                             {results.map((item, index) => (
-                                <span key={`${item.standardPronunciation}-${index}`} className="relative inline-flex flex-col items-center">
-                                    {/* notice 배지 — 음절 버튼 위에 표시 */}
-                                    {item.notice && (
-                                        <span className="mb-0.5">
-                                            <NoticeBadge notice={item.notice} />
-                                        </span>
+                                <button
+                                    key={`${item.standardPronunciation}-${index}`}
+                                    type="button"
+                                    onClick={() => setSelectedItem(item)}
+                                    className={cn(
+                                        "rounded-lg px-1 py-0.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]",
+                                        item.isCorrect
+                                            ? "cursor-pointer text-[var(--color-text-primary)] hover:bg-[var(--color-primary-100)]"
+                                            : "cursor-pointer text-[var(--color-error)] underline decoration-wavy underline-offset-4 hover:bg-[var(--color-primary-100)]",
                                     )}
-                                    {/* 정답 배지 — notice 없고 isCorrect=true 인 단어에만 */}
-                                    {item.isCorrect && !item.notice && (
-                                        <span className="mb-0.5 inline-flex items-center gap-0.5 rounded-full border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--color-success)]">
-                                            <CheckCircle2 className="h-3 w-3" />
-                                            정답
-                                        </span>
-                                    )}
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedItem(item)}
-                                        className={cn(
-                                            "rounded-lg px-1 py-0.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-400)]",
-                                            item.isCorrect
-                                                ? "cursor-pointer text-[var(--color-text-primary)] hover:bg-[var(--color-primary-100)]"
-                                                : "cursor-pointer text-[var(--color-error)] underline decoration-wavy underline-offset-4 hover:bg-[var(--color-primary-100)]",
-                                        )}
-                                    >
-                                        {/* 화면에 보이는 텍스트: recognizedText 있으면 우선, 없으면 userPronunciation */}
-                                        {item.userPronunciation}
-                                    </button>
-                                </span>
+                                >
+                                    {item.userPronunciation}
+                                </button>
                             ))}
                         </div>
                     </div>
-
-                    {/* notice 안내 텍스트 — 결과가 있고 notice 있는 단어가 있을 때만 표시 */}
-                    {results.some((r) => r.notice) && (
-                        <p className="text-xs text-[var(--color-text-secondary)]">
-                            아이콘이 표시된 단어를 눌러 상세 안내를 확인해 보세요.
-                        </p>
-                    )}
                 </div>
             </div>
 
